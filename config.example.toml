@@ -346,6 +346,13 @@ empiriolabs_api_key = ""
 empiriolabs_base_url = ""
 empiriolabs_model_name = ""
 
+# apimodels.app, an OpenAI-compatible API for chat, image, video and speech models.
+# API key: https://apimodels.app/console/api-keys
+# Model list: https://apimodels.app/docs/llm
+apimodels_api_key = ""
+apimodels_base_url = ""
+apimodels_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

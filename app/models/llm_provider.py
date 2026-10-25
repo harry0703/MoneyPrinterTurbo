@@ -531,6 +531,14 @@ LLM_PROVIDER_REGISTRY = (
         default_base_url="https://api.empiriolabs.ai/v1",
         model_docs_url="https://docs.empiriolabs.ai/models-pricing",
     ),
+    LLMProviderSpec(
+        "apimodels",
+        "apimodels.app",
+        api_key_url="https://apimodels.app/console/api-keys",
+        default_model="deepseek-v4-flash",
+        default_base_url="https://api.apimodels.app/v1",
+        model_docs_url="https://apimodels.app/docs/llm",
+    ),
     # 本地部署与通用网关
     LLMProviderSpec(
         "ollama",

@@ -614,6 +614,15 @@ class TestLiteLLMProvider(unittest.TestCase):
             empiriolabs.model_docs_url,
             "https://docs.empiriolabs.ai/models-pricing",
         )
+        apimodels = get_llm_provider("apimodels")
+        self.assertEqual(apimodels.default_model, "deepseek-v4-flash")
+        self.assertEqual(apimodels.default_base_url, "https://api.apimodels.app/v1")
+        self.assertEqual(apimodels.adapter, "openai_compatible")
+        self.assertTrue(apimodels.requires_api_key)
+        self.assertEqual(
+            apimodels.api_key_url, "https://apimodels.app/console/api-keys"
+        )
+        self.assertEqual(apimodels.model_docs_url, "https://apimodels.app/docs/llm")
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -693,6 +702,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "opper",
                 "onomeo",
                 "empiriolabs",
+                "apimodels",
                 "ollama",
                 "claude_code",
                 "oneapi",

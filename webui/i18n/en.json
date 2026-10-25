@@ -256,6 +256,8 @@
     "llm_provider_tips.onomeo": "##### onomeo Configuration\n- **API Key**: Sign in and create an API key at [onomeo]({api_key_url})\n- **Base Url**: Defaults to `{default_base_url}`\n- **Model Name**: Defaults to `{default_model}`, which picks a working free model; see the [model list]({model_docs_url}) for other model IDs\n\nonomeo is an OpenAI-compatible gateway. Free models are rate limited; other models are charged from a prepaid balance.",
     "llm_provider_label.empiriolabs": "EmpirioLabs AI",
     "llm_provider_tips.empiriolabs": "##### EmpirioLabs AI Configuration\n- **API Key**: Create an API key in the [EmpirioLabs AI dashboard]({api_key_url})\n- **Base Url**: Defaults to `{default_base_url}`\n- **Model Name**: Defaults to `{default_model}`; see the [model list]({model_docs_url}) for other model IDs\n\nEmpirioLabs AI is an OpenAI-compatible API for open and proprietary models, including Qwen, DeepSeek, GLM, Kimi and MiniMax.",
+    "llm_provider_label.apimodels": "apimodels.app",
+    "llm_provider_tips.apimodels": "##### apimodels.app Configuration\n- **API Key**: Sign up and create an API key in the [apimodels.app console]({api_key_url})\n- **Base Url**: Defaults to `{default_base_url}`\n- **Model Name**: Defaults to `{default_model}`; see the [model list]({model_docs_url}) for GPT, Claude, Gemini, DeepSeek, Qwen and GLM model IDs\n\napimodels.app is an OpenAI-compatible API for chat, image, video and speech models. Requests fail over across several upstream providers, and failed requests are not charged.",
     "API Key": "API Key",
     "Base Url": "Base Url",
     "Account ID": "Account ID",
