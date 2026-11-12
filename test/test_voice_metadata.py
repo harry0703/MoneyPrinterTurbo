@@ -22,6 +22,12 @@ from webui.features.audio.voice_metadata import (
     ("voxcpm", "voxcpm:Brand-Female-Narrator", "Brand-Female-Narrator", "", "", "", ""),
     ("chatterbox", "chatterbox:Custom-Male-Voice", "Custom-Male-Voice", "", "", "", ""),
     ("kokoro", "kokoro:af_heart", "af_heart", "", "", "", ""),
+    ("useapi-kling", "useapi-kling:voice_1:Name: Female-Male", "Name: Female-Male", "", "", "", ""),
+    ("useapi-vids", "useapi-vids:Lani-Easy-going", "Lani", "", "", "", "Easy-going"),
+    ("useapi-vids", "useapi-vids:Holt", "Holt", "", "", "", ""),
+    ("useapi-minimax", "useapi-minimax:voice_1:Deep Storyteller (English)-Male", "Deep Storyteller (English)", "", "Male", "", ""),
+    ("useapi-minimax", "useapi-minimax:voice_1:Name: Calm-Narrator", "Name: Calm-Narrator", "", "", "", ""),
+    ("useapi-mureka", "useapi-mureka:12345:Sarah-Female (en)", "Sarah-Female (en)", "", "", "", ""),
 ])
 def test_provider_contract_preserves_identity(provider, value, label, locale, gender, model, detail):
     option, = describe_voices(provider, [value], gemini_styles={"Callirrhoe": "Easy-going"})
@@ -36,6 +42,9 @@ def test_provider_contract_preserves_identity(provider, value, label, locale, ge
     ("gemini-tts", "gemini:Charon-Male"),
     ("elevenlabs", "elevenlabs:opaque-id"),
     ("mimo-tts", "mimo:future:voice"),
+    ("useapi-kling", "useapi-kling:voice_1"),
+    ("useapi-minimax", "useapi-minimax:voice_1"),
+    ("useapi-mureka", "useapi-mureka:12345"),
 ])
 def test_unrecognized_formats_are_not_guessed(provider, value):
     option, = describe_voices(provider, [value])

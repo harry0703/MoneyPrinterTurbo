@@ -11,7 +11,7 @@ from loguru import logger
 
 from app.config import config
 from app.providers.tts import fish_audio, minimax
-from app.services import voice
+from app.services import useapi_audio, voice
 from app.utils import utils
 from webui.core.settings import credential_signature
 from webui.core.widgets import localized_widget_key
@@ -152,6 +152,13 @@ def get_voice_preview_provider_signature(tts_server: str) -> dict:
             "model_id": config.chatterbox.get("model_id", ""),
             "credential": credential_signature(config.chatterbox.get("api_key", "")),
         }
+    if tts_server == "useapi-kling":
+        return {
+            "emotion": config.app.get("useapi_kling_tts_emotion", ""),
+            "credential": credential_signature(useapi_audio.get_api_key()),
+        }
+    if tts_server in {"useapi-vids", "useapi-minimax", "useapi-mureka"}:
+        return {"credential": credential_signature(useapi_audio.get_api_key())}
     if tts_server == "kokoro":
         return {
             "base_url": config.kokoro.get("base_url", ""),

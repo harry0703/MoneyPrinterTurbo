@@ -40,6 +40,7 @@ webui/
       panel.py            # voice mode, provider and voice controls, audio settings composition
       preview.py          # sample/full playback, cache identity, and reusable narration
       voxcpm_panel.py     # per-task reference and prompt inputs and state reset
+      useapi_panel.py     # Kling, Google Vids, MiniMax and Mureka voice lists and the Kling emotion choice
       voice_catalog.py    # refresh policy and session-scoped remote catalogs
                           # plus picker, metadata, duration estimates and BGM
     material/

@@ -261,6 +261,7 @@ def test_openai_image_admits_a_local_gateway_without_credentials(settings):
 @pytest.mark.parametrize(("kind", "service", "message"), [
     ("sonilo", admission.sonilo_service, "Sonilo API Key Required"),
     ("elevenlabs", admission.elevenlabs_music_service, "ElevenLabs API Key Required"),
+    ("useapi", admission.useapi_music_service, "useapi.net Music Token Required"),
 ])
 def test_silent_music_does_not_require_credentials(settings, monkeypatch, kind, service, message):
     enabled = Mock(return_value=False)
@@ -269,6 +270,45 @@ def test_silent_music_does_not_require_credentials(settings, monkeypatch, kind, 
     enabled.assert_not_called()
     _reject(_params("local", bgm_type=kind, bgm_volume=0.1), message, local=True)
     enabled.assert_called_once()
+
+
+@pytest.mark.parametrize(("model", "limit"), [
+    ("acemusic:ace-step-1.5-xl", 512), ("acemusic:acemusic-v1", 1000),
+    ("mureka:V9.5", 1000), ("minimax:music-3.0", 2000), ("tempolor:i4", 2000),
+])
+def test_useapi_music_prompt_is_checked_against_the_selected_model(settings, model, limit):
+    values, _state = settings
+    values.update({"useapi_api_token": "tok", "useapi_music_model": model})
+    _admit(_params("local", bgm_type="useapi", video_music_prompt="x" * limit), local=True)
+    if limit < 2000:
+        _reject(
+            _params("local", bgm_type="useapi", video_music_prompt="x" * (limit + 1)),
+            "useapi.net Music Prompt Too Long", local=True,
+        )
+    else:
+        # The task schema already refuses anything above the shared limit.
+        with pytest.raises(ValueError, match="at most 2000 characters"):
+            _params("local", bgm_type="useapi", video_music_prompt="x" * (limit + 1))
+    # A silent track never reaches the service, so its prompt is not checked.
+    _admit(
+        _params("local", bgm_type="useapi", bgm_volume=0, video_music_prompt="x" * 2000),
+        local=True,
+    )
+
+
+@pytest.mark.parametrize("voice_name", [
+    "useapi-kling:voice_1", "useapi-vids:Holt",
+    "useapi-minimax:voice_1", "useapi-mureka:12345",
+])
+def test_useapi_voices_require_the_token(settings, monkeypatch, voice_name):
+    enabled = Mock(return_value=False)
+    monkeypatch.setattr(admission.useapi_audio, "is_enabled", enabled)
+    _reject(
+        _params("local", voice_name=voice_name), "useapi.net Voice Token Required",
+        "tts", local=True,
+    )
+    enabled.return_value = True
+    _admit(_params("local", voice_name=voice_name), "tts", local=True)
 
 
 @pytest.mark.parametrize(("mode", "audio", "restore", "message"), [

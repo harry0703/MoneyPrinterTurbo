@@ -11,6 +11,7 @@ from app.services import (
     metaso_minimax, modelflare_video, muapi, ofox, useapi, volcengine_seedance, voice,
 )
 from app.services import bgm as bgm_service, elevenlabs_music as elevenlabs_music_service, sonilo as sonilo_service
+from app.services import useapi_audio, useapi_music as useapi_music_service
 from webui.features.audio import VOICE_MODE_TTS, VOICE_MODE_UPLOAD
 from webui.features.audio.voxcpm_panel import (
     VOXCPM_REFERENCE_AUDIO_ERROR_SESSION_KEY, get_voxcpm_effective_prompt_audio,
@@ -251,6 +252,37 @@ def prepare_generation_inputs(
         and not elevenlabs_music_service.is_enabled()
     ):
         raise GenerationAdmissionError(tr("ElevenLabs API Key Required"))
+
+    if (
+        params.bgm_type == "useapi"
+        and bgm_service.should_use_bgm(params.bgm_type, params.bgm_volume)
+        and not useapi_music_service.is_enabled(
+            config.snapshot_config_with_pending(config.app)
+        )
+    ):
+        raise GenerationAdmissionError(tr("useapi.net Music Token Required"))
+
+    if params.bgm_type == "useapi" and bgm_service.should_use_bgm(
+        params.bgm_type, params.bgm_volume
+    ):
+        # The limit follows the selected service and model, so a prompt kept
+        # from another selection is refused before anything is requested.
+        limit = useapi_music_service.prompt_limit(
+            config.snapshot_config_with_pending(config.app)
+        )
+        if len(str(params.video_music_prompt or "").strip()) > limit:
+            raise GenerationAdmissionError(
+                tr("useapi.net Music Prompt Too Long").format(limit=limit)
+            )
+
+    if (
+        voice_mode == VOICE_MODE_TTS
+        and voice.infer_tts_provider(params.voice_name) in {
+            "useapi-kling", "useapi-vids", "useapi-minimax", "useapi-mureka",
+        }
+        and not useapi_audio.is_enabled(config.snapshot_config_with_pending(config.app))
+    ):
+        raise GenerationAdmissionError(tr("useapi.net Voice Token Required"))
 
     if params.video_source == "local" and not has_local_materials:
         # 本地素材为空时继续执行会先产生 TTS/字幕，最后才在素材预处理阶段失败。

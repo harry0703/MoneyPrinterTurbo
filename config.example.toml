@@ -267,6 +267,45 @@ useapi_run_timeout = 1800
 # "kling-kolors-v2-1", "kling-omni-image-v3" or "kling-omni-image-o1".
 # Every model makes 9:16, 16:9 and 1:1 images.
 useapi_image_model = "nano-banana-2-lite"
+# The same token also runs useapi.net voice-over and AI background music:
+# - Kling TTS (voice names "useapi-kling:<speakerId>"): Kling does not charge
+#   credits for text-to-speech on any plan, including the free one. Scripts
+#   longer than one request are split at sentence ends and joined.
+# - Google Vids voices (voice names "useapi-vids:<Name>", e.g. "useapi-vids:Holt"):
+#   up to 2500 characters per request, each request uses one of the Google
+#   plan's monthly Google Vids speech uses.
+# - MiniMax voices (voice names "useapi-minimax:<voice_id>", read from your
+#   Hailuo/MiniMax account; not the MiniMax developer API key of the "minimax"
+#   voices): the Speech 2.8 HD model, up to 3000 characters per request, speed
+#   0.5 to 2. They use your MiniMax Audio credits, 1 per character (a free
+#   MiniMax Audio account gets 10,000 credits a month).
+# - Mureka voices (voice names "useapi-mureka:<id>", read from your Mureka
+#   account): up to 5000 characters per request, no speed setting. They use the
+#   Gold of your Mureka plan, shared with songs: about 20 Gold a minute.
+# - AI background music (bgm_type "useapi"): one instrumental track per video from
+#   the music style prompt, generated on your own account at the service below.
+# Optional Kling emotion key; it must be one of the selected voice's emotions
+# (GET /v1/kling/tts/voices). Empty uses the voice's default delivery.
+useapi_kling_tts_emotion = ""
+# Music service and model, "<service>:<model>", one track per video on your own
+# account at that service (instrumental only):
+# - Google Flow Music, one request with one or two songs (the first is used), on
+#   the credits of your Google Flow Music plan; Google AI plans include one:
+#   "flowmusic:lyria-3.5" (Google's current flagship) or "flowmusic:lyria-3-pro".
+# - ACE Music: "acemusic:acemusic-v1" or "acemusic:acemusic-v1.1" (v1.1 Preview)
+#   use 4 ACE Music credits a request; "acemusic:ace-step-1.5-xl" (ACE-Step
+#   v1.5 XL) uses no ACE Music credits on any plan. Style up to 1000 characters,
+#   512 on ACE-Step.
+# - Mureka, Gold from your Mureka plan, prompt up to 1000 characters:
+#   "mureka:V9.5", "mureka:V9", "mureka:V8", "mureka:O2", "mureka:V7.6" or
+#   "mureka:V7.5-all" (the model a free account makes songs with).
+# - MiniMax, 300 MiniMax Audio credits a song (a free MiniMax Audio account has
+#   some too):
+#   "minimax:music-3.0" or "minimax:music-2.6".
+# - TemPolor, tracks included in your TemPolor plan: "tempolor:i4".
+# A longer music style than the selected service and model accepts is refused
+# before anything is requested.
+useapi_music_model = "flowmusic:lyria-3.5"
 
 # Metaso proxies the MiniMax H3 V2 asynchronous video API. Register and obtain
 # an independent API key through https://metaso.cn/minimax-h3/?s=MPT. Its mk-*
@@ -1035,6 +1074,7 @@ open_task_folder_on_completion = true
 # custom_bgm_file = ""
 # sonilo_bgm_prompt = ""
 # elevenlabs_music_prompt = ""
+# useapi_music_prompt = ""
 # subtitle_enabled = true
 # subtitle_display_mode = "sentence" # "sentence" or "word_by_word"
 # subtitle_animation = "none"        # "none" or "pop_spring"

@@ -86,6 +86,28 @@ TTS_PROVIDER_REGISTRY = (
         required_fields=(("voxcpm", "api_key"), ("voxcpm", "model_id")),
         model_field=("voxcpm", "model_id"), speed_help="VoxCPM Speed Not Supported",
     ),
+    # All four run on the user's own accounts through useapi.net with one token,
+    # shared with the useapi.net video, image and background music sources.
+    # "useapi-minimax" is the user's Hailuo/MiniMax web account, separate from
+    # "minimax-tts", which uses a MiniMax developer API key.
+    TTSProviderSpec(
+        "useapi-kling", "Kling TTS (useapi.net)", "TTS Cloud Providers", "useapi-kling",
+        credential_fields=(("app", "useapi_api_token"),), credential_env="USEAPI_TOKEN",
+    ),
+    TTSProviderSpec(
+        "useapi-vids", "Google Vids Voices (useapi.net)", "TTS Cloud Providers", "useapi-vids",
+        credential_fields=(("app", "useapi_api_token"),), credential_env="USEAPI_TOKEN",
+        speed_help="Google Vids Speed Not Supported",
+    ),
+    TTSProviderSpec(
+        "useapi-minimax", "MiniMax Voices (useapi.net)", "TTS Cloud Providers", "useapi-minimax",
+        credential_fields=(("app", "useapi_api_token"),), credential_env="USEAPI_TOKEN",
+    ),
+    TTSProviderSpec(
+        "useapi-mureka", "Mureka Voices (useapi.net)", "TTS Cloud Providers", "useapi-mureka",
+        credential_fields=(("app", "useapi_api_token"),), credential_env="USEAPI_TOKEN",
+        speed_help="Mureka Speed Not Supported",
+    ),
     TTSProviderSpec(
         "chatterbox", "Chatterbox", "TTS Self Hosted", "chatterbox",
         required_fields=(("chatterbox", "base_url"),),
