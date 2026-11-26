@@ -99,6 +99,7 @@ def test_reusable_generation_settings_survive_a_new_webui_session():
         _widget_by_key(first_session.checkbox, "subtitle_enabled_checkbox").set_value(
             True
         )
+        first_session.run()
         _widget_by_key(first_session.color_picker, "stroke_color_picker").set_value(
             "#123456"
         )
