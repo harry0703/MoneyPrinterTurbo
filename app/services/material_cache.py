@@ -22,6 +22,10 @@ from app.utils import utils
 
 
 MATERIAL_SEARCH_CACHE_TTL_SECONDS = 24 * 60 * 60
+# Windows（以及部分网络文件系统）写入文件时会把 mtime 向上取整，刚写好的文件
+# 可能比 time.time() 早不到一毫秒的“未来”。若把它当作系统时间回拨处理，
+# 有效缓存会被当场删除，并发进程也会互相删掉对方刚写入的结果。
+_CACHE_CLOCK_SKEW_TOLERANCE_SECONDS = 2.0
 _CACHE_FORMAT_VERSION = 2
 _CACHE_CLEANUP_INTERVAL_SECONDS = 60 * 60
 _CACHE_FILE_PATTERN = re.compile(r"^[0-9a-f]{64}\.json$")
@@ -262,8 +266,12 @@ def load_material_search_cache(
     current_time = time.time() if now is None else now
     cache_age = current_time - stat_result.st_mtime
     # 系统时间回拨或文件从其它机器复制后，mtime 可能落在未来。此时不能把
-    # 缓存长期视为新鲜数据，直接失效并重新请求远端更可靠。
-    if cache_age < 0 or cache_age >= MATERIAL_SEARCH_CACHE_TTL_SECONDS:
+    # 缓存长期视为新鲜数据，直接失效并重新请求远端更可靠；但文件系统时间戳
+    # 的取整误差不能当作回拨，否则刚写入的缓存会立刻失效。
+    if (
+        cache_age < -_CACHE_CLOCK_SKEW_TOLERANCE_SECONDS
+        or cache_age >= MATERIAL_SEARCH_CACHE_TTL_SECONDS
+    ):
         _remove_invalid_cache(cache_path, expected=stat_result)
         return None
 
@@ -461,7 +469,11 @@ def cleanup_expired_material_search_cache(
                     # rollback. Only remove temp files demonstrably old enough.
                     if cache_age < MATERIAL_SEARCH_CACHE_TTL_SECONDS:
                         continue
-                elif 0 <= cache_age < MATERIAL_SEARCH_CACHE_TTL_SECONDS:
+                elif (
+                    -_CACHE_CLOCK_SKEW_TOLERANCE_SECONDS
+                    <= cache_age
+                    < MATERIAL_SEARCH_CACHE_TTL_SECONDS
+                ):
                     continue
                 if not _is_same_cache_file(Path(entry.path), expected):
                     continue
