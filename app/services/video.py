@@ -1174,6 +1174,21 @@ def combine_videos(
             if clip.duration > max_clip_duration:
                 clip = clip.subclipped(0, max_clip_duration)
 
+            # MoviePy writes int(duration * fps) frames, so the file can be up to
+            # one frame shorter than clip.duration: at 1.1x, the 2 second clip
+            # cut from 8.8 to 11.0 seconds of the footage is (11.0 - 8.8) / 1.1 =
+            # 1.9999999999999991 seconds, written as 59 frames. Count the frames
+            # that are written. Over many clips the difference exceeds the
+            # safety margin, and the video ends before the narration.
+            frame_count = int(clip.duration * fps)
+            if not frame_count:
+                # The slice would be an MP4 without frames, and covers nothing.
+                logger.debug(
+                    f"skipping clip {index + 1}: {clip.duration:.3f}s is shorter "
+                    "than one frame"
+                )
+                return None
+
             # Write each candidate clip to a unique temporary file. Threads must not
             # share the same output path.
             # Distinct combinations can share a task/output directory. Reserve
@@ -1190,7 +1205,7 @@ def combine_videos(
                 fps=fps,
             )
 
-            clip_duration_saved = clip.duration
+            clip_duration_saved = frame_count / fps
             processed_clip = SubClippedVideoClip(
                 file_path=clip_file,
                 duration=clip_duration_saved,
