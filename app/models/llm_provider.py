@@ -644,6 +644,14 @@ LLM_PROVIDER_REGISTRY = (
         default_base_url="https://llmtr.com/v1",
         model_docs_url="https://llmtr.com/models",
     ),
+    LLMProviderSpec(
+        "worldrouter",
+        "WorldRouter",
+        api_key_url="https://www.worldrouter.ai/dashboard/api-keys",
+        default_model="deepseek-v4-flash",
+        default_base_url="https://inference-api.worldrouter.ai/v1",
+        model_docs_url="https://www.worldrouter.ai/models",
+    ),
     # 本地部署与通用网关
     LLMProviderSpec(
         "ollama",

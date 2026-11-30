@@ -723,6 +723,19 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(llmtr.requires_api_key)
         self.assertEqual(llmtr.api_key_url, "https://llmtr.com/dashboard/keys")
         self.assertEqual(llmtr.model_docs_url, "https://llmtr.com/models")
+        worldrouter = get_llm_provider("worldrouter")
+        self.assertEqual(worldrouter.default_model, "deepseek-v4-flash")
+        self.assertEqual(
+            worldrouter.default_base_url, "https://inference-api.worldrouter.ai/v1"
+        )
+        self.assertEqual(worldrouter.adapter, "openai_compatible")
+        self.assertTrue(worldrouter.requires_api_key)
+        self.assertEqual(
+            worldrouter.api_key_url, "https://www.worldrouter.ai/dashboard/api-keys"
+        )
+        self.assertEqual(
+            worldrouter.model_docs_url, "https://www.worldrouter.ai/models"
+        )
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -815,6 +828,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "teamorouter",
                 "trustedrouter",
                 "llmtr",
+                "worldrouter",
                 "ollama",
                 "claude_code",
                 "oneapi",
