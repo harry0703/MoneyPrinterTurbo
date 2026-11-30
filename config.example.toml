@@ -524,6 +524,14 @@ llmtr_api_key = ""
 llmtr_base_url = ""
 llmtr_model_name = ""
 
+# WorldRouter, a prepaid OpenAI-compatible API gateway (one key for GPT, Claude, Gemini, DeepSeek, GLM and more).
+# API key: https://www.worldrouter.ai/dashboard/api-keys
+# Model list: https://www.worldrouter.ai/models
+# Docs: https://www.worldrouter.ai/docs
+worldrouter_api_key = ""
+worldrouter_base_url = ""
+worldrouter_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
