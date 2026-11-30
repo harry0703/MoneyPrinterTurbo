@@ -594,6 +594,49 @@ def test_different_silent_durations_do_not_collide(native):
     assert 1.45 <= _duration(rendered["export"]["path"]) <= 1.65
 
 
+@pytest.mark.parametrize(("samples", "fps"), [(5760, 10), (9600, 10), (3200, 30)])
+def test_short_narrated_scene_keeps_video_through_the_frame_boundary(native, samples, fps):
+    project, request, _, root = native
+    _media(
+        [
+            "-f",
+            "lavfi",
+            "-i",
+            "sine=frequency=440:sample_rate=48000",
+            "-af",
+            f"atrim=end_sample={samples}",
+            str(root / "short-voice.wav"),
+        ]
+    )
+    request["scenes"][0]["audio"] = "short-voice.wav"
+    request["settings"]["fps"] = fps
+    request.pop("bgm")
+    project.create_revision(request, relative_to=root)
+    rendered = project.render()
+
+    def streams(path):
+        output = json.loads(
+            subprocess.check_output(
+                [
+                    "ffprobe", "-v", "error", "-show_entries",
+                    "stream=codec_type,duration,nb_frames", "-of", "json", path,
+                ],
+                text=True,
+            )
+        )
+        return {stream["codec_type"]: stream for stream in output["streams"]}
+
+    short = streams(rendered["scene_clips"][0]["path"])
+    scene_duration = 2 / fps
+    assert int(short["video"]["nb_frames"]) == 2
+    assert float(short["video"]["duration"]) == pytest.approx(scene_duration, abs=1e-6)
+    assert float(short["audio"]["duration"]) == pytest.approx(scene_duration, abs=1e-6)
+
+    export = streams(rendered["export"]["path"])["video"]
+    assert float(export["duration"]) == pytest.approx(scene_duration + 0.6, abs=1e-6)
+    assert int(export["nb_frames"]) == 2 + int(0.6 * fps)
+
+
 def test_local_reference_playlist_rejected_as_prepared_footage(native):
     project, request, original, root = native
     segment = root / "mutable.ts"

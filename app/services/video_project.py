@@ -23,8 +23,9 @@ from typing import Callable, Iterator
 from uuid import uuid4
 
 PREPARED_FORMATS = "mov,matroska,avi,mpegts,mpegvideo,ogg,flv,wav,mp3,flac,aac"
+AUDIO_SAMPLE_RATE = 48_000
 SCHEMA_VERSION = 1
-RENDERER_VERSION = "local-ffmpeg-v2"
+RENDERER_VERSION = "local-ffmpeg-v3"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
@@ -694,7 +695,7 @@ class VideoProject:
                         "-f",
                         "lavfi",
                         "-i",
-                        "anullsrc=r=48000:cl=stereo",
+                        f"anullsrc=r={AUDIO_SAMPLE_RATE}:cl=stereo",
                         "-t",
                         str(scene["duration"]),
                     ]
@@ -706,7 +707,7 @@ class VideoProject:
                         "-af",
                         f"volume={settings.narration_volume}",
                         "-ar",
-                        "48000",
+                        str(AUDIO_SAMPLE_RATE),
                         "-ac",
                         "2",
                         "-c:a",
@@ -743,6 +744,10 @@ class VideoProject:
                 duration = self._read(Path(results[f"{scene['id']}:timing"]["path"]))[
                     "duration"
                 ]
+                # Recover the exact PCM sample count before rounding to a video frame.
+                sample_count = round(duration * AUDIO_SAMPLE_RATE)
+                frame_count = math.ceil(sample_count * settings.fps / AUDIO_SAMPLE_RATE)
+                scene_duration = frame_count / settings.fps
                 # Cover the target in display coordinates before setting square pixels.
                 width, height = settings.width, settings.height
                 display_aspect = "if(gt(sar,0),dar,a)"
@@ -768,20 +773,27 @@ class VideoProject:
                         "1:a:0",
                         "-vf",
                         vf,
+                        "-af",
+                        "apad",
                         "-t",
-                        str(duration),
+                        str(scene_duration),
                         "-c:v",
                         "libx264",
                         "-preset",
                         "veryfast",
                         "-pix_fmt",
                         "yuv420p",
+                        # Avoid video DTS overlap when stream-copying short scenes together.
+                        "-bf",
+                        "0",
                         "-c:a",
                         "aac",
                         "-ar",
-                        "48000",
+                        str(AUDIO_SAMPLE_RATE),
                         "-ac",
                         "2",
+                        "-movie_timescale",
+                        str(math.lcm(AUDIO_SAMPLE_RATE, settings.fps)),
                         "-movflags",
                         "+faststart",
                         str(output),
