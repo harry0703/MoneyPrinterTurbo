@@ -578,7 +578,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
         else:
             raw_arg_str = raw_arg.strip()
             num_match = re.match(
-                r"^([+-]?\d+(?:\.\d+)?)\s*(s|sec|secs|second|seconds|ms|msec|msecs|秒|毫秒)?$",
+                r"^([+-]?\d+(?:\.\d+)?)\s*(s|sec|secs|second|seconds|ms|msec|msecs|millis|millisecond|milliseconds|秒|毫秒)?$",
                 raw_arg_str,
                 re.IGNORECASE,
             )
@@ -591,7 +591,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
 
             val = float(num_match.group(1))
             unit = (num_match.group(2) or "s").lower()
-            duration = val / 1000.0 if ("ms" in unit or "毫秒" in unit) else val
+            duration = val / 1000.0 if (unit.startswith("m") or "毫秒" in unit) else val
 
         if duration <= 0:
             logger.warning(
