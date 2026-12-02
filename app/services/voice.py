@@ -1774,7 +1774,8 @@ def siliconflow_tts(
         "response_format": "mp3",
         "sample_rate": 32000,
         "stream": False,
-        "speed": voice_rate,
+        # /audio accepts voice_rate=null; SiliconFlow needs a number.
+        "speed": 1.0 if voice_rate is None else voice_rate,
         "gain": gain,
     }
 
