@@ -437,8 +437,8 @@ class TestRedisQueueAdmission(unittest.TestCase):
     def _fail_task_that_cannot_lock_its_directory(self, refused):
         """Run a task whose lock cannot be taken, with a second one queued behind.
 
-        ``refused`` is "directory" when storage/task_locks cannot be created,
-        as under a read-only storage root, and "file" when the lock file
+        ``refused`` is "directory" when the lock directory cannot be created,
+        as under a read-only task root, and "file" when the lock file
         cannot be opened. Root ignores chmod, so a stand-in raises the
         PermissionError. Only the first worker is refused, and it waits at
         that step until the second task is in the queue. Returns the error the
@@ -466,7 +466,7 @@ class TestRedisQueueAdmission(unittest.TestCase):
                 errno.EACCES, "Permission denied", os.fspath(target)
             )
 
-        lock_directory = tm.utils.storage_dir("task_locks")
+        lock_directory = tm.task_lock_directory()
         makedirs, file_lock = os.makedirs, tm.FileLock
 
         def refusing_makedirs(name, *args, **kwargs):
@@ -517,14 +517,55 @@ class TestRedisQueueAdmission(unittest.TestCase):
         self.assertEqual(manager.fail_tasks_of_expired_slots(), 0)
         return task["error"]
 
+    def test_task_runs_when_only_the_task_root_is_writable(self):
+        """A read-only storage root with a writable storage/tasks still runs tasks."""
+        manager = self.managers[0]
+        manager.max_concurrent_tasks = 1
+        task_id = self._id("read-only-root")
+        self.state.update_task(task_id)
+        ran = []
+
+        def start(task_id, params):
+            ran.append(task_id)
+            self.state.update_task(
+                task_id, state=const.TASK_STATE_COMPLETE, progress=100
+            )
+
+        storage_root = tm.utils.storage_dir()
+        task_root = tm.utils.task_dir()
+        makedirs = os.makedirs
+
+        def read_only_root_makedirs(name, *args, **kwargs):
+            # Root ignores chmod, so raise what a read-only storage root does
+            # for any directory in it other than the task root.
+            target = os.fspath(name)
+            if os.path.dirname(target) == storage_root and target != task_root:
+                raise PermissionError(errno.EACCES, "Permission denied", target)
+            return makedirs(name, *args, **kwargs)
+
+        with (
+            patch.dict(redis_manager.FUNC_MAP, {"start": start}),
+            patch.object(tm.os, "makedirs", read_only_root_makedirs),
+        ):
+            manager.add_task(
+                start, task_id=task_id, params=VideoParams(video_subject="Coffee")
+            )
+            self._wait_until_final(task_id)
+            self._wait_until_idle(manager)
+
+        task = self.state.get_task(task_id)
+        self.assertEqual(task["state"], const.TASK_STATE_COMPLETE)
+        self.assertEqual(ran, [task_id])
+        self.assertEqual(os.path.dirname(tm.task_lock_directory()), task_root)
+
     def test_task_fails_when_its_lock_directory_cannot_be_created(self):
         error = self._fail_task_that_cannot_lock_its_directory("directory")
-        lock_directory = tm.utils.storage_dir("task_locks")
+        lock_directory = tm.task_lock_directory()
         self.assertIn(f"Permission denied: '{lock_directory}'", error)
 
     def test_task_fails_when_its_lock_file_cannot_be_opened(self):
         error = self._fail_task_that_cannot_lock_its_directory("file")
-        lock_directory = tm.utils.storage_dir("task_locks")
+        lock_directory = tm.task_lock_directory()
         self.assertIn(f"Permission denied: '{lock_directory}{os.sep}", error)
         self.assertIn(".lock'", error)
 

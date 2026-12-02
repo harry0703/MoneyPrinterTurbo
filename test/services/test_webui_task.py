@@ -227,7 +227,7 @@ def test_webui_delete_succeeds_when_the_lock_directory_cannot_be_created(tmp_pat
     }
     module = ast.fix_missing_locations(ast.Module(body=[function], type_ignores=[]))
     exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
-    lock_directory = task_service.utils.storage_dir("task_locks")
+    lock_directory = task_service.task_lock_directory()
     makedirs = os.makedirs
 
     def refusing_makedirs(name, *args, **kwargs):

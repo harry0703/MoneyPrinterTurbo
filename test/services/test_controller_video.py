@@ -773,7 +773,7 @@ class TestVideoControllerDeleteHTTP(unittest.TestCase):
             failed_stage="worker",
             error="cannot lock the task directory",
         )
-        lock_directory = utils.storage_dir("task_locks")
+        lock_directory = video_controller.tm.task_lock_directory()
         makedirs = os.makedirs
 
         def refusing_makedirs(name, *args, **kwargs):

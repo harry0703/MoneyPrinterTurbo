@@ -143,6 +143,17 @@ class TaskDirectoryLockError(RuntimeError):
         super().__init__(f"cannot lock the task directory with {lock_file}: {reason}")
 
 
+def task_lock_directory() -> str:
+    """Where the directory locks of all tasks are kept.
+
+    It is inside the task root, so a setup that can write its tasks can also
+    lock them, for example one whose storage root is read-only. The leading dot
+    keeps it out of the task list, and it is never the directory of a task,
+    because task IDs are UUIDs.
+    """
+    return path.join(utils.storage_dir("tasks"), ".locks")
+
+
 @contextmanager
 def task_directory_lock(task_id: str, timeout: float = 0):
     """Hold a task's directory against other processes inside the ``with`` block.
@@ -157,10 +168,10 @@ def task_directory_lock(task_id: str, timeout: float = 0):
     # Task IDs reach the delete endpoint as request input; never let one
     # choose the file name.
     name = hashlib.sha256(task_id.encode("utf-8")).hexdigest()
-    lock_file = path.join(utils.storage_dir("task_locks"), f"{name}.lock")
+    lock_file = path.join(task_lock_directory(), f"{name}.lock")
     try:
         # Creating the directory is part of taking the lock. It fails when the
-        # storage root is not writable, and has to end like any other failure.
+        # task root is not writable, and has to end like any other failure.
         os.makedirs(path.dirname(lock_file), exist_ok=True)
         lock = FileLock(lock_file)
         lock.acquire(timeout=timeout)
@@ -197,7 +208,7 @@ def is_task_directory_held(task_id: str) -> bool:
         # This process cannot create or open the lock. A worker runs a task
         # only while it holds that lock, and its lock file stays in place for
         # as long as it does. So with no lock file there is no worker to wait
-        # for, and a storage root that is not writable must not make every
+        # for, and a task root that is not writable must not make every
         # task undeletable. A lock file that exists but cannot be opened may
         # belong to a live worker.
         try:
