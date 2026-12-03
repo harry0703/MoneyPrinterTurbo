@@ -901,8 +901,9 @@ voices = []
 # API key: https://fish.audio/app/developers
 # You can also set the FISH_API_KEY environment variable.
 api_key = ""
-# Available models: "s2.1-pro-free", "s2.1-pro", "s2-pro"
-model = "s2.1-pro-free"
+# Available models: "s3-pro-free", "s3-pro", "s2.1-pro", "s2-pro"
+# ("s2.1-pro-free", the earlier free tier, is still accepted)
+model = "s3-pro-free"
 
 # ── Voice selection ──────────────────────────────────────────────────────────
 # Built-in presets for clear female, male, and neutral default voices are
@@ -916,9 +917,8 @@ model = "s2.1-pro-free"
 voices = []
 
 # ── Model & Pricing Notice ───────────────────────────────────────────────────
-# The "s2.1-pro-free" model is provided under Fish Audio's developer terms and
-# is subject to Fair Use Policy, rate limits, and time-limited promotional
-# windows (e.g. through August 2026).  There is no SLA.  Please check
+# The "s3-pro-free" model is provided under Fish Audio's developer terms and
+# is subject to Fair Use Policy and rate limits.  There is no SLA.  Please check
 # https://fish.audio/pricing for current availability and commercial terms.
 
 [voxcpm]
