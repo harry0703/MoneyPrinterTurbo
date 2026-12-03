@@ -8639,17 +8639,19 @@ def _render_audio_settings(panel, params):
                 _set_runtime_config("fish_audio", "api_key", fish_audio_api_key)
 
                 _fish_audio_models = [
-                    "s2.1-pro-free",
+                    "s3-pro-free",
+                    "s3-pro",
                     "s2.1-pro",
                     "s2-pro",
+                    "s2.1-pro-free",
                 ]
                 saved_fish_model = (
-                    config.fish_audio.get("model", "s2.1-pro-free")
+                    config.fish_audio.get("model", "s3-pro-free")
                     if hasattr(config, "fish_audio") and isinstance(config.fish_audio, dict)
-                    else "s2.1-pro-free"
+                    else "s3-pro-free"
                 )
                 if saved_fish_model not in _fish_audio_models:
-                    saved_fish_model = "s2.1-pro-free"
+                    saved_fish_model = "s3-pro-free"
                 fish_model = stable_selectbox(
                     tr("Fish Audio Model"),
                     options=_fish_audio_models,

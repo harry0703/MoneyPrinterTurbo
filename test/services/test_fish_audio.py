@@ -174,8 +174,20 @@ class TestFishAudioTTSRequest(unittest.TestCase):
         self.assertEqual(captured["headers"]["model"], "s2.1-pro")
 
     def test_default_model_fallback(self):
-        """Unknown model falls back to s2.1-pro-free."""
+        """Unknown model falls back to s3-pro-free."""
         _, captured = self._call_with_capture(model="nonexistent-model")
+        self.assertEqual(captured["headers"]["model"], "s3-pro-free")
+
+    def test_s3_pro_models_are_sent(self):
+        """S3 Pro and its free tier are sent as configured."""
+        for model in ("s3-pro", "s3-pro-free"):
+            with self.subTest(model=model):
+                _, captured = self._call_with_capture(model=model)
+                self.assertEqual(captured["headers"]["model"], model)
+
+    def test_earlier_free_model_name_still_sent(self):
+        """Saved configs with s2.1-pro-free keep sending it unchanged."""
+        _, captured = self._call_with_capture(model="s2.1-pro-free")
         self.assertEqual(captured["headers"]["model"], "s2.1-pro-free")
 
     def test_prosody_speed_sent(self):
