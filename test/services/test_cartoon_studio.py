@@ -6,6 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from app.config import config
 from app.services import cartoon_studio
 
 
@@ -117,6 +118,18 @@ class TestCartoonManifest(unittest.TestCase):
 
 
 class TestCartoonImages(unittest.TestCase):
+    def setUp(self):
+        # A local endpoint passes the Sprint 1 cost check without any network.
+        patcher = patch.dict(
+            config.app,
+            {
+                "openai_image_base_url": "http://127.0.0.1:7861/v1",
+                "openai_image_model": "local-test-model",
+            },
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def _fake_request(self, calls):
         def request(prompt, aspect, save_dir):
             calls.append(prompt)
@@ -229,6 +242,11 @@ class TestCartoonBuild(unittest.TestCase):
                 "fps": 30,
                 "subtitles": False,
                 "subtitle_font_size": 56,
+                "subtitle_font": "Arial",
+                "subtitle_color": "#FFFFFF",
+                "subtitle_outline_color": "#000000",
+                "subtitle_outline_width": 3.0,
+                "subtitle_position": "bottom",
             },
         )
         self.assertEqual(request["scenes"][0]["duration"], 6.4)
@@ -246,12 +264,22 @@ class TestCartoonBuild(unittest.TestCase):
             bgm_volume=0.2,
             subtitles=True,
             subtitle_font_size=48,
+            subtitle_font="DejaVu Sans",
+            subtitle_color="#FFCC00",
+            subtitle_outline_color="#112233",
+            subtitle_outline_width=2.5,
+            subtitle_position="top",
         )
 
         self.assertEqual(request["bgm"], "music.mp3")
         self.assertEqual(request["settings"]["bgm_volume"], 0.2)
         self.assertTrue(request["settings"]["subtitles"])
         self.assertEqual(request["settings"]["subtitle_font_size"], 48)
+        self.assertEqual(request["settings"]["subtitle_font"], "DejaVu Sans")
+        self.assertEqual(request["settings"]["subtitle_color"], "#FFCC00")
+        self.assertEqual(request["settings"]["subtitle_outline_color"], "#112233")
+        self.assertEqual(request["settings"]["subtitle_outline_width"], 2.5)
+        self.assertEqual(request["settings"]["subtitle_position"], "top")
 
     def test_build_requires_existing_background_music(self):
         storyboard = cartoon_studio.parse_storyboard(manifest())

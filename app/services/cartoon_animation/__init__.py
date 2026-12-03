@@ -13,9 +13,17 @@ path. Narration and manifest handling stay in ``cartoon_studio``.
 """
 
 from app.services.cartoon_animation.characters import (
+    BYNNEX_BOT_PALETTE,
+    BYNNEX_PRESENTER_PALETTE,
     CHARACTER_PRESETS,
+    CHARACTER_SHEETS,
+    CharacterSheet,
     TIKO_PALETTE,
+    bynnex_bot,
+    bynnex_presenter,
+    character_names,
     get_character,
+    get_character_sheet,
     tiko,
 )
 from app.services.cartoon_animation.compositor import (
@@ -28,8 +36,10 @@ from app.services.cartoon_animation.compositor import (
     render_scene_video,
 )
 from app.services.cartoon_animation.expressions import (
+    CHARACTER_EXPRESSIONS,
     EXPRESSIONS,
     apply_expression,
+    character_expressions,
     expression_names,
     mouth_state,
 )
@@ -77,9 +87,14 @@ __all__ = [
     "Animation",
     "AnimationClip",
     "AnimationError",
+    "BYNNEX_BOT_PALETTE",
+    "BYNNEX_PRESENTER_PALETTE",
     "CHANNELS",
+    "CHARACTER_EXPRESSIONS",
     "CHARACTER_PRESETS",
+    "CHARACTER_SHEETS",
     "Character",
+    "CharacterSheet",
     "EASINGS",
     "EXPRESSIONS",
     "Keyframe",
@@ -96,11 +111,16 @@ __all__ = [
     "apply_easing",
     "apply_expression",
     "build_plan",
+    "bynnex_bot",
+    "bynnex_presenter",
+    "character_expressions",
+    "character_names",
     "clip",
     "encode_frames",
     "expression_names",
     "get_animation",
     "get_character",
+    "get_character_sheet",
     "iter_frames",
     "merged_animation",
     "mouth_state",

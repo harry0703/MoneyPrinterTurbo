@@ -59,6 +59,12 @@ api_key = ""
 # 是否隐藏 WebUI 基础配置面板。
 hide_config = false
 
+# External spending budget in USD for any non-local endpoint (image
+# generation, remote TTS). 0 blocks every remote call by default: a local
+# endpoint (loopback or private network) is still allowed and costs nothing.
+# / 外部接口花费上限（美元）。默认 0 表示禁止一切远程调用；本地接口不受影响。
+external_budget_usd = 0.0
+
 # Script generation backend. "local" keeps the existing LLM workflow.
 # "loomloom" uses a configured LoomLoom Market SkillBot to return multiple
 # independently generated script candidates. The WebUI integration is optional.

@@ -62,6 +62,7 @@ PROJECT_FIELDS = {
     "images",
     "logo_position",
     "music_gain",
+    "allow_remote",
 }
 
 PROJECT_DEFAULTS = {
@@ -84,6 +85,9 @@ PROJECT_DEFAULTS = {
     "images": [],
     "logo_position": "br",
     "music_gain": 0.18,
+    # Free local mode by default: a project only uses Edge TTS when the user
+    # explicitly checks this field, never as a silent fallback.
+    "allow_remote": False,
 }
 
 ASSET_KINDS = {
@@ -191,6 +195,11 @@ def normalize_project(payload: Any, *, partial: bool = False) -> dict:
         data["fps"] = fps
     if "subtitles" in payload:
         data["subtitles"] = bool(payload.get("subtitles"))
+    if "allow_remote" in payload:
+        value = payload.get("allow_remote")
+        if not isinstance(value, bool):
+            raise ProjectError("allow_remote debe ser verdadero o falso")
+        data["allow_remote"] = value
     for key in ("music", "logo"):
         if key in payload:
             data[key] = _text(payload.get(key), key, 200)
@@ -492,6 +501,7 @@ def build_project(
         engine=engine,
         cancel=cancel,
         voice_store=voice_store,
+        allow_remote=bool(project.get("allow_remote")),
     )
     warnings.extend(result.get("warnings") or [])
     audio.to_mp3(narration, outputs / "narration.mp3")
@@ -600,6 +610,8 @@ def build_project(
         "engine": result.get("engine"),
         "cloned": bool(result.get("cloned")),
         "offline": bool(result.get("offline")),
+        "remote_authorized": bool(result.get("remote_authorized")),
+        "cost": result.get("cost") or {},
         "watermark": result.get("watermark"),
         "duration": round(duration, 3),
         "sha256": digest_file(narration),

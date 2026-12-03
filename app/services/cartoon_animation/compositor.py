@@ -101,7 +101,12 @@ class Actor:
 
     def pose_at(self, time: float, fps: int) -> Pose:
         pose = sample_clips(self.clips, time)
-        pose = apply_expression(pose, self.expression, self.expression_weight)
+        pose = apply_expression(
+            pose,
+            self.expression,
+            self.expression_weight,
+            character=self.character.id,
+        )
         if self.mouth_track and time >= self.appear:
             index = min(len(self.mouth_track) - 1, max(0, int(time * fps)))
             pose = pose.updated(mouth_open=self.mouth_track[index])

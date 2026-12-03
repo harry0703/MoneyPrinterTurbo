@@ -31,6 +31,7 @@ ENGINE_INFO = {
         "label": "MeloTTS + OpenVoice V2 (local)",
         "cloned": True,
         "offline": True,
+        "cost": "0 USD · local",
         "license": "MIT (código y checkpoints V2)",
         "note": "Clonación de timbre por transferencia sobre voz base en español.",
     },
@@ -38,6 +39,7 @@ ENGINE_INFO = {
         "label": "Edge TTS (respaldo sin clonación)",
         "cloned": False,
         "offline": False,
+        "cost": "0 USD · remoto (requiere Internet, no hay facturación)",
         "license": "Servicio de Microsoft; requiere conexión",
         "note": "Voz natural en español, pero no conserva el timbre del perfil.",
     },
@@ -45,10 +47,24 @@ ENGINE_INFO = {
         "label": "Piper (local, opcional)",
         "cloned": False,
         "offline": True,
+        "cost": "0 USD · local",
         "license": "Motor GPL-3.0; licencia por voz",
         "note": "Solo si ya existe el binario y una voz instalada.",
     },
 }
+
+# Engines that send the script over the network. Edge TTS is free but remote, so
+# it still needs explicit authorization: a local choice must never become a
+# remote request on its own.
+REMOTE_ENGINES = frozenset({"edge_tts"})
+
+
+def engine_cost(engine_id: str) -> dict:
+    """Separate a known free cost from a remote cost that is not billed here."""
+    info = ENGINE_INFO.get(engine_id, {})
+    if info.get("offline"):
+        return {"kind": "local", "estimated_usd": 0.0, "confirmed_usd": 0.0}
+    return {"kind": "remote", "estimated_usd": 0.0, "confirmed_usd": None}
 
 
 def project_dir() -> Path:
@@ -161,8 +177,27 @@ def _deep_import_check() -> tuple[bool, str] | None:
     return False, detail[-1][:200] if detail else "El entorno de voz no importa"
 
 
-def resolve_engine(requested: str, profile: dict | None) -> str:
-    if requested and requested != "auto":
+def resolve_engine(
+    requested: str, profile: dict | None, *, allow_remote: bool = False
+) -> str:
+    """Choose the voice engine without silently switching to a remote one.
+
+    The free local mode is the default. When no local engine is usable this
+    raises instead of falling back to Edge TTS, which needs Internet and sends
+    the script to Microsoft. ``allow_remote`` is the explicit, per-project
+    authorization the panel stores; without it no remote request is attempted.
+    """
+    requested = (requested or "auto").strip()
+    if requested not in {"auto", *ENGINE_INFO}:
+        raise StudioError(
+            "El motor de voz debe ser auto, " + ", ".join(sorted(ENGINE_INFO))
+        )
+    if requested != "auto":
+        if requested in REMOTE_ENGINES and not allow_remote:
+            raise StudioError(
+                "Edge TTS es un motor remoto: requiere autorización explícita "
+                "porque envía el texto a Microsoft."
+            )
         return requested
     if profile:
         available, _ = openvoice_available()
@@ -170,7 +205,14 @@ def resolve_engine(requested: str, profile: dict | None) -> str:
             return "openvoice_melotts"
     if piper_binary() and piper_model():
         return "piper"
-    return "edge_tts"
+    if allow_remote:
+        return "edge_tts"
+    raise StudioError(
+        "El modo local gratuito está activo y no hay motor de voz local "
+        "disponible. Instala local-voice/.venv con MeloTTS y OpenVoice V2, o "
+        "autoriza Edge TTS para este proyecto (requiere Internet y envía el "
+        "texto a Microsoft)."
+    )
 
 
 def _run_worker(job: dict, *, timeout: float, cancel) -> dict:
@@ -358,11 +400,15 @@ def synthesize(
     cancel=None,
     voice_store=None,
     allow_unapproved: bool = False,
+    allow_remote: bool = False,
 ) -> dict:
     """Genera la narración completa y devuelve tiempos por segmento.
 
     ``allow_unapproved`` solo lo usa el asistente para la vista previa previa a
     aprobar el perfil; los proyectos exigen siempre un perfil aprobado.
+    ``allow_remote`` es la autorización explícita para usar Edge TTS cuando no
+    haya motor local: sin ella el modo local gratuito falla en vez de cambiar
+    de proveedor en silencio.
     """
     from app.services.personal_studio.voice_profiles import VoiceStore
 
@@ -380,7 +426,7 @@ def synthesize(
     prepared = script.plain_text(segments)
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    selected = resolve_engine(engine, profile)
+    selected = resolve_engine(engine, profile, allow_remote=allow_remote)
     if selected == "openvoice_melotts":
         if not profile:
             raise StudioError("El motor local necesita un perfil de voz aprobado")
@@ -415,6 +461,10 @@ def synthesize(
     result["segments"] = segments
     result["text"] = prepared
     result["style"] = style
+    result["remote_authorized"] = bool(
+        selected in REMOTE_ENGINES and allow_remote
+    )
+    result["cost"] = engine_cost(selected)
     return result
 
 

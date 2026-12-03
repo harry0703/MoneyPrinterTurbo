@@ -26,6 +26,8 @@ PREPARED_FORMATS = "mov,matroska,avi,mpegts,mpegvideo,ogg,flv,wav,mp3,flac,aac"
 SCHEMA_VERSION = 1
 RENDERER_VERSION = "local-ffmpeg-v1"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
+SUBTITLE_POSITIONS = ("top", "center", "bottom", "two_thirds_bottom")
 
 
 class ProjectError(ValueError):
@@ -122,6 +124,10 @@ class RenderSettings:
     subtitles: bool = False
     subtitle_font: str = "Arial"
     subtitle_font_size: int = 56
+    subtitle_color: str = "#FFFFFF"
+    subtitle_outline_color: str = "#000000"
+    subtitle_outline_width: float = 3.0
+    subtitle_position: str = "bottom"
 
     @classmethod
     def parse(cls, value: dict) -> RenderSettings:
@@ -161,6 +167,22 @@ class RenderSettings:
             or not 8 <= result.subtitle_font_size <= 200
         ):
             raise ProjectError("subtitle_font_size must be an integer from 8 to 200")
+        for name in ("subtitle_color", "subtitle_outline_color"):
+            value = getattr(result, name)
+            if not isinstance(value, str) or not _HEX_COLOR.fullmatch(value):
+                raise ProjectError(f"{name} must be a #RRGGBB color")
+        outline = result.subtitle_outline_width
+        if (
+            isinstance(outline, bool)
+            or not isinstance(outline, (int, float))
+            or not math.isfinite(outline)
+            or not 0 <= outline <= 20
+        ):
+            raise ProjectError("subtitle_outline_width must be between 0 and 20")
+        if result.subtitle_position not in SUBTITLE_POSITIONS:
+            raise ProjectError(
+                "subtitle_position must be " + ", ".join(SUBTITLE_POSITIONS)
+            )
         return result
 
 
@@ -191,9 +213,25 @@ def _ass_text(value: str) -> str:
     return " ".join(value.split()).replace("{", "(").replace("}", ")")
 
 
+def _ass_color(value: str) -> str:
+    """Convert #RRGGBB to ASS's opaque &HBBGGRR."""
+    return f"&H00{value[5:7]}{value[3:5]}{value[1:3]}"
+
+
 def subtitle_document(events: list[tuple[str, float]], settings: RenderSettings) -> str:
     """One full-screen ASS document: a single subtitle line per scene."""
     margin = max(8, settings.height // 18)
+    if settings.subtitle_position == "two_thirds_bottom":
+        margin = max(8, settings.height // 3)
+    alignment = {
+        "top": 8,
+        "center": 5,
+        "bottom": 2,
+        "two_thirds_bottom": 2,
+    }[settings.subtitle_position]
+    text_color = _ass_color(settings.subtitle_color)
+    outline_color = _ass_color(settings.subtitle_outline_color)
+    outline_width = f"{settings.subtitle_outline_width:g}"
     lines = [
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -208,7 +246,8 @@ def subtitle_document(events: list[tuple[str, float]], settings: RenderSettings)
         "ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, "
         "MarginL, MarginR, MarginV, Encoding",
         f"Style: Default,{settings.subtitle_font},{settings.subtitle_font_size},"
-        f"&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,3,0,2,"
+        f"{text_color},{text_color},{outline_color},{outline_color},"
+        f"0,0,0,0,100,100,0,0,1,{outline_width},0,{alignment},"
         f"80,80,{margin},1",
         "",
         "[Events]",
@@ -311,6 +350,10 @@ def stage_graph(spec: dict) -> list[Stage]:
             settings.subtitles,
             settings.subtitle_font,
             settings.subtitle_font_size,
+            settings.subtitle_color,
+            settings.subtitle_outline_color,
+            settings.subtitle_outline_width,
+            settings.subtitle_position,
         ]
     )
     stages.extend(

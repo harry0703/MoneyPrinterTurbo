@@ -18,6 +18,20 @@ Nothing here publishes videos or adds new Python dependencies.
   See [local-image-server](local-image-server/README.md) to run one locally.
   The studio bypasses `openai_image_prompt_template`: it builds cartoon prompts
   itself, so a photographic template does not leak into the frames.
+- Spending is blocked by default. `openai_image_base_url` must point at a local
+  endpoint (loopback or a private range such as `192.168.0.0/16`) unless you
+  both authorize the remote endpoint and raise the external budget:
+
+  ```toml
+  [app]
+  external_budget_usd = 0.0   # 0 blocks every remote call
+  ```
+
+  A local endpoint costs nothing and needs no authorization. A remote endpoint
+  is treated as **unknown cost**, never zero, and is refused before any image
+  request unless `--allow-remote-images` (CLI) or the panel checkbox is used
+  *and* `external_budget_usd` is greater than `0`. Every authorized remote use
+  is appended to `storage/cost/remote-authorizations.jsonl` for audit.
 - FFmpeg/FFprobe on `PATH` for clip rendering and the final export.
 - A voice name for narration. Without `--voice` the episode is a silent
   storyboard video that uses each scene's `duration`.
@@ -86,14 +100,20 @@ python -m app.services.cartoon_studio --project storage/cartoon/paper-boat build
 ```
 
 `--manifest` points at a different file. `build` accepts `--voice-rate`,
-`--subtitles`, `--subtitle-size` (default 56), `--bgm`, `--bgm-volume`
-(default 0.15), `--retry` and `--stage-timeout`.
+`--subtitles`, `--subtitle-size` (default 56), `--subtitle-font` (default
+`Arial`), `--subtitle-color` (default `#FFFFFF`), `--subtitle-outline-color`
+(default `#000000`), `--subtitle-outline-width` (default 3), `--subtitle-position`
+(`top`, `center`, `bottom` or `two_thirds_bottom`), `--bgm`, `--bgm-volume`
+(default 0.15), `--allow-remote-images`, `--retry` and `--stage-timeout`.
+`images` also accepts `--allow-remote-images`.
 
 Subtitles are burned during the final export, after clips are scaled to the
 chosen aspect, so they stay inside the frame. One line is shown per scene for
 the length of its audio and it wraps to the screen width. The narration text is
-what gets burned; it is not re-transcribed. Background music must be a local
-standalone audio file and is looped to the episode length by the renderer.
+what gets burned; it is not re-transcribed. Font, text color, outline color and
+width, and vertical position are applied through the ASS style, and changing any
+of them rebuilds only the export. Background music must be a local standalone
+audio file and is looped to the episode length by the renderer.
 
 Frames and narration are content-addressed by prompt/text and voice, so
 rerunning a command reuses unchanged files and only regenerates what changed.

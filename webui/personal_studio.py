@@ -491,6 +491,16 @@ def _project_form(store: studio.ProjectStore, current: dict | None, *, mode_defa
     )
     subtitles = row2[2].checkbox("Subtítulos", value=bool(value.get("subtitles", True)), key=f"{key}_subs")
     cta = row2[3].text_input("Llamada a la acción", value=value.get("cta", ""), key=f"{key}_cta")
+    allow_remote = st.checkbox(
+        "Autorizar Edge TTS si el motor local no está disponible",
+        value=bool(value.get("allow_remote", False)),
+        key=f"{key}_remote",
+        help=(
+            "Edge TTS es remoto: requiere Internet y envía el guion a Microsoft. "
+            "No cobra ni clona la voz. Sin esta autorización el proyecto falla en "
+            "vez de cambiar de motor en silencio."
+        ),
+    )
 
     draft = {
         "name": name,
@@ -509,6 +519,7 @@ def _project_form(store: studio.ProjectStore, current: dict | None, *, mode_defa
         "fps": int(fps),
         "subtitles": subtitles,
         "cta": cta,
+        "allow_remote": allow_remote,
     }
     if current and current.get("logo"):
         draft["logo"] = current["logo"]
@@ -652,6 +663,24 @@ def _render_studio_tab() -> None:
     _render_assets(store, current)
 
     st.markdown("##### Generar")
+    local_ok, local_reason = engines.openvoice_available()
+    if local_ok:
+        st.caption(
+            "Motor de voz: MeloTTS + OpenVoice V2 (local, 0 USD, sin Internet). "
+            + local_reason
+        )
+    elif current.get("allow_remote"):
+        st.caption(
+            "Motor de voz: Edge TTS (remoto, requiere Internet y envía el texto a "
+            "Microsoft). Autorización explícita registrada en el proyecto."
+        )
+    else:
+        st.caption(
+            "Motor de voz: no hay motor local disponible. "
+            + local_reason
+            + " Autoriza Edge TTS en el proyecto o instala local-voice; no se "
+            "cambiará de motor automáticamente."
+        )
     manager = default_manager()
     active = [job for job in manager.list() if job["project_id"] == current["id"]]
     if st.button("🎬 Generar con la cola", type="primary", key=f"bynnex_generate_{current['id']}"):

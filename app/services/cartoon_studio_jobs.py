@@ -12,6 +12,7 @@ cancel marker so its FFmpeg stages stop within ~0.1 s.
 
 from __future__ import annotations
 
+import re
 import threading
 import time
 import uuid
@@ -27,7 +28,9 @@ from app.services.cartoon_studio_workspace import (
     StudioStore,
     _atomic_json,
 )
-from app.services.video_project import ProjectError, VideoProject
+from app.services.video_project import ProjectError, SUBTITLE_POSITIONS, VideoProject
+
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 QUEUED = "pending"
 RUNNING = "running"
@@ -168,6 +171,12 @@ class RenderJobManager:
             "voice_rate",
             "subtitles",
             "subtitle_font_size",
+            "subtitle_font",
+            "subtitle_color",
+            "subtitle_outline_color",
+            "subtitle_outline_width",
+            "subtitle_position",
+            "allow_remote_images",
             "stage_timeout",
         }
         unknown = set(options) - allowed
@@ -206,6 +215,38 @@ class RenderJobManager:
         font = options.get("subtitle_font_size", 56)
         if isinstance(font, bool) or not isinstance(font, int) or not 16 <= font <= 160:
             raise StudioError("El tamaño de subtítulos debe estar entre 16 y 160")
+        font_family = options.get("subtitle_font", "Arial")
+        if (
+            not isinstance(font_family, str)
+            or not font_family.strip()
+            or len(font_family) > 100
+            or "," in font_family
+        ):
+            raise StudioError(
+                "La fuente de subtítulos debe ser un nombre de menos de 100 caracteres"
+            )
+        for key, label in (
+            ("subtitle_color", "color de subtítulos"),
+            ("subtitle_outline_color", "color del contorno"),
+        ):
+            color = options.get(key, "#FFFFFF" if key == "subtitle_color" else "#000000")
+            if not isinstance(color, str) or not _HEX_COLOR.fullmatch(color):
+                raise StudioError(f"El {label} debe ser un color #RRGGBB")
+        outline = options.get("subtitle_outline_width", 3.0)
+        if (
+            isinstance(outline, bool)
+            or not isinstance(outline, (int, float))
+            or not 0 <= float(outline) <= 20
+        ):
+            raise StudioError("El contorno de subtítulos debe estar entre 0 y 20")
+        allow_remote_images = options.get("allow_remote_images", False)
+        if not isinstance(allow_remote_images, bool):
+            raise StudioError("allow_remote_images debe ser verdadero o falso")
+        position = options.get("subtitle_position", "bottom")
+        if position not in SUBTITLE_POSITIONS:
+            raise StudioError(
+                "La posición de subtítulos debe ser " + ", ".join(SUBTITLE_POSITIONS)
+            )
         timeout = options.get("stage_timeout", 600)
         if isinstance(timeout, bool) or not isinstance(timeout, (int, float)):
             raise StudioError("El tiempo límite debe ser un número")
@@ -219,6 +260,14 @@ class RenderJobManager:
         result["voice_rate"] = float(rate)
         result["subtitles"] = subtitles
         result["subtitle_font_size"] = font
+        result["subtitle_font"] = font_family.strip()
+        result["subtitle_color"] = options.get("subtitle_color", "#FFFFFF")
+        result["subtitle_outline_color"] = options.get(
+            "subtitle_outline_color", "#000000"
+        )
+        result["subtitle_outline_width"] = float(outline)
+        result["subtitle_position"] = position
+        result["allow_remote_images"] = allow_remote_images
         result["stage_timeout"] = float(timeout)
         return result
 
@@ -294,6 +343,12 @@ class RenderJobManager:
                 voice_rate=options["voice_rate"],
                 subtitles=options["subtitles"],
                 subtitle_font_size=options["subtitle_font_size"],
+                subtitle_font=options["subtitle_font"],
+                subtitle_color=options["subtitle_color"],
+                subtitle_outline_color=options["subtitle_outline_color"],
+                subtitle_outline_width=options["subtitle_outline_width"],
+                subtitle_position=options["subtitle_position"],
+                allow_remote_images=options["allow_remote_images"],
                 mode=options["mode"],
                 animation_settings=animation_settings,
                 stage_timeout=options["stage_timeout"],

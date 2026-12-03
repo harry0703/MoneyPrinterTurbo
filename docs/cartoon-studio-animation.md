@@ -54,6 +54,11 @@ keyframes are combined. Coordinates are pixels in the internal canvas with
 New characters are added to `CHARACTER_PRESETS`; the renderer, presets,
 expressions and lip sync are character-independent.
 
+Built-in cast: `tiko` (reference), `bynnex_presenter` (chibi human host) and
+`bynnex_bot` (hovering mascot). Each one has a sheet with its role, description,
+expressions and recommended animations; see
+[bynnex-characters.md](bynnex-characters.md).
+
 ## Animations and interpolation
 
 ```json
@@ -135,8 +140,11 @@ scene:
   `grow_duration` and `base_y` to animate a stem, leaves and petals.
 - `actions`: built-in animations with `at` (seconds), optional `weight` and
   `speed`.
-- `expression`: `neutral`, `happy`, `surprised`, `curious`, `sad`,
-  `determined`.
+- `expression`: the shared set (`neutral`, `happy`, `surprised`, `curious`,
+  `sad`, `determined`) plus the characters' own accents (`excited`,
+  `explaining`, `thinking` for the presenter; `charging`, `alarm` for the
+  mascot). The expression is validated against the character cast in the
+  scene.
 - `lip_sync`: `true` by default. When narration exists, mouth openness is
   derived from the audio envelope. Set it to `false` for a fixed mouth.
 - `background`: `garden`, `meadow`, `night`, `studio`.

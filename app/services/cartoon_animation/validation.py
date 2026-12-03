@@ -241,9 +241,14 @@ def parse_scene_animation(
                 f"{field}.character references an undeclared character: {character_name}"
             )
     expression = root.get("expression", "neutral")
-    if expression not in expression_names():
-        choices = ", ".join(expression_names())
-        raise AnimationError(f"{field}.expression must be one of {choices}")
+    # An expression must exist for the character actually cast in the scene, so
+    # a presenter-only accent cannot leak into the robot or vice versa.
+    character = project.characters.get(character_name) if character_name else None
+    allowed = expression_names(character.id if character else None)
+    if expression not in allowed:
+        raise AnimationError(
+            f"{field}.expression must be one of {', '.join(allowed)}"
+        )
     scale = _number(root.get("scale", 1.0), f"{field}.scale")
     if not 0.1 <= scale <= 3.0:
         raise AnimationError(f"{field}.scale must be between 0.1 and 3")

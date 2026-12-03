@@ -31,16 +31,18 @@ from app.services.cartoon_animation import (
     build_plan,
     expression_names,
     get_character,
+    get_character_sheet,
     render_still,
     sample_animation,
 )
 from app.services.cartoon_animation.renderer import render_character
-from app.services.video_project import ProjectError
+from app.services.video_project import ProjectError, SUBTITLE_POSITIONS
 from app.utils import utils
 
 _PROJECT_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 _MAX_MANIFEST_BYTES = 2 * 1024 * 1024
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_HEX_COLOR = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
 APPROVAL_SCHEMA = 1
 # Approval actions accepted by the panel. ``approve`` is the only one that
@@ -54,6 +56,11 @@ _RENDER_SETTING_KEYS = (
     "voice_rate",
     "subtitles",
     "subtitle_font_size",
+    "subtitle_font",
+    "subtitle_color",
+    "subtitle_outline_color",
+    "subtitle_outline_width",
+    "subtitle_position",
     "mode",
     "fps",
     "crf",
@@ -67,6 +74,11 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "voice_rate": 1.0,
     "subtitles": False,
     "subtitle_font_size": 56,
+    "subtitle_font": "Arial",
+    "subtitle_color": "#FFFFFF",
+    "subtitle_outline_color": "#000000",
+    "subtitle_outline_width": 3.0,
+    "subtitle_position": "bottom",
     "mode": "auto",
     "fps": 24,
     "crf": 20,
@@ -391,6 +403,23 @@ class StudioStore:
         merged["subtitle_font_size"] = int(
             _number(merged["subtitle_font_size"], "Tamaño de subtítulos", 16, 160)
         )
+        merged["subtitle_font"] = _text(merged["subtitle_font"], "Fuente de subtítulos", 100)
+        if not merged["subtitle_font"] or "," in merged["subtitle_font"]:
+            raise StudioError("La fuente de subtítulos no puede estar vacía ni tener comas")
+        for key, label in (
+            ("subtitle_color", "Color de subtítulos"),
+            ("subtitle_outline_color", "Color del contorno"),
+        ):
+            if not isinstance(merged[key], str) or not _HEX_COLOR.fullmatch(merged[key]):
+                raise StudioError(f"{label} debe ser un color #RRGGBB")
+        merged["subtitle_outline_width"] = _number(
+            merged["subtitle_outline_width"], "Contorno de subtítulos", 0, 20
+        )
+        if merged["subtitle_position"] not in SUBTITLE_POSITIONS:
+            raise StudioError(
+                "La posición de subtítulos debe ser "
+                + ", ".join(SUBTITLE_POSITIONS)
+            )
         if merged["mode"] not in {"auto", "classic", "animation"}:
             raise StudioError("El modo debe ser auto, classic o animation")
         merged["fps"] = int(_number(merged["fps"], "FPS", 1, 60))
@@ -656,11 +685,12 @@ class StudioStore:
     # -- character library and previews -------------------------------
 
     def characters(self) -> list[dict]:
-        """Only presets that actually exist in the engine."""
+        """Only presets that actually exist in the engine, with their sheets."""
         entries = []
         for preset in sorted(CHARACTER_PRESETS):
             try:
                 character = get_character(preset)
+                sheet = get_character_sheet(preset)
             except AnimationError as exc:  # pragma: no cover - broken preset
                 entries.append({"id": preset, "error": str(exc)})
                 continue
@@ -668,11 +698,14 @@ class StudioStore:
                 {
                     "id": preset,
                     "name": character.name,
+                    "role": sheet.role,
+                    "description": sheet.description,
                     "parts": [part.name for part in character.layered()],
                     "part_count": len(character.parts),
                     "canvas": list(character.canvas),
-                    "expressions": list(expression_names()),
+                    "expressions": list(sheet.expressions),
                     "animations": list(animation_names()),
+                    "recommended": list(sheet.animations),
                 }
             )
         return entries
@@ -681,7 +714,7 @@ class StudioStore:
         self, preset: str = "tiko", expression: str = "neutral"
     ) -> str:
         character = get_character(preset)
-        pose = apply_expression(Pose(), expression)
+        pose = apply_expression(Pose(), expression, character=character.id)
         sprite = render_character(character, pose)
         directory = self.root / ".previews"
         directory.mkdir(parents=True, exist_ok=True)

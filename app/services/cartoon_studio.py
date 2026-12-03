@@ -23,7 +23,7 @@ from typing import Any, Callable
 from loguru import logger
 
 from app.models.schema import ImageMotion, VideoAspect
-from app.services import material, video, video_project, voice
+from app.services import cost_policy, material, video, video_project, voice
 from app.services.cartoon_animation import (
     AnimationError,
     RenderSettings,
@@ -416,15 +416,69 @@ def _frame_identity(storyboard: Storyboard, scene: Scene, prompt: str) -> str:
     return hashlib.sha256(identity.encode("utf-8")).hexdigest()[:12]
 
 
+def ensure_image_generation_authorized(*, allow_remote_images: bool = False) -> dict:
+    """Check the configured image endpoint before spending anything.
+
+    A local endpoint (loopback or private range) passes silently. A remote one
+    needs the project's explicit authorization and a non-zero external budget;
+    otherwise this raises before the first request.
+    """
+    endpoint, _ = material._openai_image_endpoint()
+    return cost_policy.require_remote_authorization(
+        "cartoon_image", endpoint, authorized=allow_remote_images
+    )
+
+
+def image_cost_summary() -> dict:
+    """Describe the configured image endpoint without touching the network.
+
+    The panel uses this to warn before a render. A missing endpoint is reported
+    as unknown instead of raising, so the form can still be displayed.
+    """
+    try:
+        endpoint, _ = material._openai_image_endpoint()
+    except ValueError:
+        return {
+            "configured": False,
+            "endpoint": "",
+            "classification": cost_policy.UNKNOWN,
+            "cost": None,
+            "budget_usd": None,
+            "error": "openai_image_base_url no está configurado",
+        }
+    classification = cost_policy.classify_endpoint(endpoint)
+    try:
+        budget = cost_policy.external_budget_usd()
+        error = None
+    except cost_policy.CostPolicyError as exc:
+        budget = None
+        error = str(exc)
+    return {
+        "configured": True,
+        "endpoint": endpoint,
+        "classification": classification,
+        "cost": cost_policy.cost_for(classification),
+        "budget_usd": budget,
+        "error": error,
+    }
+
+
 def generate_scene_images(
     project_dir: str | Path,
     storyboard: Storyboard,
     *,
     request_image=_request_image,
+    allow_remote_images: bool = False,
 ) -> list[dict]:
-    """Generate one PNG per scene, reusing frames whose identity did not change."""
+    """Generate one PNG per scene, reusing frames whose identity did not change.
+
+    The spending check runs only right before the first frame that actually has
+    to be generated, so a project whose frames are all cached still renders
+    without requiring remote authorization.
+    """
     images_dir = Path(project_dir) / "images"
     records = []
+    authorized = False
     for scene in storyboard.scenes:
         prompt = scene_prompt(storyboard, scene)
         digest = _frame_identity(storyboard, scene, prompt)
@@ -434,6 +488,11 @@ def generate_scene_images(
                 {"id": scene.id, "path": str(target), "status": "reused"}
             )
             continue
+        if not authorized:
+            ensure_image_generation_authorized(
+                allow_remote_images=allow_remote_images
+            )
+            authorized = True
         logger.info(f"cartoon frame: scene={scene.id}, style={storyboard.style_name}")
         saved, width, height = request_image(prompt, storyboard.aspect, images_dir)
         saved_path = Path(saved)
@@ -499,6 +558,11 @@ def episode_request(
     bgm_volume: float = 0.15,
     subtitles: bool = False,
     subtitle_font_size: int = 56,
+    subtitle_font: str = "Arial",
+    subtitle_color: str = "#FFFFFF",
+    subtitle_outline_color: str = "#000000",
+    subtitle_outline_width: float = 3.0,
+    subtitle_position: str = "bottom",
 ) -> dict:
     """Build the video-project manifest from rendered clips and narration."""
     width, height = storyboard.aspect.to_resolution()
@@ -522,6 +586,11 @@ def episode_request(
         "fps": 30,
         "subtitles": subtitles,
         "subtitle_font_size": subtitle_font_size,
+        "subtitle_font": subtitle_font,
+        "subtitle_color": subtitle_color,
+        "subtitle_outline_color": subtitle_outline_color,
+        "subtitle_outline_width": subtitle_outline_width,
+        "subtitle_position": subtitle_position,
     }
     request: dict[str, Any] = {
         "project_id": storyboard.project_id,
@@ -674,7 +743,13 @@ def build(
     bgm_volume: float = 0.15,
     subtitles: bool = False,
     subtitle_font_size: int = 56,
+    subtitle_font: str = "Arial",
+    subtitle_color: str = "#FFFFFF",
+    subtitle_outline_color: str = "#000000",
+    subtitle_outline_width: float = 3.0,
+    subtitle_position: str = "bottom",
     image_motion: ImageMotion = ImageMotion.zoom,
+    allow_remote_images: bool = False,
     retry: bool = False,
     stage_timeout: float = 600,
     request_image=_request_image,
@@ -713,6 +788,11 @@ def build(
             bgm_volume=bgm_volume,
             subtitles=subtitles,
             subtitle_font_size=subtitle_font_size,
+            subtitle_font=subtitle_font,
+            subtitle_color=subtitle_color,
+            subtitle_outline_color=subtitle_outline_color,
+            subtitle_outline_width=subtitle_outline_width,
+            subtitle_position=subtitle_position,
             retry=retry,
             stage_timeout=stage_timeout,
             settings=animation_settings or animation_render_settings(storyboard.aspect),
@@ -724,7 +804,12 @@ def build(
     _check_cancel(cancel)
     if on_stage is not None:
         on_stage("imagenes", False)
-    images = generate_scene_images(project_dir, storyboard, request_image=request_image)
+    images = generate_scene_images(
+        project_dir,
+        storyboard,
+        request_image=request_image,
+        allow_remote_images=allow_remote_images,
+    )
     images_by_id = {
         record["id"]: str(Path(record["path"]).resolve()) for record in images
     }
@@ -755,6 +840,11 @@ def build(
         bgm_volume=bgm_volume,
         subtitles=subtitles,
         subtitle_font_size=subtitle_font_size,
+        subtitle_font=subtitle_font,
+        subtitle_color=subtitle_color,
+        subtitle_outline_color=subtitle_outline_color,
+        subtitle_outline_width=subtitle_outline_width,
+        subtitle_position=subtitle_position,
     )
     project = video_project.VideoProject(str(project_dir))
     spec = project.create_revision(request, relative_to=project_dir)
@@ -785,6 +875,11 @@ def _build_animated(
     bgm_volume: float,
     subtitles: bool,
     subtitle_font_size: int,
+    subtitle_font: str,
+    subtitle_color: str,
+    subtitle_outline_color: str,
+    subtitle_outline_width: float,
+    subtitle_position: str,
     retry: bool,
     stage_timeout: float,
     settings: RenderSettings,
@@ -836,6 +931,11 @@ def _build_animated(
         bgm_volume=bgm_volume,
         subtitles=subtitles,
         subtitle_font_size=subtitle_font_size,
+        subtitle_font=subtitle_font,
+        subtitle_color=subtitle_color,
+        subtitle_outline_color=subtitle_outline_color,
+        subtitle_outline_width=subtitle_outline_width,
+        subtitle_position=subtitle_position,
     )
     project = video_project.VideoProject(str(project_dir))
     revision = project.create_revision(request, relative_to=project_dir)
@@ -887,7 +987,14 @@ def main(argv: list[str] | None = None) -> int:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("storyboard", help="Write prompts without calling any API")
-    commands.add_parser("images", help="Generate one cartoon frame per scene")
+    images_parser = commands.add_parser(
+        "images", help="Generate one cartoon frame per scene"
+    )
+    images_parser.add_argument(
+        "--allow-remote-images",
+        action="store_true",
+        help="Allow a non-local image endpoint (needs external_budget_usd > 0)",
+    )
     build_parser = commands.add_parser("build", help="Frames, narration, clips and the episode")
     build_parser.add_argument(
         "--voice", default="", help="Voice name; omit for a silent storyboard video"
@@ -897,8 +1004,22 @@ def main(argv: list[str] | None = None) -> int:
         "--subtitles", action="store_true", help="Burn the narration into the episode"
     )
     build_parser.add_argument("--subtitle-size", type=int, default=56)
+    build_parser.add_argument("--subtitle-font", default="Arial")
+    build_parser.add_argument("--subtitle-color", default="#FFFFFF")
+    build_parser.add_argument("--subtitle-outline-color", default="#000000")
+    build_parser.add_argument("--subtitle-outline-width", type=float, default=3.0)
+    build_parser.add_argument(
+        "--subtitle-position",
+        choices=video_project.SUBTITLE_POSITIONS,
+        default="bottom",
+    )
     build_parser.add_argument("--bgm", default="", help="Local music file to loop under the episode")
     build_parser.add_argument("--bgm-volume", type=float, default=0.15)
+    build_parser.add_argument(
+        "--allow-remote-images",
+        action="store_true",
+        help="Allow a non-local image endpoint (needs external_budget_usd > 0)",
+    )
     build_parser.add_argument("--retry", action="store_true")
     build_parser.add_argument("--stage-timeout", type=float, default=600)
     build_parser.add_argument(
@@ -951,22 +1072,27 @@ def main(argv: list[str] | None = None) -> int:
             write_storyboard(project_dir, storyboard)
             result = {
                 "project_id": storyboard.project_id,
-                "images": generate_scene_images(project_dir, storyboard),
+                "images": generate_scene_images(
+                    project_dir,
+                    storyboard,
+                    allow_remote_images=args.allow_remote_images,
+                ),
             }
         elif args.command == "validate-character":
-            from app.services.cartoon_animation import animation_names, get_character
+            from app.services.cartoon_animation import (
+                get_character,
+                get_character_sheet,
+            )
 
             character = get_character(args.preset)
             result = {
-                "id": character.id,
-                "name": character.name,
+                **get_character_sheet(args.preset).document(),
                 "canvas": list(character.canvas),
                 "origin": list(character.origin),
                 "parts": [
                     {"name": part.name, "parent": part.parent, "layer": part.layer}
                     for part in character.layered()
                 ],
-                "animations": list(animation_names()),
             }
         elif args.command == "preview":
             write_storyboard(project_dir, storyboard)
@@ -1018,6 +1144,12 @@ def main(argv: list[str] | None = None) -> int:
                 bgm_volume=args.bgm_volume,
                 subtitles=args.subtitles,
                 subtitle_font_size=args.subtitle_size,
+                subtitle_font=args.subtitle_font,
+                subtitle_color=args.subtitle_color,
+                subtitle_outline_color=args.subtitle_outline_color,
+                subtitle_outline_width=args.subtitle_outline_width,
+                subtitle_position=args.subtitle_position,
+                allow_remote_images=args.allow_remote_images,
                 retry=args.retry,
                 stage_timeout=args.stage_timeout,
                 mode=args.mode,

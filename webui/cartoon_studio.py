@@ -15,7 +15,8 @@ import pandas as pd
 import streamlit as st
 
 from app.services import cartoon_studio_jobs as jobs_service
-from app.services import voice
+from app.services import cost_policy, voice
+from app.services.cartoon_studio import image_cost_summary
 from app.services.cartoon_animation import (
     animation_names,
     assets,
@@ -23,6 +24,7 @@ from app.services.cartoon_animation import (
     get_animation,
 )
 from app.services.cartoon_studio_workspace import StudioError, StudioStore
+from app.services.video_project import SUBTITLE_POSITIONS
 
 _ACTION_COLUMNS = ["animation", "at", "weight", "speed"]
 _PROP_COLUMNS = ["name", "x", "y", "scale", "appear"]
@@ -40,6 +42,12 @@ _APPROVAL_LABELS = {
     "approved": "Aprobado",
     "rejected": "Rechazado",
     "changes_requested": "Cambios solicitados",
+}
+_SUBTITLE_POSITION_LABELS = {
+    "top": "Arriba",
+    "center": "Centro",
+    "bottom": "Abajo",
+    "two_thirds_bottom": "Dos tercios desde abajo",
 }
 _RESOLUTIONS = {
     "Nativa del aspecto": None,
@@ -384,12 +392,14 @@ def _render_characters(store: StudioStore) -> None:
         return
     for character in characters:
         with st.expander(
-            f"{character['name']} ({character['id']}) · "
+            f"{character['name']} ({character['id']}) · {character['role']} · "
             f"{character['part_count']} piezas · {len(character['animations'])} animaciones"
         ):
+            st.write(character["description"])
             st.write("Piezas:", ", ".join(character["parts"]))
             st.write("Expresiones:", ", ".join(character["expressions"]))
             st.write("Animaciones:", ", ".join(character["animations"]))
+            st.write("Recomendadas:", ", ".join(character["recommended"]))
     st.caption(
         "Solo se muestran presets reales del motor. No existe todavía un editor "
         "gráfico de rigging; los personajes nuevos se añaden en el código del motor."
@@ -400,7 +410,7 @@ def _render_characters(store: StudioStore) -> None:
         "Personaje", [item["id"] for item in characters], key="cartoon_char_preset"
     )
     expression = st.selectbox(
-        "Expresión", list(expression_names()), key="cartoon_char_expression"
+        "Expresión", list(expression_names(preset)), key="cartoon_char_expression"
     )
     if st.button("Renderizar expresión", key="cartoon_char_preview"):
         try:
@@ -678,12 +688,50 @@ def _render_narration(store: StudioStore, loaded: dict) -> None:
         subtitles = st.checkbox(
             "Quemar subtítulos en el video", value=bool(settings.get("subtitles"))
         )
+        style_disabled = not subtitles
+        font_name = st.text_input(
+            "Fuente de subtítulos",
+            value=str(settings.get("subtitle_font", "Arial")),
+            help="Nombre de una fuente instalada en el sistema; Arial por defecto",
+            disabled=style_disabled,
+        )
         font_size = st.slider(
             "Tamaño de subtítulos",
             16,
             160,
             int(settings.get("subtitle_font_size", 56)),
             2,
+            disabled=style_disabled,
+        )
+        color_columns = st.columns(2)
+        text_color = color_columns[0].color_picker(
+            "Color del texto",
+            value=str(settings.get("subtitle_color", "#FFFFFF")),
+            disabled=style_disabled,
+        )
+        outline_color = color_columns[1].color_picker(
+            "Color del contorno",
+            value=str(settings.get("subtitle_outline_color", "#000000")),
+            disabled=style_disabled,
+        )
+        outline_width = st.slider(
+            "Grosor del contorno",
+            0.0,
+            20.0,
+            float(settings.get("subtitle_outline_width", 3.0)),
+            0.5,
+            disabled=style_disabled,
+        )
+        positions = list(SUBTITLE_POSITIONS)
+        current_position = settings.get("subtitle_position", "bottom")
+        position = st.selectbox(
+            "Posición de subtítulos",
+            positions,
+            index=positions.index(current_position)
+            if current_position in positions
+            else positions.index("bottom"),
+            format_func=lambda value: _SUBTITLE_POSITION_LABELS.get(value, value),
+            disabled=style_disabled,
         )
         submitted = st.form_submit_button("Guardar narración")
     if submitted:
@@ -695,6 +743,11 @@ def _render_narration(store: StudioStore, loaded: dict) -> None:
                     "voice_rate": float(rate),
                     "subtitles": bool(subtitles),
                     "subtitle_font_size": int(font_size),
+                    "subtitle_font": font_name.strip() or "Arial",
+                    "subtitle_color": text_color,
+                    "subtitle_outline_color": outline_color,
+                    "subtitle_outline_width": float(outline_width),
+                    "subtitle_position": position,
                 },
             )
         except StudioError as exc:
@@ -788,6 +841,39 @@ def _render_render_tab(store: StudioStore, manager, loaded: dict) -> None:
             list(_RESOLUTIONS),
             index=0,
         )
+        allow_remote_images = False
+        image_cost = image_cost_summary()
+        if not image_cost["configured"]:
+            st.warning(
+                "No hay endpoint de imágenes configurado "
+                "(openai_image_base_url). El render fallará al generar frames."
+            )
+        elif image_cost["classification"] == cost_policy.LOCAL_ONLY:
+            st.info(
+                f"Endpoint de imágenes local ({image_cost['endpoint']}): "
+                "sin Internet y sin costo."
+            )
+        else:
+            st.warning(
+                "El endpoint de imágenes no es local "
+                f"({image_cost['endpoint']}). El costo real es desconocido y "
+                "no se permite sin autorización explícita."
+            )
+            allow_remote_images = st.checkbox(
+                "Autorizo generar frames con este endpoint remoto",
+                value=False,
+                help=(
+                    "Además del permiso, hace falta external_budget_usd mayor "
+                    "que 0 en config.toml. Con el presupuesto en 0 el render se "
+                    "bloquea igual."
+                ),
+            )
+            if image_cost["error"]:
+                st.error(image_cost["error"])
+            elif image_cost["budget_usd"] is not None:
+                st.caption(
+                    f"Presupuesto externo autorizado: {image_cost['budget_usd']:g} USD"
+                )
         submitted = st.form_submit_button("Iniciar render")
     if submitted:
         width, height = _RESOLUTIONS[resolution_name] or (None, None)
@@ -805,6 +891,16 @@ def _render_render_tab(store: StudioStore, manager, loaded: dict) -> None:
                     "voice_rate": settings.get("voice_rate", 1.0),
                     "subtitles": settings.get("subtitles", False),
                     "subtitle_font_size": settings.get("subtitle_font_size", 56),
+                    "subtitle_font": settings.get("subtitle_font", "Arial"),
+                    "subtitle_color": settings.get("subtitle_color", "#FFFFFF"),
+                    "subtitle_outline_color": settings.get(
+                        "subtitle_outline_color", "#000000"
+                    ),
+                    "subtitle_outline_width": settings.get(
+                        "subtitle_outline_width", 3.0
+                    ),
+                    "subtitle_position": settings.get("subtitle_position", "bottom"),
+                    "allow_remote_images": allow_remote_images,
                 },
             )
         except StudioError as exc:

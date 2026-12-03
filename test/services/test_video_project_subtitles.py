@@ -36,6 +36,34 @@ def test_document_times_every_line_end_to_end():
     assert "Dialogue: 0,0:00:02.00,0:00:04.00,Default,,0,0,0,,second line" in document
 
 
+def test_document_applies_colors_outline_width_and_position():
+    document = subtitle_document(
+        [("styled", 1.0)],
+        _settings(
+            subtitles=True,
+            subtitle_color="#FFCC00",
+            subtitle_outline_color="#112233",
+            subtitle_outline_width=2.5,
+            subtitle_position="top",
+        ),
+    )
+
+    style = [line for line in document.splitlines() if line.startswith("Style:")][0]
+    # ASS stores colors as opaque &HBBGGRR.
+    assert "&H0000CCFF,&H0000CCFF,&H00332211,&H00332211," in style
+    assert style.endswith(",1,2.5,0,8,80,80,8,1")
+
+
+def test_document_places_subtitles_two_thirds_from_the_bottom():
+    document = subtitle_document(
+        [("lower", 1.0)],
+        _settings(subtitles=True, subtitle_position="two_thirds_bottom"),
+    )
+
+    style = [line for line in document.splitlines() if line.startswith("Style:")][0]
+    assert style.endswith(",80,80,21,1")
+
+
 def test_document_keeps_narration_out_of_override_blocks():
     document = subtitle_document(
         [("a {\\b1} b\nnext", 1.0)], _settings(subtitles=True)
@@ -54,6 +82,12 @@ def test_document_keeps_narration_out_of_override_blocks():
         {"subtitle_font": "Arial,60"},
         {"subtitle_font_size": 4},
         {"subtitle_font_size": True},
+        {"subtitle_color": "white"},
+        {"subtitle_outline_color": "#GGGGGG"},
+        {"subtitle_outline_width": -1},
+        {"subtitle_outline_width": "2"},
+        {"subtitle_outline_width": float("nan")},
+        {"subtitle_position": "middle"},
     ],
 )
 def test_invalid_subtitle_settings_are_rejected(settings):

@@ -102,7 +102,9 @@ def test_invalid_port_is_rejected(port):
 def test_sdist_and_wheel_allowlists_exclude_private_files():
     import tomllib
 
-    project = tomllib.loads((paths.SOURCE_ROOT / "pyproject.toml").read_text())
+    project = tomllib.loads(
+        (paths.SOURCE_ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    )
     build = project["tool"]["hatch"]["build"]["targets"]
     assert project["project"]["scripts"]["mpt"] == "app.launcher:main"
     assert build["wheel"]["force-include"]["cli.py"] == "app/cli.py"
@@ -118,7 +120,8 @@ def test_cli_stdout_contains_only_json(tmp_path):
     result = subprocess.run(
         [sys.executable, str(paths.SOURCE_ROOT / "cli.py"), "--video-script", "本地测试",
          "--stop-at", "script"],
-        cwd=tmp_path, env=env, text=True, capture_output=True, timeout=30,
+        cwd=tmp_path, env=env, text=True, encoding="utf-8",
+        capture_output=True, timeout=30,
     )
     assert result.returncode == 0, result.stderr
     assert json.loads(result.stdout)["result"]["script"] == "本地测试"
