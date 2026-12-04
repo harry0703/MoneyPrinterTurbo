@@ -601,7 +601,7 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(requesty.api_key_url, "https://app.requesty.ai/api-keys")
         self.assertEqual(requesty.model_docs_url, "https://www.requesty.ai/models")
         futureinfra = get_llm_provider("futureinfra")
-        self.assertEqual(futureinfra.default_model, "openai/gpt-4o-mini")
+        self.assertEqual(futureinfra.default_model, "openai/gpt-6-luna")
         self.assertEqual(futureinfra.default_base_url, "https://futureinfra.ai/v1/ai")
         self.assertEqual(futureinfra.adapter, "openai_compatible")
         self.assertTrue(futureinfra.requires_api_key)
@@ -1413,7 +1413,7 @@ class TestLiteLLMProvider(unittest.TestCase):
         fake_litellm = types.SimpleNamespace()
 
         def _completion(**kwargs):
-            self.assertEqual(kwargs["model"], "openai/gpt-4o-mini")
+            self.assertEqual(kwargs["model"], "openai/gpt-6-luna")
             message = types.SimpleNamespace(content="default model")
             choice = types.SimpleNamespace(message=message)
             return types.SimpleNamespace(choices=[choice])
