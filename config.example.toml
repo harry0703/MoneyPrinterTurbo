@@ -94,7 +94,8 @@ tls_verify = true
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
 # "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
-# "loomloom", "openai_image", "useapi_image", "infistar", "local".
+# "loomloom", "openai_image", "useapi_image", "clipcloud_image", "infistar",
+# "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
 # "loomloom" is a paid Shengsuan Cloud source and requires explicit
@@ -267,6 +268,29 @@ useapi_run_timeout = 1800
 # "kling-kolors-v2-1", "kling-omni-image-v3" or "kling-omni-image-o1".
 # Every model makes 9:16, 16:9 and 1:1 images.
 useapi_image_model = "nano-banana-2-lite"
+
+# ClipCloud ("clipcloud_image") is a text-to-image service by ClipLabs that runs
+# on its own servers. It makes one image per script segment and turns it into a
+# clip like the other image sources. Get a key (clip-...) at
+# https://clipcloud.cliplabs.top/panel/ or from the ClipCloud Telegram bot
+# (t.me/clipcloudbot). Each key gets 25 free images a day; after that images are
+# paid from the key's balance. When empty, CLIPCLOUD_API_KEY is used. Images
+# blocked by the content filter are not charged; that segment is skipped. The
+# WebUI shows the price per image, and the WebUI and CLI require explicit charge
+# confirmation first.
+clipcloud_api_key = ""
+# Empty picks a style that matches the video: "FullHD-HQ-v" (1024x1536) for
+# 9:16, "FullHD-HQ-h" (1536x1024) for 16:9 and "HD-HQ" (1024x1024) for 1:1.
+# FullHD-HQ-v is 2:3, so a 9:16 frame crops its sides a little;
+# "HQ-1024-1920-v" fits 9:16 exactly but costs more.
+# Cheaper vertical styles: "HQ-640-1024-v", "HQ-512-768-v". Other looks:
+# "photorealistic-1", "anime", "aquarelle", "illustration", "pixel-art" and
+# more; the full list with prices is at https://clipcloud.cliplabs.top/pricing/
+clipcloud_style = ""
+clipcloud_negative_prompt = "text, letters, watermark, logo"
+# Images usually take 1-5 minutes, Full HD up to 15 minutes at busy times.
+clipcloud_poll_interval = 30
+clipcloud_run_timeout = 1800
 
 # Metaso proxies the MiniMax H3 V2 asynchronous video API. Register and obtain
 # an independent API key through https://metaso.cn/minimax-h3/?s=MPT. Its mk-*

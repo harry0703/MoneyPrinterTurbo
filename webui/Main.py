@@ -51,6 +51,7 @@ from app.services import material_upload as material_upload_service
 from app.services import (
     aigei,
     cache_manager,
+    clipcloud,
     llm,
     loomloom,
     material,
@@ -154,7 +155,7 @@ VIDEO_SOURCE_GROUPS = {
         "muapi",
         "useapi",
     ),
-    "ai_image": ("openai_image", "codex_image", "useapi_image"),
+    "ai_image": ("openai_image", "codex_image", "useapi_image", "clipcloud_image"),
     "local": ("local",),
 }
 # Upload-Post 的 API Key 与发布用户分别在两个页面管理，并且发布用户名称
@@ -789,6 +790,7 @@ def _initialize_session_state():
         "metaso_minimax_confirm_charge": False,
         "muapi_confirm_charge": False,
         "useapi_confirm_charge": False,
+        "clipcloud_confirm_charge": False,
         # AI 视频按素材段计费，默认只生成一段，用户确认效果后再主动增加数量。
         "loomloom_video_scene_count": _saved_ui_number(
             "loomloom_video_scene_count",
@@ -3468,6 +3470,7 @@ def _material_provider_labels():
         "openai_image": tr("OpenAI Compatible Text-to-Image"),
         "codex_image": tr("codex.image.label"),
         "useapi_image": tr("useapi.net Nano Banana Images"),
+        "clipcloud_image": tr("ClipCloud AI Images"),
         "local": tr("Local file"),
     }
 
@@ -4193,6 +4196,42 @@ def _render_material_provider_settings(provider):
             ),
         )
         _set_runtime_config("app", "useapi_image_model", useapi_image_model)
+    elif provider == "clipcloud_image":
+        st.markdown(f"**{tr('ClipCloud AI Images')}**")
+        st.caption(tr("ClipCloud AI Images Help"))
+        clipcloud_api_key = st.text_input(
+            tr("ClipCloud API Key"),
+            value=str(app_settings.get("clipcloud_api_key", "") or ""),
+            type="password",
+            help=tr("ClipCloud API Key Help"),
+            key="clipcloud_api_key_input",
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "clipcloud_api_key",
+                "clipcloud_api_key_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "clipcloud_api_key", clipcloud_api_key.strip())
+        style_options = ["", *clipcloud.STYLES]
+        saved_style = str(app_settings.get("clipcloud_style", "") or "").strip()
+        clipcloud_style = stable_selectbox(
+            tr("ClipCloud Style"),
+            options=style_options,
+            default_value=saved_style if saved_style in style_options else "",
+            key="clipcloud_style_select",
+            format_func=_clipcloud_style_labels().get,
+            help=tr("ClipCloud Style Help"),
+            on_change=_save_settings_change,
+            args=(
+                "app",
+                "clipcloud_style",
+                localized_widget_key("clipcloud_style_select"),
+                lambda value: value,
+            ),
+        )
+        _set_runtime_config("app", "clipcloud_style", clipcloud_style)
     elif provider == "codex_image":
         st.markdown(f"**{tr('codex.image.label')}**")
         st.caption(tr("codex.image.help"))
@@ -6301,6 +6340,8 @@ def _render_video_settings(panel, params):
                 st.caption(tr("useapi.net AI Video Help"))
             if params.video_source == "useapi_image":
                 st.caption(tr("useapi.net Nano Banana Images Help"))
+            if params.video_source == "clipcloud_image":
+                st.caption(tr("ClipCloud AI Images Help"))
             if params.video_source == "local":
                 # Streamlit 的文件类型校验对扩展名大小写敏感，这里同时放行大小写两种形式。
                 local_file_types = sorted(
@@ -6445,7 +6486,7 @@ def _render_video_settings(panel, params):
             )
 
             if params.video_source in {
-                "local", "openai_image", "codex_image", "useapi_image"
+                "local", "openai_image", "codex_image", "useapi_image", "clipcloud_image"
             }:
                 image_motion_labels = {
                     ImageMotion.static.value: tr("Static Image"),
@@ -6639,6 +6680,8 @@ def _render_video_settings(panel, params):
                 _render_useapi_video_settings(
                     params, useapi.image_model_label(_useapi_selected_image_model())
                 )
+            if params.video_source == "clipcloud_image":
+                _render_clipcloud_image_settings(params)
     return uploaded_files
 
 
@@ -6921,6 +6964,69 @@ def _render_muapi_video_settings(params):
         tr("Confirm MuAPI Charge"),
         key="muapi_confirm_charge",
         help=tr("Confirm MuAPI Charge Help"),
+    )
+
+
+def _clipcloud_style_labels():
+    """Style labels with sizes; resolved now so they work outside a script run."""
+    labels = {"": tr("ClipCloud Style Auto")}
+    labels.update(
+        {name: f"{name} ({width}x{height})" for name, (width, height) in clipcloud.STYLES.items()}
+    )
+    return labels
+
+
+def _clipcloud_price(settings, style):
+    """Price of one image, cached per key and style (the check is free)."""
+    api_key = clipcloud.get_api_key(settings)
+    cache_key = (hashlib.sha256(api_key.encode()).hexdigest(), style)
+    cache = st.session_state.setdefault("clipcloud_price_cache", {})
+    if cache_key not in cache:
+        try:
+            cache[cache_key] = clipcloud.quote_price(style, settings)
+        except clipcloud.ClipCloudError as error:
+            # Cache the failure too, so a slow network does not delay every rerun.
+            logger.warning(f"ClipCloud price check failed: {error}")
+            cache[cache_key] = None
+    return cache[cache_key]
+
+
+def _render_clipcloud_image_settings(params):
+    """Show the price per image, an estimated image count and require consent."""
+    settings = config.snapshot_config_with_pending(config.app)
+    if not clipcloud.is_enabled(settings):
+        return
+    try:
+        style = clipcloud.style_for(params.video_aspect, settings)
+    except clipcloud.ClipCloudError as error:
+        st.error(str(error))
+        return
+    price = _clipcloud_price(settings, style)
+    if price is None:
+        price_text = tr("ClipCloud Price Unknown")
+    else:
+        price_text = tr("ClipCloud Price").format(style=style, usd=f"{price['usd_per_image']:.4f}")
+    if price and price["free_images_left"] is not None:
+        price_text += " " + tr("ClipCloud Free Images Left").format(count=price["free_images_left"])
+    clip_duration = max(int(params.video_clip_duration or 1), 1)
+    video_count = max(int(params.video_count or 1), 1)
+    if estimated_range := _estimate_voiceover_duration_range(
+        str(params.video_script or ""), params.voice_rate
+    ):
+        min_images = max(math.ceil(estimated_range[0] * video_count / clip_duration), 1)
+        max_images = max(
+            math.ceil(estimated_range[1] * video_count / clip_duration), min_images
+        )
+        st.warning(
+            tr("ClipCloud Billing Notice").format(min=min_images, max=max_images)
+            + " " + price_text
+        )
+    else:
+        st.warning(tr("ClipCloud Billing Notice Without Script") + " " + price_text)
+    st.checkbox(
+        tr("Confirm ClipCloud Charge"),
+        key="clipcloud_confirm_charge",
+        help=tr("Confirm ClipCloud Charge Help"),
     )
 
 
@@ -9560,6 +9666,20 @@ def _render_generation_controls(
         ) and not st.session_state.get("useapi_confirm_charge", False):
             _remove_active_generation_task(task_id)
             st.error(tr("Confirm useapi.net Charge Required"))
+            st.stop()
+
+        if params.video_source == "clipcloud_image" and not (
+            clipcloud.is_enabled(config.snapshot_config_with_pending(config.app))
+        ):
+            _remove_active_generation_task(task_id)
+            st.error(tr("Please Enter a ClipCloud Key"))
+            st.stop()
+
+        if params.video_source == "clipcloud_image" and not st.session_state.get(
+            "clipcloud_confirm_charge", False
+        ):
+            _remove_active_generation_task(task_id)
+            st.error(tr("Confirm ClipCloud Charge Required"))
             st.stop()
 
         if params.video_source == "codex_image":
