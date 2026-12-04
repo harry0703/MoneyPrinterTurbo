@@ -704,6 +704,29 @@ class TestMptAgentSkill(unittest.TestCase):
                 )
                 self.assertEqual(missing, [])
 
+    def test_clipcloud_image_source_requires_key_and_confirmation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            config_path.write_text(
+                MINIMAL_CONFIG.replace(
+                    'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                ),
+                encoding="utf-8",
+            )
+            with patch.dict(os.environ, {}, clear=True):
+                _, missing = mpt_agent.missing_config(
+                    config_path, ["--video-source", "clipcloud_image"]
+                )
+            self.assertEqual(
+                missing, ["clipcloud_api_key", "confirm_clipcloud_charge"]
+            )
+            with patch.dict(os.environ, {"CLIPCLOUD_API_KEY": "env-key"}, clear=True):
+                _, missing = mpt_agent.missing_config(
+                    config_path,
+                    ["--video-source", "clipcloud_image", "--confirm-clipcloud-charge"],
+                )
+            self.assertEqual(missing, [])
+
     def test_useapi_source_accepts_provider_environment_token(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = Path(temp_dir) / "config.toml"

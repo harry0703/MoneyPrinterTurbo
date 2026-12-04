@@ -19,7 +19,7 @@ GROUPS = {
         "muapi",
         "useapi",
     ),
-    "ai_image": ("openai_image", "codex_image", "useapi_image"),
+    "ai_image": ("openai_image", "codex_image", "useapi_image", "clipcloud_image"),
     "stock_video": ("pexels", "pixabay", "coverr"),
 }
 OAUTH = {"openai_codex": False, "openai_chatgpt": False, "kimi_code": False}
@@ -154,6 +154,7 @@ MATERIAL_VALUES = {
     },
     "codex_image": {"codex_image_model_name": "image-model"},
     "useapi_image": {"useapi_api_token": "synthetic-key"},
+    "clipcloud_image": {"clipcloud_api_key": "synthetic-key"},
 }
 
 
