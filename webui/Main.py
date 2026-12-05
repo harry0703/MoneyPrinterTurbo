@@ -2813,6 +2813,18 @@ def get_groq_model_ids(api_key: str, base_url: str) -> list[str]:
         return []
 
 
+@st.cache_data(ttl=300, show_spinner=False)
+def get_opencode_model_ids(cli_path: str) -> tuple[list[str], str]:
+    """
+    OpenCode 的模型目录由本机 CLI 动态发现（`opencode models`）。
+
+    每次发现都会启动外部进程，因此进程内缓存 5 分钟，避免 Streamlit 每次
+    重渲染都执行 CLI；「刷新」按钮手动清除缓存。返回 (模型列表, 错误信息)，
+    失败时列表为空但错误可见，模型输入框仍可手动填写。
+    """
+    return llm.discover_opencode_models(cli_path=cli_path)
+
+
 def _get_material_api_keys(config_key):
     """将配置中的素材 API Key 统一转换为 WebUI 可编辑字符串。"""
     api_keys = config.snapshot_config_with_pending(config.app).get(config_key, [])
@@ -4758,6 +4770,75 @@ def _render_settings_dialog():
                             llm_form_panel.caption(
                                 tr("Groq API Key Required for Model List")
                             )
+                elif llm_provider == "opencode":
+                    opencode_cli_path = str(
+                        app_settings.get(llm_provider_spec.config_key("cli_path"), "")
+                        or ""
+                    ).strip()
+                    opencode_models, opencode_model_error = get_opencode_model_ids(
+                        cli_path=opencode_cli_path
+                    )
+
+                    if llm_form_panel.button(
+                        tr("Refresh OpenCode Models"),
+                        key="opencode_refresh_models_button",
+                        icon=":material/refresh:",
+                    ):
+                        get_opencode_model_ids.clear()
+                        st.rerun()
+
+                    if opencode_models:
+                        options = list(opencode_models)
+                        if llm_model_name and llm_model_name not in options:
+                            options = [llm_model_name, *options]
+                        selected_index = (
+                            options.index(llm_model_name)
+                            if llm_model_name in options
+                            else 0
+                        )
+
+                        st_llm_model_name = llm_form_panel.selectbox(
+                            tr("Model Name"),
+                            options=options,
+                            index=selected_index,
+                            key="opencode_model_name_select",
+                            on_change=_save_settings_change,
+                            args=(
+                                "app",
+                                llm_provider_spec.config_key("model_name"),
+                                "opencode_model_name_select",
+                                lambda value, llm_provider_spec=llm_provider_spec: (
+                                    normalize_provider_override(
+                                        value, llm_provider_spec.default_model
+                                    )
+                                ),
+                            ),
+                        )
+                    else:
+                        st_llm_model_name = llm_form_panel.text_input(
+                            tr("Model Name"),
+                            value=llm_model_name,
+                            key="opencode_model_name_input",
+                            on_change=_save_settings_change,
+                            args=(
+                                "app",
+                                llm_provider_spec.config_key("model_name"),
+                                "opencode_model_name_input",
+                                lambda value, llm_provider_spec=llm_provider_spec: (
+                                    normalize_provider_override(
+                                        value, llm_provider_spec.default_model
+                                    )
+                                ),
+                            ),
+                        )
+                        error_detail = (
+                            f": {opencode_model_error}"
+                            if opencode_model_error
+                            else ""
+                        )
+                        llm_form_panel.caption(
+                            f"{tr('OpenCode Model List Load Failed')}{error_detail}"
+                        )
                 else:
                     st_llm_model_name = llm_form_panel.text_input(
                         tr("Model Name"),

@@ -606,3 +606,78 @@ def test_kimi_login_does_not_prepare_links_on_other_settings_tabs():
         app.run()
         assert not app.exception
         issue.assert_not_called()
+
+
+def test_opencode_settings_discovery_cache_refresh_and_failure_fallback():
+    """Verify OpenCode model discovery, 5-min caching, refresh button, and manual-input fallback."""
+    app_config = dict(
+        config.app,
+        llm_provider="opencode",
+        opencode_model_name="",
+        opencode_cli_path="",
+        opencode_timeout_seconds="120",
+    )
+    with (
+        patch.object(config, "app", app_config),
+        patch.object(config, "ui", dict(config.ui, language="en")),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(
+            llm,
+            "discover_opencode_models",
+            side_effect=[
+                (["anthropic/claude-sonnet-4", "openai/gpt-5"], ""),
+                (["anthropic/claude-sonnet-4", "openai/gpt-5", "google/gemini-2.5"], ""),
+            ],
+        ) as discover_mock,
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60)
+        app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "llm"
+        app.run()
+        assert not app.exception
+        assert discover_mock.call_count == 1
+        select = _widget_by_key(app.selectbox, "opencode_model_name_select")
+        assert select.options == ["anthropic/claude-sonnet-4", "openai/gpt-5"]
+
+        # Rerun hits st.cache_data instead of calling discover_opencode_models again
+        app.run()
+        assert not app.exception
+        assert discover_mock.call_count == 1
+
+        # Clicking Refresh clears the cache and re-runs discovery
+        _widget_by_key(app.button, "opencode_refresh_models_button").click().run()
+        assert not app.exception
+        assert discover_mock.call_count == 2
+        select = _widget_by_key(app.selectbox, "opencode_model_name_select")
+        assert "google/gemini-2.5" in select.options
+
+    # Failure falls back to manual text input and shows the error caption
+    with (
+        patch.object(
+            config,
+            "app",
+            dict(app_config, opencode_cli_path="/missing/opencode"),
+        ),
+        patch.object(config, "ui", dict(config.ui, language="en")),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(
+            llm,
+            "discover_opencode_models",
+            return_value=([], "opencode CLI not found ('/missing/opencode')"),
+        ),
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60)
+        app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "llm"
+        app.run()
+        assert not app.exception
+        manual_input = _widget_by_key(app.text_input, "opencode_model_name_input")
+        manual_input.set_value("custom/provider-model").run()
+        assert not app.exception
+        assert any(
+            "Unable to load the OpenCode model list right now" in str(c.value)
+            and "opencode CLI not found" in str(c.value)
+            for c in app.caption
+        )
