@@ -1673,8 +1673,8 @@ def _validate_cli_files(
         )
         if not font_path.lower().endswith((".ttf", ".ttc")):
             raise ValueError("subtitle font must use the .ttf or .ttc extension")
-        # 下游根据 resource/fonts 内的文件名拼接路径，因此仍保留纯文件名。
-        params.font_name = os.path.basename(font_path)
+        # 下游根据 resource/fonts 内的相对路径解析字体，因此保留子目录。
+        params.font_name = os.path.relpath(font_path, os.path.realpath(utils.font_dir()))
 
     if params.video_source != "local" or stop_at not in {"materials", "video"}:
         return "", []
