@@ -243,6 +243,13 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "aigei"
+            and not body.confirm_aigei_charge
+        ):
+            raise ValueError("confirm_aigei_charge must be true with video_source=aigei")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)
@@ -346,6 +353,20 @@ def delete_video(request: Request, task_id: str = Path(..., description="Task ID
                 f"refuse to delete busy task, request_id: {request_id}, "
                 f"task_id: {task_id}, state: {task.get('state')}, "
                 f"cross_post_state: {task.get('cross_post_state')}"
+            )
+            raise HttpException(
+                task_id=task_id,
+                status_code=409,
+                message=f"{request_id}: task is still running",
+            )
+
+        # A task can be failed because its worker stopped renewing its queue
+        # slot. A worker that was paused rather than killed still writes the
+        # task directory when it resumes, so wait until no process holds it.
+        if tm.is_task_directory_held(task_id):
+            logger.warning(
+                f"refuse to delete task held by a worker process, "
+                f"request_id: {request_id}, task_id: {task_id}"
             )
             raise HttpException(
                 task_id=task_id,
