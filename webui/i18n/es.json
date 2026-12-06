@@ -515,6 +515,8 @@
     "Open Storage Folder Short": "Abrir",
     "Storage Folder Invalid": "Introduce la ruta absoluta de una carpeta con permisos de escritura.",
     "Storage Folder Open Failed": "No se pudo abrir la carpeta.",
-    "Storage Folder Restart": "Reinicia la aplicación para usar la nueva carpeta. Los archivos existentes se conservarán en la carpeta original."
+    "Storage Folder Restart": "Reinicia la aplicación para usar la nueva carpeta. Los archivos existentes se conservarán en la carpeta original.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "No se requiere clave API para Wikimedia Commons. Solo se utilizan medios de dominio público y CC0."
   }
 }

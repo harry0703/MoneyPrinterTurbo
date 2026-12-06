@@ -41,6 +41,7 @@ _CLI_VIDEO_SOURCES = (
     "pexels",
     "pixabay",
     "coverr",
+    "wikimedia",
     "aigei",
     "wavespeed",
     "volcengine_seedance",

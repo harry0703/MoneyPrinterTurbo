@@ -515,6 +515,8 @@
     "Open Storage Folder Short": "Открыть",
     "Storage Folder Invalid": "Введите абсолютный путь к папке с правом записи.",
     "Storage Folder Open Failed": "Не удалось открыть папку.",
-    "Storage Folder Restart": "Перезапустите приложение, чтобы использовать новую папку. Существующие файлы останутся в исходной папке."
+    "Storage Folder Restart": "Перезапустите приложение, чтобы использовать новую папку. Существующие файлы останутся в исходной папке.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "Для Wikimedia Commons API-ключ не требуется. Используются только материалы общественного достояния и CC0."
   }
 }

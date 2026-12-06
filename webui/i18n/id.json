@@ -515,6 +515,8 @@
     "Open Storage Folder Short": "Buka",
     "Storage Folder Invalid": "Masukkan jalur absolut ke folder yang dapat ditulisi.",
     "Storage Folder Open Failed": "Folder tidak dapat dibuka.",
-    "Storage Folder Restart": "Mulai ulang aplikasi untuk menggunakan folder baru. File yang sudah ada tetap berada di folder asal."
+    "Storage Folder Restart": "Mulai ulang aplikasi untuk menggunakan folder baru. File yang sudah ada tetap berada di folder asal.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "Tidak diperlukan kunci API untuk Wikimedia Commons. Hanya media Domain Publik dan CC0 yang digunakan."
   }
 }

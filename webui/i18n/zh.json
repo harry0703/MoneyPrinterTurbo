@@ -854,6 +854,8 @@
     "Open Storage Folder Short": "打开",
     "Storage Folder Invalid": "请输入可写目录的绝对路径。",
     "Storage Folder Open Failed": "无法打开文件夹。",
-    "Storage Folder Restart": "重启后，新任务将使用新目录。已有文件保留在原目录。"
+    "Storage Folder Restart": "重启后，新任务将使用新目录。已有文件保留在原目录。",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "Wikimedia Commons 无需 API 密钥，仅使用公有领域（Public Domain）和 CC0 素材。"
   }
 }

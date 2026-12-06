@@ -22,6 +22,7 @@ FIELDS = {
     "pixabay": ("stock_video", "pixabay_api_keys_input"),
     "coverr": ("stock_video", "coverr_api_keys_input"),
     "aigei": ("stock_video", "aigei_api_key_input"),
+    "wikimedia": ("stock_video", None),
     "metaso_minimax": ("ai_video", "metaso_minimax_api_key_input"),
     "ofox": ("ai_video", "ofox_api_key_input"),
     "loomloom": ("ai_video", "loomloom_api_token_input"),
@@ -120,7 +121,9 @@ def test_general_render_does_not_activate_or_mount_provider_forms_or_catalogs():
             f"settings_general_{section}_provider_select_en"
             for section in ("llm", "ai_video", "ai_image", "stock_video")
         ]
-        assert not set(FIELDS[p][1] for p in FIELDS) & {x.key for x in app.text_input}
+        assert not {FIELDS[p][1] for p in FIELDS if FIELDS[p][1]} & {
+            x.key for x in app.text_input
+        }
         assert not any(
             str(x.key).startswith("llm_provider_select") for x in app.selectbox
         )
@@ -141,6 +144,7 @@ PROVIDER_LABELS = {
     "pixabay": "Pixabay",
     "coverr": "Coverr",
     "aigei": "Aigei",
+    "wikimedia": "Wikimedia Commons",
     "metaso_minimax": "Metaso MiniMax H3",
     "ofox": "OFox AI Video",
     "loomloom": "Shengsuan Cloud AI Video",
@@ -213,14 +217,25 @@ def test_only_selected_provider_in_each_material_section_is_rendered(provider):
         selected = assert_material_sections(app, "en")
         assert selected[group] == provider
         present = {x.key for x in app.text_input}
-        assert field in present
+        if field is not None:
+            assert field in present
+        else:
+            translations = json.loads(
+                (ROOT / "webui/i18n/en.json").read_text(encoding="utf-8")
+            )["Translation"]
+            assert any(
+                translations["Wikimedia Commons No Key Help"] in item.value
+                for item in app.info
+            )
         for section, selected_provider in selected.items():
-            assert FIELDS[selected_provider][1] in present
+            selected_field = FIELDS[selected_provider][1]
+            if selected_field is not None:
+                assert selected_field in present
             assert (
                 not {
                     FIELDS[p][1]
                     for p, (g, _) in FIELDS.items()
-                    if g == section and p != selected_provider
+                    if g == section and p != selected_provider and FIELDS[p][1]
                 }
                 & present
             )
@@ -343,7 +358,7 @@ def test_final_material_edit_survives_general_and_reopening():
         app.session_state["settings_dialog_target_tab"] = "general"
         run(app)
         assert settings["pexels_api_keys"] == ["final-before-general"]
-        assert not {field for _, field in FIELDS.values()} & {
+        assert not {field for _, field in FIELDS.values() if field} & {
             item.key for item in app.text_input
         }
         app.session_state["settings_dialog_target_tab"] = "stock"
