@@ -556,6 +556,14 @@ worldrouter_api_key = ""
 worldrouter_base_url = ""
 worldrouter_model_name = ""
 
+# Impact Relay, a prepaid OpenAI-compatible API gateway (one key for GPT, Claude, Gemini, Grok and more).
+# API key: https://impact-relay.com/api-keys
+# Model list: https://impact-relay.com/models
+# Docs: https://impact-relay.com/docs
+impact_relay_api_key = ""
+impact_relay_base_url = ""
+impact_relay_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

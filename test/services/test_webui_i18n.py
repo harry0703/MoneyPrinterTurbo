@@ -124,6 +124,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.trustedrouter",
         "llm_provider_label.llmtr",
         "llm_provider_label.worldrouter",
+        "llm_provider_label.impact_relay",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",

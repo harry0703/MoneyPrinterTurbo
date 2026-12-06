@@ -736,6 +736,15 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             worldrouter.model_docs_url, "https://www.worldrouter.ai/models"
         )
+        impact_relay = get_llm_provider("impact_relay")
+        self.assertEqual(impact_relay.default_model, "deepseek-v4.1-flash-free")
+        self.assertEqual(
+            impact_relay.default_base_url, "https://api.impact-relay.com/v1"
+        )
+        self.assertEqual(impact_relay.adapter, "openai_compatible")
+        self.assertTrue(impact_relay.requires_api_key)
+        self.assertEqual(impact_relay.api_key_url, "https://impact-relay.com/api-keys")
+        self.assertEqual(impact_relay.model_docs_url, "https://impact-relay.com/models")
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -831,6 +840,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "trustedrouter",
                 "llmtr",
                 "worldrouter",
+                "impact_relay",
                 "ollama",
                 "claude_code",
                 "oneapi",

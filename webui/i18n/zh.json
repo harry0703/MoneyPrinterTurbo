@@ -316,6 +316,8 @@
     "llm_provider_tips.llmtr": "##### LLMTR 配置说明\n- **API Key**: 登录后在 [LLMTR API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它 `vendor/model` 格式的模型 ID\n\nLLMTR 是预付费、兼容 OpenAI 接口的模型网关，一个 API Key 可调用多家厂商的模型，按 token 计费，无订阅。接口说明见 [LLMTR 文档](https://llmtr.com/docs)。",
     "llm_provider_label.worldrouter": "WorldRouter",
     "llm_provider_tips.worldrouter": "##### WorldRouter 配置说明\n- **API Key**: 登录后在 [WorldRouter API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `claude-sonnet-5-5`\n\nWorldRouter 是预付费、兼容 OpenAI 接口的模型网关，一个 API Key 可调用 GPT、Claude、Gemini、DeepSeek、GLM 等模型，按 token 计费，无订阅。接口说明见 [WorldRouter 文档](https://www.worldrouter.ai/docs)。",
+    "llm_provider_label.impact_relay": "Impact Relay",
+    "llm_provider_tips.impact_relay": "##### Impact Relay 配置说明\n- **API Key**: 登录后在 [Impact Relay API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `claude-sonnet-5-5`\n\nImpact Relay 是预付费、兼容 OpenAI 接口的模型网关，一个 API Key 可调用 GPT、Claude、Gemini、Grok 等模型，按 token 从同一余额计费。接口说明见 [Impact Relay 文档](https://impact-relay.com/docs)。",
     "API Key": "API Key",
     "Base Url": "Base Url",
     "Account ID": "Account ID",
