@@ -802,6 +802,8 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "apixo",
                 "apinebula",
                 "jalapeno",
+                "modelflare",
+                "modelgo",
                 "infistar",
                 "shengsuanyun",
                 "apimart",

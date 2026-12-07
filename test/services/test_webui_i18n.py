@@ -129,6 +129,8 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.apinebula",
         "llm_provider_label.apixo",
         "llm_provider_label.jalapeno",
+        "llm_provider_label.modelflare",
+        "llm_provider_label.modelgo",
         "Jalapeno Cloud AI Video",
         "Jalapeno Cloud Video Help",
         "Jalapeno Cloud Video API Key",

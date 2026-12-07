@@ -391,6 +391,22 @@ jalapeno_video_resolution = "480p"
 jalapeno_video_poll_interval = 5
 jalapeno_video_run_timeout = 1800
 
+# Modelflare：项目赞助商，提供 OpenAI 兼容的 Chat Completions 接口。
+# 注册：https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo
+# 文档：https://docs.modelflare.dev/zh/?utm_source=github&utm_campaign=moneyprinterturbo
+# 地址和模型留空时使用 https://modelflare.dev/v1 和 gpt-5.6-sol。
+modelflare_api_key = ""
+modelflare_base_url = ""
+modelflare_model_name = ""
+
+# ModelGo：项目赞助商，提供 OpenAI 兼容的 Chat Completions 接口。
+# 注册：https://modelgo.ai/?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme
+# 文档：https://modelgo.ai/docs/quickstart/quickstart?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme
+# 地址和模型留空时使用 https://api.modelgo.ai/v1 和 deepseek-flash。
+modelgo_api_key = ""
+modelgo_base_url = ""
+modelgo_model_name = ""
+
 # Shengsuan Cloud, OpenAI-compatible multi-model API.
 # API docs: https://lean.shengsuanyun.com/apidocs/api/openai-api
 shengsuanyun_api_key = ""

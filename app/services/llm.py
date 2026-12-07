@@ -13,7 +13,7 @@ from time import perf_counter
 from typing import List, Literal
 
 from loguru import logger
-from openai import AzureOpenAI, OpenAI
+from openai import APIStatusError, AzureOpenAI, OpenAI
 from openai.types.chat import ChatCompletion
 
 from app.config import config
@@ -58,6 +58,12 @@ _SENSITIVE_QUERY_RE = re.compile(
     r"([?&](?:api[_-]?key|access[_-]?token|token|key|secret|password)=)([^&#\s]+)",
     re.IGNORECASE,
 )
+_BILLING_QUOTA_ERROR_CODES = ("insufficient_user_quota", "enterprise_member_budget_exhausted")
+
+
+class _LLMBillingFailure(str):
+    """保留错误文本的调用约定，同时让脚本生成识别需要调整额度的失败。"""
+
 
 DEFAULT_SCRIPT_SYSTEM_PROMPT = """
 # Role: Video Script Generator
@@ -864,7 +870,14 @@ def _generate_response(
             )
 
     except Exception as e:
-        return f"Error: {_sanitize_error_message(e)}"
+        error_response = f"Error: {_sanitize_error_message(e)}"
+        # ModelGo 的余额或预算不足返回 402，Modelflare 在 403 中区分额度与权限。
+        if isinstance(e, APIStatusError) and (
+            e.status_code == 402
+            or (e.status_code == 403 and e.code in _BILLING_QUOTA_ERROR_CODES)
+        ):
+            return _LLMBillingFailure(error_response)
+        return error_response
 
     finally:
         for resource in (sdk_stream, sdk_client):
@@ -1050,6 +1063,9 @@ def generate_script(
                 response = _generate_response(prompt=prompt)
             else:
                 response = _generate_response(prompt=prompt, app_config=app_config)
+            if isinstance(response, _LLMBillingFailure):
+                logger.error(f"failed to generate script: {response}")
+                return ""
             if isinstance(response, str) and response.startswith("Error: "):
                 # _generate_response returns provider failures as text. Passing
                 # that text through would make the task treat it as narration.

@@ -44,6 +44,8 @@ def _make_kimi_poll_due(app):
 @pytest.mark.parametrize("provider,base_url,model,tip", [
     ("fluxionai", "https://fluxionai.space/v1", "gpt-5.5", "OpenAI 接口分组"),
     ("apixo", "https://llm.apixo.ai/v1", "gpt-5.4-mini", "OpenAI Responses API"),
+    ("modelflare", "https://modelflare.dev/v1", "gpt-5.6-sol", "Modelflare 配置说明"),
+    ("modelgo", "https://api.modelgo.ai/v1", "deepseek-flash", "ModelGo 配置说明"),
 ])
 def test_gateway_settings_defaults_and_connection_button(provider, base_url, model, tip):
     """真实运行 Streamlit 组件：检查默认值、配置覆盖及连接测试入口，不写用户配置。"""
