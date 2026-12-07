@@ -41,14 +41,15 @@
 **MoneyPrinterTurbo ユーザー限定特典: 専用リンクから新規登録すると、初回のチャージ成功額の 10% 相当の API クレジットがボーナスとして付与されます。特典の終了は 2026 年 12 月 31 日です。Kimi オープンプラットフォーム（[中国語サイト](https://platform.kimi.com?track_id=track-6eec1e56a4494e52adcaebbcbbefce59&aff=moneyprinterturbo) | [グローバル](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo)）から API をお試しください。**
 
 <br>
+
 <table align="center">
   <tr>
     <td align="center" width="120">
-      <a href="https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=MoneyPrinterTurbo&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=MoneyPrinterTurbo"><img src="docs/sponsors/byteplus-logo.svg" alt="BytePlus" height="25"></a><br>
-      <a href="https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=MoneyPrinterTurbo&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=MoneyPrinterTurbo"><strong>BytePlus ModelArk</strong></a>
+      <a href="https://www.volcengine.com/activity/ai618?utm_campaign=hw&amp;utm_content=hw&amp;utm_medium=devrel_tool_web&amp;utm_source=OWO&amp;utm_term=MoneyPrinterTurbo"><img src="docs/sponsors/volcengine-logo.svg" alt="VolcEngine" height="32"></a><br>
+      <a href="https://www.volcengine.com/activity/ai618?utm_campaign=hw&amp;utm_content=hw&amp;utm_medium=devrel_tool_web&amp;utm_source=OWO&amp;utm_term=MoneyPrinterTurbo"><strong>VolcEngine</strong></a>
     </td>
     <td align="left">
-      本プロジェクトをスポンサードしてくださっている Dola Seed に感謝します！ <a href="https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=MoneyPrinterTurbo&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=MoneyPrinterTurbo">Dola Seed 2.0</a> は、ByteDance がグローバル市場向けに独自開発した全モーダル対応の汎用大規模モデルです。統合マルチモーダルアーキテクチャを基盤とし、テキスト・画像・音声・動画の統合的な理解と生成をサポートします。エージェント連携をネイティブに実現し、推論、長時間タスクの遂行、ツール連携、コーディングにおいて優れた能力を発揮します。こちらのリンクから登録すると、モデルごとに 50 万トークンの無料推論枠が付与されます。
+      本プロジェクトを支援してくださる ByteDance の VolcEngine に感謝します。中国の主要モデルに対応する VolcEngine Ark の Agent Plan と Coding Plan は、<strong>初回購入が 9.9 元から</strong>。GLM-5.3、Kimi-K3、DeepSeek、MiniMax、Doubao などを、コーディングやエージェント開発向けの統一 API から利用できます。新規登録で <strong>2,500 万トークンの無料枠</strong>を受け取れます。<a href="https://www.volcengine.com/activity/ai618?utm_campaign=hw&amp;utm_content=hw&amp;utm_medium=devrel_tool_web&amp;utm_source=OWO&amp;utm_term=MoneyPrinterTurbo">キャンペーンを見る</a>
     </td>
   </tr>
   <tr>
@@ -72,6 +73,28 @@
   </tr>
   <tr>
     <td align="center" width="120">
+      <a href="https://modelgo.ai/?utm_source=moneyprinterturbo&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=moneyprinterturbo&amp;ad_group_id=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/modelgo-logo-dark.svg"><img src="docs/sponsors/modelgo-logo-light.svg" alt="ModelGo" width="120"></picture></a>
+    </td>
+    <td align="left">
+      本プロジェクトを支援してくださる <a href="https://modelgo.ai/?utm_source=moneyprinterturbo&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=moneyprinterturbo&amp;ad_group_id=readme">ModelGo</a> に感謝します。<strong>1 つの API キーで複数の AI モデル</strong>を使い、台本の作成、カバー画像の制作、動画素材の生成ができます。<br>
+      🎬 <strong>オリジナルの動画素材を生成。</strong> Seedance 2.5、Seedance 2.0 Mini、MiniMax H3、Veo 3.1、HeyGen、MAGI などの主要モデルでショート動画用の素材を作れます。<br>
+      ✍️ <strong>台本とカバー画像を制作。</strong> DeepSeek、Kimi、Gemini、GPT で台本を作成し、GPT、Nano Banana、Seedream でカバー画像を生成できます。<br>
+      💰 <strong>まとめて制作する場合の費用も明確。</strong> Seedance 2.0 Mini は期間限定で<strong>通常価格の 32%</strong>。720p の動画素材は <strong>1 秒あたり約 0.16 元</strong>、<strong>5 秒で約 0.80 元</strong>です。<br>
+      🎁 <strong>新規ユーザーはチャージ時に最大 25 米ドル分のボーナスクレジットを受け取れます。</strong> <a href="https://modelgo.ai/?utm_source=moneyprinterturbo&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=moneyprinterturbo&amp;ad_group_id=readme">モデル料金を確認して始める</a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://modelflare.dev/?utm_source=github&amp;utm_campaign=moneyprinterturbo"><img src="docs/sponsors/modelflare-logo.png" alt="Modelflare" width="120"></a>
+    </td>
+    <td align="left">
+      本プロジェクトを支援してくださる <a href="https://modelflare.dev/?utm_source=github&amp;utm_campaign=moneyprinterturbo">Modelflare</a> に感謝します。米国の Havenbyte LLC が運営し、GPT、Claude、Gemini、Grok などの主要モデルを一般的な互換 API で安定かつ低コストで提供しています。40 種類を超える画像・動画モデルを揃え、中国本土でのビジネス提携にも対応しています。<br>
+      <strong>キャッシュヒット率の保証。</strong> 対象の OpenAI 価格優先・安定・プレミアムの各グループでは、1 日あたりのキャッシュヒット率をそれぞれ <strong>65%、75%、85%</strong> 保証します。条件を満たすリクエストで基準に達しなかった場合は差額が補填され、精算後に利用状況ダッシュボードで確認できます。<br>
+      <strong>チャージ特典。</strong> 1 回のチャージで <strong>20 米ドル以上</strong>なら料金倍率 0.015 の GPT 特典グループ、<strong>50 米ドル以上</strong>なら料金倍率 0.03 の Claude 特典グループが利用可能になります。<a href="https://modelflare.dev/sign-up?utm_source=github&amp;utm_campaign=moneyprinterturbo">専用リンクから登録</a>できます。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
       <a href="https://infistar.cc/register?aff=6T4EYXP2&amp;ref_source=link"><img src="docs/sponsors/infistar-logo.svg" alt="Infistar.cc" height="56"></a><br>
       <a href="https://infistar.cc/register?aff=6T4EYXP2&amp;ref_source=link"><strong>Infistar.cc</strong></a>
     </td>
@@ -80,6 +103,15 @@
       <strong>API キー 1 つでテキスト・画像・動画を生成</strong>。GPT、Claude、Gemini、DeepSeek、Qwen、Kling などの主要モデルに対応し、API グループを分ける必要はありません。<br>
       <strong>全モデルの真正性を検証可能</strong>。料金は透明で、中国での ICP 届出を行っており、人民元でのリアルタイム課金と<strong>法人向けの請求書発行</strong>に対応しています。<br>
       🎁 MPT 限定特典：<a href="https://infistar.cc/register?aff=6T4EYXP2&amp;ref_source=link">専用リンクから登録</a>すると、<strong>5 米ドル分のトライアルクレジット</strong>と初回チャージの優待を受けられます。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo"><img src="docs/sponsors/ofox-logo.svg" alt="OfoxAI" width="120"></a>
+    </td>
+    <td align="left">
+      本プロジェクトを支援してくださる <a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo">OfoxAI</a> に感謝します。MoneyPrinterTurbo は Ofox の複数モデルによるテキストからの動画生成に対応し、API キーを設定するだけで利用できます。Seedance、MiniMax H3、Wan で動画素材を、GPT Image 2.5 と Seedream でカバー画像を生成できます。GPT、Claude、Gemini、DeepSeek は台本の推敲や開発に活用できます。<strong>1 つのキーと共通の残高でテキスト・画像・動画モデルが利用でき</strong>、OpenAI 互換 API と Anthropic、Gemini のネイティブ API に対応しています。<strong>従量課金と公開料金</strong>を採用し、公式提供元のルートを通じて安定した高速アクセスを利用上限なしで提供します。<a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo">モデルと料金を見る</a>。<br>
+      GPT で動画の台本を作る方は、12 月 31 日までの <a href="https://ofox.ai/promo/gpt-api-december-2026?model=openai%2Fgpt-6.2-sol&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo">GPT-6.2 Sol の対象割引料金</a>をご確認ください。
     </td>
   </tr>
   <tr>
@@ -95,6 +127,48 @@
   </tr>
   <tr>
     <td align="center" width="120">
+      <a href="https://www.ucloud.cn/site/active/astraflow?ytag=geo_waituo_Money"><img src="docs/sponsors/astraflow-logo.png" alt="AstraFlow" height="56"></a><br>
+      <a href="https://www.ucloud.cn/site/active/astraflow?ytag=geo_waituo_Money"><strong>AstraFlow</strong></a>
+    </td>
+    <td align="left">
+      本プロジェクトを支援してくださる <a href="https://www.ucloud.cn/site/active/astraflow?ytag=geo_waituo_Money">AstraFlow</a> に感謝します。<a href="https://f.howxm.com/xs/u/HVFW5X8EIYV1">50 元分の計算クレジットを受け取る</a>。<br>
+      🎬 <strong>主要な動画モデルを 1 か所で利用。</strong> MiniMax-H3、Seedance-2.5 などを使い、台本作成から動画生成まで同じプラットフォームで行えます。<br>
+      🚀 <strong>200 種類以上の AI モデルに対応し、新モデルは公開当日に利用可能。</strong> DeepSeek V4.1、Kimi K3、Qwen 3.8 Max、GLM 5.3 などをまとめて利用できます。<br>
+      ✅ <strong>法人向けサポート。</strong> 法人認証後、最新モデルの導入についてプラットフォームに相談できます。<br>
+      💰 <strong>上場企業 UCloud が提供。</strong> API キー単位で課金され、利用明細を確認できます。<br>
+      🎁 <strong>MoneyPrinterTurbo ユーザー限定特典。</strong> <a href="https://www.ucloud.cn/site/active/astraflow?ytag=geo_waituo_Money">専用リンク</a>から登録すると、新規ユーザー向けのクレジットを受け取れます。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://www.runninghub.ai/call-api?source=github"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
+      <a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a>
+    </td>
+    <td align="left">
+      本プロジェクトを支援してくださる <a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a> に感謝します。<br>
+      • Seedance のフル機能を API から割引料金で利用できます。オンラインツールは <strong>1 秒あたり 0.15 元から</strong>で、<strong>60〜80% のコスト削減</strong>が可能です。<br>
+      • 高い同時処理能力を備え、必要に応じてチャージできる従量課金制です。<br>
+      • 無限キャンバス、ComfyUI、エージェントなどのツールで、台本から完成動画まで制作できます。<br>
+      • LLM API、マルチモーダル API、ワークフロー API、AI アプリをまとめて利用できます。<br>
+      • 国際版を含む <strong>400 種類以上のモデルと 8,000 以上のバージョン</strong>に対応。<br>
+      • 数千社の企業が利用し、個人向けサービスの<strong>月間アクティブユーザーは 500 万人</strong>です。<br>
+      割引や無料テストについては <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a> にお問い合わせいただくか、<a href="https://www.runninghub.ai/call-api?source=github">モデルと API</a>をご覧ください。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://apinebula.ai/ref/luDuqJIb"><img src="docs/sponsors/apinebula-logo.png" alt="APINEBULA" width="56" height="56"></a><br>
+      <a href="https://apinebula.ai/ref/luDuqJIb"><strong>APINEBULA</strong></a>
+    </td>
+    <td align="left">
+      本プロジェクトを支援してくださる <a href="https://apinebula.ai/ref/luDuqJIb">APINEBULA</a> に感謝します。<br>
+      APINEBULA は、银河录像局が提供する法人向け AI ゲートウェイです。開発者、チーム、企業に主要な AI モデルへの安定した低コストの API アクセスを提供します。<br>
+      Claude、GPT、Gemini などの主要モデルを 1 つの API で利用でき、料金は<strong>公式価格の 6% から</strong>。高い同時処理能力に加え、<strong>法人契約、法人名義での銀行振込、請求書発行</strong>にも対応します。<br>
+      <a href="https://apinebula.ai/ref/luDuqJIb">専用リンクから登録</a>し、チャージ時にクーポンコード <strong>MPT</strong> を入力すると、<strong>10% オフ</strong>になります。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
       <a href="https://apixo.ai/ja?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=harry0703&amp;utm_content=moneyprinterturbo_logo"><img src="docs/sponsors/apixo-seedream-ja.png" alt="APIXO AI：Seedream 5.5、30%オフ、1枚 &#36;0.014〜" width="100" height="100"></a><br>
       <a href="https://apixo.ai/ja?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=harry0703&amp;utm_content=moneyprinterturbo_text_brand"></a>
     </td>
@@ -103,6 +177,17 @@
       <strong>APIXO AI</strong>で画像・動画をブラウザから制作。APIでアプリや自動化ワークフローにも組み込めます。<br>
       <strong><a href="https://apixo.ai/ja/models/seedream-5-5?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=harry0703&amp;utm_content=moneyprinterturbo_text_model">Seedream 5.5</a>のテキスト画像生成APIが1枚&#36;0.014から、期間限定で公式価格比30%オフ。</strong><br>
       <a href="https://apixo.ai/ja/deals/black-friday?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=harry0703&amp;utm_content=moneyprinterturbo_text_deals">APIXO AIのモデルとキャンペーンを見る →</a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://www.openlux.ai/register?channel=c_rejpjkhg"><img src="docs/sponsors/openlux-logo.png" alt="OpenLux" width="100"></a>
+    </td>
+    <td align="left">
+      本プロジェクトを支援してくださる <a href="https://www.openlux.ai/register?channel=c_rejpjkhg">OpenLux</a> に感謝します。<br>
+      OpenLux は世界の主要プロバイダーの AI モデルを集約した<strong>企業向けの統合プラットフォーム</strong>です。安定したサービスと迅速な技術サポートを提供します。Claude、OpenAI、Gemini の各モデルの基本料金は、<strong>公式価格の 8.82%、4%、8% から</strong>です。<br>
+      MoneyPrinterTurbo ユーザーは、専用リンクから登録するとチャージ料金が<strong>最大 7.5% オフ</strong>になります。<br>
+      <a href="https://www.openlux.ai/register?channel=c_rejpjkhg">OpenLux を試す →</a>
     </td>
   </tr>
   <tr>
@@ -183,11 +268,12 @@
 
 - [x] AI による**多言語動画台本**の生成・リライトに加え、独自台本の利用にも対応
 - [x] [Kimi / Moonshot AI](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo)、[OpenAI](https://platform.openai.com/api-keys)、[Anthropic Claude](https://platform.claude.com/settings/keys)、[Google Gemini](https://aistudio.google.com/app/apikey)、[DeepSeek](https://platform.deepseek.com/api_keys)、[Alibaba Cloud Qwen](https://qwen.ai/apiplatform)、[Microsoft Azure OpenAI](https://portal.azure.com/#view/Microsoft_Azure_ProjectOxford/CognitiveServicesHub/~/OpenAI)、[ByteDance VolcEngine Ark](https://console.volcengine.com/ark)、[xAI Grok](https://console.x.ai/)、[MiniMax](https://platform.minimax.io/)、[Muse Spark](https://dev.meta.ai/docs/authentication)、[iFlytek Spark](https://maas.xfyun.cn/)、[Xiaomi MiMo](https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call) などの主要なモデルサービスに対応
-- [x] [APIXO AI](https://apixo.ai/dashboard/api-keys)、[APINEBULA](https://apinebula.ai/ref/luDuqJIb)、Jalapeno Cloud、[Infistar](https://infistar.cc/keys)、[Fluxion AI](https://fluxionai.space/register?source=github&campaign=moneyprinterturbo&promo=MONEYPRINTERTURBO)、[Cheaper Inference](https://cheaperinference.com/signup)、[Requesty](https://app.requesty.ai/api-keys)、[FutureInfra](https://futureinfra.ai/console/?screen=ai-router)、[Y-API](https://y-api.bestvirtualgoods.com/app/keys)、[Opper](https://platform.opper.ai)、[onomeo](https://onomeo.com/dashboard)、[EmpirioLabs AI](https://platform.empiriolabs.ai/dashboard/api-keys)、[Runcrate](https://www.runcrate.ai/dashboard/api-keys?utm_source=MoneyPrinterTurbo&utm_medium=directory&utm_campaign=gpu_pricing)、[CloudGPU](https://cloudgpu.app)、[cheapaimodel](https://console.cheapaimodel.ai/keys)、[Shengsuan Cloud](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK)、[APIMart](https://go.apimart.ai/gh-moneyprinterturbo)、[Cloudflare AI Gateway](https://dash.cloudflare.com/)、[Alibaba ModelScope](https://modelscope.cn/docs/model-service/API-Inference/intro)、[AIHubMix](https://aihubmix.com/)、[AIML API](https://aimlapi.com/app/keys)、[EvoLink](https://evolink.ai/dashboard/keys)、[OpenRouter](https://openrouter.ai/settings/keys)、[API Route](https://www.api-route.com/)、[Kimi Code](https://www.kimi.ai/code?aff=moneyprinterturbo)、[OpenAI - Codex](docs/codex-provider.md)、[ChatGPT Native OAuth](docs/chatgpt-provider.md)、[Ollama](https://ollama.com/)、[Claude Code サブスクリプション](https://code.claude.com/docs)、[OneAPI](https://github.com/songquanpeng/one-api)、[LiteLLM](https://docs.litellm.ai/docs/providers)、[Groq](https://console.groq.com/keys)、[Pollinations AI](https://enter.pollinations.ai/) などの統合ゲートウェイ、集約サービス、ローカルランタイムに対応
+- [x] [APIXO AI](https://apixo.ai/dashboard/api-keys)、[APINEBULA](https://apinebula.ai/ref/luDuqJIb)、[Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo)、[ModelGo](https://modelgo.ai/?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme)、[Infistar](https://infistar.cc/keys)、[Fluxion AI](https://fluxionai.space/register?source=github&campaign=moneyprinterturbo&promo=MONEYPRINTERTURBO)、[Cheaper Inference](https://cheaperinference.com/signup)、[Requesty](https://app.requesty.ai/api-keys)、[FutureInfra](https://futureinfra.ai/console/?screen=ai-router)、[Y-API](https://y-api.bestvirtualgoods.com/app/keys)、[Opper](https://platform.opper.ai)、[onomeo](https://onomeo.com/dashboard)、[EmpirioLabs AI](https://platform.empiriolabs.ai/dashboard/api-keys)、[Runcrate](https://www.runcrate.ai/dashboard/api-keys?utm_source=MoneyPrinterTurbo&utm_medium=directory&utm_campaign=gpu_pricing)、[CloudGPU](https://cloudgpu.app)、[cheapaimodel](https://console.cheapaimodel.ai/keys)、[Shengsuan Cloud](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK)、[APIMart](https://go.apimart.ai/gh-moneyprinterturbo)、[Cloudflare AI Gateway](https://dash.cloudflare.com/)、[Alibaba ModelScope](https://modelscope.cn/docs/model-service/API-Inference/intro)、[AIHubMix](https://aihubmix.com/)、[AIML API](https://aimlapi.com/app/keys)、[EvoLink](https://evolink.ai/dashboard/keys)、[OpenRouter](https://openrouter.ai/settings/keys)、[API Route](https://www.api-route.com/)、[Kimi Code](https://www.kimi.ai/code?aff=moneyprinterturbo)、[OpenAI - Codex](docs/codex-provider.md)、[ChatGPT Native OAuth](docs/chatgpt-provider.md)、[Ollama](https://ollama.com/)、[Claude Code サブスクリプション](https://code.claude.com/docs)、[OneAPI](https://github.com/songquanpeng/one-api)、[LiteLLM](https://docs.litellm.ai/docs/providers)、[Groq](https://console.groq.com/keys)、[Pollinations AI](https://enter.pollinations.ai/) などの統合ゲートウェイ、集約サービス、ローカルランタイムに対応
 
 ### 動画・画像素材
 
 - [x] 手持ちの**ローカル画像・動画**をアップロードできるほか、[Pexels（無料）](https://www.pexels.com/api/)、[Pixabay（無料）](https://pixabay.com/api/docs/)、[Coverr](https://coverr.co/developers?ctx=header_navigation) の高画質ストック素材を利用可能
+- [x] [Aigei オープンプラットフォーム](https://www.aigei.com/open?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_ja_open_platform)で動画素材を検索・ダウンロード可能。API キーの設定とダウンロード料金の確認が必要
 - [x] [Metaso MiniMax H3](https://metaso.cn/minimax-h3/?s=MPT) によるテキスト動画生成に対応し、`768P`／`2K`、4～15 秒の素材を `9:16`、`16:9`、`1:1` の 3 種類のアスペクト比で生成可能
 - [x] [Shengsuan Cloud LoomLoom AI Video](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK) の見積もりと料金を確認して複数の AI 動画素材を生成し、ナレーション、字幕、編集フローで 1 本の動画に合成可能
 - [x] [Infistar](https://infistar.cc/keys) と Jalapeno Cloud による AI 動画素材の生成に対応

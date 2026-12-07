@@ -42,16 +42,14 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
 
 <br>
 
-> [<img src="https://whop.com/favicon.ico" alt="Whop" width="14" height="14">](https://go.nli.one/moneyprinter) **Sponsored by [Whop](https://go.nli.one/moneyprinter)**: the platform to sell digital products, software and communities, and get paid worldwide.
-
 <table align="center">
   <tr>
     <td align="center" width="120">
-      <a href="https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=MoneyPrinterTurbo&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=MoneyPrinterTurbo"><img src="docs/sponsors/byteplus-logo.svg" alt="BytePlus" height="25"></a><br>
-      <a href="https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=MoneyPrinterTurbo&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=MoneyPrinterTurbo"><strong>BytePlus ModelArk</strong></a>
+      <a href="https://www.volcengine.com/activity/ai618?utm_campaign=hw&amp;utm_content=hw&amp;utm_medium=devrel_tool_web&amp;utm_source=OWO&amp;utm_term=MoneyPrinterTurbo"><img src="docs/sponsors/volcengine-logo.svg" alt="VolcEngine" height="32"></a><br>
+      <a href="https://www.volcengine.com/activity/ai618?utm_campaign=hw&amp;utm_content=hw&amp;utm_medium=devrel_tool_web&amp;utm_source=OWO&amp;utm_term=MoneyPrinterTurbo"><strong>VolcEngine</strong></a>
     </td>
     <td align="left">
-      Thanks to ByteDance VolcEngine for sponsoring this project! VolcEngine Ark's Agent/Coding Plan for leading Chinese models starts at CNY 9.9 for first-time buyers and supports GLM-5.3, Kimi-K3, DeepSeek, MiniMax, Doubao, and more. New users receive 25 million free tokens. One unified API is designed for coding and agent development. <a href="https://www.byteplus.com/en/product/modelark?utm_campaign=hw&utm_content=MoneyPrinterTurbo&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=MoneyPrinterTurbo">Visit now</a>
+      Thanks to ByteDance VolcEngine for sponsoring this project! VolcEngine Ark’s Agent and Coding plans for leading Chinese models start at <strong>CNY 9.9 for a first purchase</strong>. Access GLM-5.3, Kimi-K3, DeepSeek, MiniMax, Doubao, and more through one API for coding and agent development. Sign up to claim <strong>25 million free tokens</strong>. <a href="https://www.volcengine.com/activity/ai618?utm_campaign=hw&amp;utm_content=hw&amp;utm_medium=devrel_tool_web&amp;utm_source=OWO&amp;utm_term=MoneyPrinterTurbo">View the offer</a>
     </td>
   </tr>
   <tr>
@@ -59,7 +57,7 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
       <a href="https://go.apimart.ai/gh-moneyprinterturbo"><img src="docs/sponsors/apimart-logo.png" alt="APIMart" width="100"></a>
     </td>
     <td align="left">
-      Thanks to <a href="https://go.apimart.ai/gh-moneyprinterturbo">APIMart</a> for sponsoring this project! APIMart is a low-cost API platform for AI image &amp; video generation — <strong>GPT-Image-2 from &#36;0.006/image, 160+ images per dollar</strong>. <strong>One async API covers both image and video—switch models without changing code.</strong> Submit a task, get an ID, and fetch results via polling or callback. Batch tens of thousands of images without timeouts. Pay-as-you-go with no monthly fee — <a href="https://go.apimart.ai/gh-moneyprinterturbo">sign up here</a> to get started.
+      Thanks to <a href="https://go.apimart.ai/gh-moneyprinterturbo">APIMart</a> for sponsoring this project! APIMart is a low-cost API platform for AI image &amp; video generation — <strong>GPT-Image-2 from &#36;0.006/image, 160+ images per dollar</strong>. <strong>One async API covers both image and video—switch models without changing code.</strong> Submit a task, get an ID, and fetch results via polling or callback. Process tens of thousands of images in batches. Pay-as-you-go with no monthly fee — <a href="https://go.apimart.ai/gh-moneyprinterturbo">sign up here</a> to get started.
     </td>
   </tr>
   <tr>
@@ -71,6 +69,28 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
       <strong>MiniMax H3 Video Generation API by Metaso</strong><br>
       Metaso offers a cost-effective MiniMax H3 video generation service: <strong>768p for just CNY 0.09 per second and 2K for CNY 0.15 per second</strong>. It supports native 2K output, synchronized audio and video, an OpenAI-compatible API, and ComfyUI—all without requiring you to deploy or manage GPUs.<br>
       🎁 Sign up through the <a href="https://metaso.cn/minimax-h3/?s=MPT">exclusive MoneyPrinterTurbo link</a> to receive bonus credits and special offers.
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://modelgo.ai/?utm_source=moneyprinterturbo&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=moneyprinterturbo&amp;ad_group_id=readme"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/modelgo-logo-dark.svg"><img src="docs/sponsors/modelgo-logo-light.svg" alt="ModelGo" width="120"></picture></a>
+    </td>
+    <td align="left">
+      Thanks to <a href="https://modelgo.ai/?utm_source=moneyprinterturbo&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=moneyprinterturbo&amp;ad_group_id=readme">ModelGo</a> for sponsoring this project! Write scripts, design covers, and generate video footage with <strong>one API key for multiple AI models</strong>.<br>
+      🎬 <strong>Generate original video footage.</strong> Use Seedance 2.5, Seedance 2.0 Mini, MiniMax H3, Veo 3.1, HeyGen, MAGI, and other leading video models to create short clips.<br>
+      ✍️ <strong>Write scripts and design covers.</strong> Draft scripts with DeepSeek, Kimi, Gemini, and GPT, and create cover images with GPT, Nano Banana, and Seedream.<br>
+      💰 <strong>Budget for batch production.</strong> For a limited time, Seedance 2.0 Mini costs <strong>32% of the regular price</strong>. 720p footage costs about <strong>CNY 0.16 per second</strong>, or about <strong>CNY 0.80 for 5 seconds</strong>.<br>
+      🎁 <strong>New users can receive up to US&#36;25 in bonus credits when topping up.</strong> <a href="https://modelgo.ai/?utm_source=moneyprinterturbo&amp;utm_medium=sponsorship&amp;utm_content=readme&amp;campaign_id=moneyprinterturbo&amp;ad_group_id=readme">View model prices and get started</a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://modelflare.dev/?utm_source=github&amp;utm_campaign=moneyprinterturbo"><img src="docs/sponsors/modelflare-logo.png" alt="Modelflare" width="120"></a>
+    </td>
+    <td align="left">
+      Thanks to <a href="https://modelflare.dev/?utm_source=github&amp;utm_campaign=moneyprinterturbo">Modelflare</a> for sponsoring this project! Operated by US-based Havenbyte LLC, Modelflare offers stable, lower-cost API access to leading models including GPT, Claude, Gemini, and Grok through commonly used API protocols, plus more than 40 image and video models. Modelflare also supports business partnerships in mainland China.<br>
+      <strong>Cache hit guarantee.</strong> Selected OpenAI routes for price, stability, and premium access have daily cache hit guarantees of <strong>65%, 75%, and 85%</strong>, respectively. Modelflare credits back the shortfall for eligible requests, and the credit appears in the usage dashboard after settlement.<br>
+      <strong>Top-up offers.</strong> A single top-up of <strong>US&#36;20 or more</strong> unlocks the GPT discount group at a 0.015× price multiplier. A single top-up of <strong>US&#36;50 or more</strong> unlocks the Claude discount group at a 0.03× multiplier. <a href="https://modelflare.dev/sign-up?utm_source=github&amp;utm_campaign=moneyprinterturbo">Sign up through this exclusive link</a> to get started.
     </td>
   </tr>
   <tr>
@@ -90,7 +110,8 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
       <a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo"><img src="docs/sponsors/ofox-logo.svg" alt="OfoxAI" width="120"></a>
     </td>
     <td align="left">
-      Thanks to <a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo">OfoxAI</a> for sponsoring this project! MoneyPrinterTurbo already supports Ofox multi-model text-to-video generation—just configure your API key to get started. Create video assets with Seedance, MiniMax H3, and Wan; design cover images with GPT Image 2.5 and Seedream; and refine scripts or build applications with GPT, Claude, Gemini, and DeepSeek. <strong>One key and a shared balance for text, image, and video models</strong>, with OpenAI-compatible endpoints and native Anthropic and Gemini interfaces. <strong>Pay-as-you-go billing, transparent pricing, and official model-provider channels deliver stable, high-speed, unlimited access.</strong> Explore <a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo">OfoxAI models and pricing</a>.
+      Thanks to <a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo">OfoxAI</a> for sponsoring this project! MoneyPrinterTurbo already supports Ofox multi-model text-to-video generation—just configure your API key to get started. Create video assets with Seedance, MiniMax H3, and Wan; design cover images with GPT Image 2.5 and Seedream; and refine scripts or build applications with GPT, Claude, Gemini, and DeepSeek. <strong>One key and a shared balance for text, image, and video models</strong>, with OpenAI-compatible endpoints and native Anthropic and Gemini interfaces. <strong>Pay-as-you-go billing, transparent pricing, and official model-provider channels deliver stable, high-speed, unlimited access.</strong> Explore <a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo">OfoxAI models and pricing</a>.<br>
+      Writing a video script with GPT? <a href="https://ofox.ai/promo/gpt-api-december-2026?model=openai%2Fgpt-6.2-sol&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo">See eligible GPT-6.2 Sol pricing</a> through December 31.
     </td>
   </tr>
   <tr>
@@ -113,6 +134,7 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
       Thanks to <a href="https://www.ucloud.cn/site/active/astraflow?ytag=geo_waituo_Money">AstraFlow</a> for sponsoring this project! <a href="https://f.howxm.com/xs/u/HVFW5X8EIYV1">Claim CNY 50 in compute credits</a>.<br>
       🎬 <strong>One platform for leading video models</strong>: access MiniMax-H3, Seedance-2.5, and more. Generate scripts and videos in one place, without separate accounts or integrations.<br>
       🚀 <strong>200+ AI models, with new models available on release day</strong>: access DeepSeek V4.1, Kimi K3, Qwen 3.8 Max, GLM 5.3, and more through a single platform.<br>
+      ✅ <strong>Enterprise access</strong>: verified businesses can contact AstraFlow about access to new models.<br>
       💰 <strong>Built by publicly listed UCloud, with transparent billing and cost control</strong>: track costs by API key and view detailed usage records.<br>
       🎁 <strong>Exclusive offer for MoneyPrinterTurbo users</strong>: register through <a href="https://www.ucloud.cn/site/active/astraflow?ytag=geo_waituo_Money">our referral link</a> to receive new-user credits and get started right away!
     </td>
@@ -124,9 +146,13 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
     </td>
     <td align="left">
       Thanks to <a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a> for sponsoring this project!<br>
-      Access <strong>400+ leading AI models</strong> via API—including Seedance, Kling, MiniMax, Nano Banana, Veo, and more—at <strong>highly competitive prices</strong>.<br>
-      <strong>High-concurrency support</strong> · <strong>Free API testing</strong> · <strong>End-to-end encryption</strong><br>
-      For discounts and free testing, contact <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>, or <a href="https://www.runninghub.ai/call-api?source=github">test the API for free</a>.
+      • Access the full-capability Seedance API at discounted rates. Online tools start at <strong>CNY 0.15 per second</strong>, with <strong>60%–80% savings</strong>.<br>
+      • Get high concurrency and flexible pay-as-you-go billing with on-demand top-ups.<br>
+      • Use the infinite canvas, ComfyUI, and agent tools to take a video from script to final cut.<br>
+      • Access LLM, multimodal, and workflow APIs alongside AI apps in one place.<br>
+      • Choose from <strong>400+ models and 8,000+ versions</strong>, with access to international editions.<br>
+      • Used by thousands of businesses and <strong>5 million monthly active consumer users</strong>.<br>
+      For discounts and free testing, contact <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a> or <a href="https://www.runninghub.ai/call-api?source=github">browse the models and APIs</a>.
     </td>
   </tr>
   <tr>
@@ -136,7 +162,7 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
     </td>
     <td align="left">
       Thanks to <a href="https://apinebula.ai/ref/luDuqJIb">APINEBULA</a> for sponsoring this project!<br>
-      APINEBULA brings leading AI models together in one platform, giving developers, teams, and businesses reliable, cost-effective API access.<br>
+      APINEBULA is an enterprise AI gateway from 银河录像局. It gives developers, teams, and businesses reliable, cost-effective API access to leading models.<br>
       Use Claude, GPT, and Gemini through a single API, with prices <strong>as low as 6% of standard rates</strong>. Built for high-concurrency workloads, APINEBULA also offers <strong>enterprise contracts, corporate bank transfers, and invoicing</strong>.<br>
       <a href="https://apinebula.ai/ref/luDuqJIb">Sign up through our referral link</a> and use the promo code <strong>MPT</strong> when topping up to get <strong>10% off</strong>!
     </td>
@@ -155,11 +181,11 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://www.openlux.ai/register?channel=c_rejpjkhg"><img src="docs/sponsors/openlux-logo.png" alt="OpenLux" width="100"></a><br>
-      <a href="https://www.openlux.ai/register?channel=c_rejpjkhg"></a>
+      <a href="https://www.openlux.ai/register?channel=c_rejpjkhg"><img src="docs/sponsors/openlux-logo.png" alt="OpenLux" width="100"></a>
     </td>
     <td align="left">
-      Thank you to <a href="https://www.openlux.ai/register?channel=c_rejpjkhg">OpenLux</a> for sponsoring this project!<br>OpenLux is an <strong>all-in-one AI platform</strong> for businesses, bringing together leading AI models from major providers worldwide. With fast, reliable service and responsive technical support, OpenLux offers base pricing for Claude, OpenAI, and Gemini models <strong>as low as 8.82%, 4%, and 8% of official rates</strong>, respectively.<br>
+      Thank you to <a href="https://www.openlux.ai/register?channel=c_rejpjkhg">OpenLux</a> for sponsoring this project!<br>
+      OpenLux is an <strong>all-in-one AI platform</strong> for businesses, bringing together leading AI models from major providers worldwide. With fast, reliable service and responsive technical support, OpenLux offers base pricing for Claude, OpenAI, and Gemini models <strong>as low as 8.82%, 4%, and 8% of official rates</strong>, respectively.<br>
       Exclusive offer for MoneyPrinterTurbo users: Sign up through our referral link and enjoy <strong>up to 7.5% off credit top-ups</strong>!<br>
       <a href="https://www.openlux.ai/register?channel=c_rejpjkhg">Get started with OpenLux →</a>
     </td>
@@ -244,11 +270,12 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
 - [x] Explicitly choose [ChatGPT Native OAuth](docs/chatgpt-provider.md) for official app authorization and account-specific models; account/workspace eligibility and a local browser/runtime are required
 - [x] Generate or rewrite **multilingual video scripts** with AI, or supply a complete custom script
 - [x] Use leading providers including [Kimi / Moonshot AI](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo), [OpenAI](https://platform.openai.com/api-keys), [Anthropic Claude](https://platform.claude.com/settings/keys), [Google Gemini](https://aistudio.google.com/app/apikey), [DeepSeek](https://platform.deepseek.com/api_keys), [Alibaba Cloud Qwen](https://qwen.ai/apiplatform), [Microsoft Azure OpenAI](https://portal.azure.com/#view/Microsoft_Azure_ProjectOxford/CognitiveServicesHub/~/OpenAI), [ByteDance VolcEngine Ark](https://console.volcengine.com/ark), [xAI Grok](https://console.x.ai/), [MiniMax](https://platform.minimax.io/), [Muse Spark](https://dev.meta.ai/docs/authentication), [iFlytek Spark](https://maas.xfyun.cn/), and [Xiaomi MiMo](https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call)
-- [x] Connect through [APIXO AI](https://apixo.ai/dashboard/api-keys), [APINEBULA](https://apinebula.ai/ref/luDuqJIb), Jalapeno Cloud, [Infistar](https://infistar.cc/keys), [Fluxion AI](https://fluxionai.space/register?source=github&campaign=moneyprinterturbo&promo=MONEYPRINTERTURBO), [Cheaper Inference](https://cheaperinference.com/signup), [Requesty](https://app.requesty.ai/api-keys), [FutureInfra](https://futureinfra.ai/console/?screen=ai-router), [Y-API](https://y-api.bestvirtualgoods.com/app/keys), [Opper](https://platform.opper.ai), [onomeo](https://onomeo.com/dashboard), [EmpirioLabs AI](https://platform.empiriolabs.ai/dashboard/api-keys), [Runcrate](https://www.runcrate.ai/dashboard/api-keys?utm_source=MoneyPrinterTurbo&utm_medium=directory&utm_campaign=gpu_pricing), [CloudGPU](https://cloudgpu.app), [cheapaimodel](https://console.cheapaimodel.ai/keys), [Shengsuan Cloud](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK), [APIMart](https://go.apimart.ai/gh-moneyprinterturbo), [Cloudflare AI Gateway](https://dash.cloudflare.com/), [Alibaba ModelScope](https://modelscope.cn/docs/model-service/API-Inference/intro), [AIHubMix](https://aihubmix.com/), [AIML API](https://aimlapi.com/app/keys), [EvoLink](https://evolink.ai/dashboard/keys), [OpenRouter](https://openrouter.ai/settings/keys), [API Route](https://www.api-route.com/), [Kimi Code](https://www.kimi.ai/code?aff=moneyprinterturbo), [Ollama](https://ollama.com/), [Claude Code subscription](https://code.claude.com/docs), [OneAPI](https://github.com/songquanpeng/one-api), [LiteLLM](https://docs.litellm.ai/docs/providers), [Groq](https://console.groq.com/keys), [Pollinations AI](https://enter.pollinations.ai/), and other compatible gateways or local runtimes
+- [x] Connect through [APIXO AI](https://apixo.ai/dashboard/api-keys), [APINEBULA](https://apinebula.ai/ref/luDuqJIb), [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo), [ModelGo](https://modelgo.ai/?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme), [Infistar](https://infistar.cc/keys), [Fluxion AI](https://fluxionai.space/register?source=github&campaign=moneyprinterturbo&promo=MONEYPRINTERTURBO), [Cheaper Inference](https://cheaperinference.com/signup), [Requesty](https://app.requesty.ai/api-keys), [FutureInfra](https://futureinfra.ai/console/?screen=ai-router), [Y-API](https://y-api.bestvirtualgoods.com/app/keys), [Opper](https://platform.opper.ai), [onomeo](https://onomeo.com/dashboard), [EmpirioLabs AI](https://platform.empiriolabs.ai/dashboard/api-keys), [Runcrate](https://www.runcrate.ai/dashboard/api-keys?utm_source=MoneyPrinterTurbo&utm_medium=directory&utm_campaign=gpu_pricing), [CloudGPU](https://cloudgpu.app), [cheapaimodel](https://console.cheapaimodel.ai/keys), [Shengsuan Cloud](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK), [APIMart](https://go.apimart.ai/gh-moneyprinterturbo), [Cloudflare AI Gateway](https://dash.cloudflare.com/), [Alibaba ModelScope](https://modelscope.cn/docs/model-service/API-Inference/intro), [AIHubMix](https://aihubmix.com/), [AIML API](https://aimlapi.com/app/keys), [EvoLink](https://evolink.ai/dashboard/keys), [OpenRouter](https://openrouter.ai/settings/keys), [API Route](https://www.api-route.com/), [Kimi Code](https://www.kimi.ai/code?aff=moneyprinterturbo), [Ollama](https://ollama.com/), [Claude Code subscription](https://code.claude.com/docs), [OneAPI](https://github.com/songquanpeng/one-api), [LiteLLM](https://docs.litellm.ai/docs/providers), [Groq](https://console.groq.com/keys), [Pollinations AI](https://enter.pollinations.ai/), and other compatible gateways or local runtimes
 
 ### Video and Image Footage
 
 - [x] Upload your own **local images and videos**, or get HD stock footage from [Pexels (free)](https://www.pexels.com/api/), [Pixabay (free)](https://pixabay.com/api/docs/), and [Coverr](https://coverr.co/developers?ctx=header_navigation)
+- [x] Search and download video footage through the [Aigei Open Platform](https://www.aigei.com/open?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_en_open_platform) with an API key and confirmation of download charges
 - [x] Generate `768P` or `2K` source footage with [Metaso MiniMax H3](https://metaso.cn/minimax-h3/?s=MPT), with 4–15 second clips in `9:16`, `16:9`, or `1:1`
 - [x] Review a quote and confirm the charge to generate multiple clips with [Shengsuan Cloud LoomLoom AI Video](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK), then combine them with the project's voiceover, subtitle, and editing workflow
 - [x] Generate AI video footage through [Infistar](https://infistar.cc/keys) and Jalapeno Cloud
@@ -342,11 +369,11 @@ All examples below were generated with MoneyPrinterTurbo.
 
 ### Download the Desktop App
 
-| System | Download | Launch |
-| --- | --- | --- |
-| macOS 14 or later (Apple Silicon) | [ARM64 ZIP](https://github.com/harry0703/MoneyPrinterTurbo/releases/latest/download/MoneyPrinterTurbo-Desktop-macos-arm64.zip) | Extract the ZIP and open `MoneyPrinterTurbo.app` |
-| Windows (x64) | [x64 ZIP](https://github.com/harry0703/MoneyPrinterTurbo/releases/latest/download/MoneyPrinterTurbo-Desktop-windows-x64.zip) | Extract the entire ZIP and double-click `MoneyPrinterTurbo.exe` |
-| Ubuntu 22.04 (x64) | [x64 ZIP](https://github.com/harry0703/MoneyPrinterTurbo/releases/latest/download/MoneyPrinterTurbo-Desktop-ubuntu-x64.zip) | Extract with `unzip` and run `MoneyPrinterTurbo/bin/mpt-desktop` |
+| System                            | Download                                                                                                                       | Launch                                                           |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| macOS 14 or later (Apple Silicon) | [ARM64 ZIP](https://github.com/harry0703/MoneyPrinterTurbo/releases/latest/download/MoneyPrinterTurbo-Desktop-macos-arm64.zip) | Extract the ZIP and open `MoneyPrinterTurbo.app`                 |
+| Windows (x64)                     | [x64 ZIP](https://github.com/harry0703/MoneyPrinterTurbo/releases/latest/download/MoneyPrinterTurbo-Desktop-windows-x64.zip)   | Extract the entire ZIP and double-click `MoneyPrinterTurbo.exe`  |
+| Ubuntu 22.04 (x64)                | [x64 ZIP](https://github.com/harry0703/MoneyPrinterTurbo/releases/latest/download/MoneyPrinterTurbo-Desktop-ubuntu-x64.zip)    | Extract with `unzip` and run `MoneyPrinterTurbo/bin/mpt-desktop` |
 
 ### Generate Videos with an AI Agent
 
