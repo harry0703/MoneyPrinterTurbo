@@ -532,6 +532,14 @@ worldrouter_api_key = ""
 worldrouter_base_url = ""
 worldrouter_model_name = ""
 
+# TopxAI, the TopxAI text models (topx-pip, topx-arc, topx-orb) through an OpenAI-compatible API.
+# API key: https://api.topxai.xyz/keys
+# Models and prices: https://api.topxai.xyz/pricing
+# Docs: https://api.topxai.xyz/docs/create-an-api-key-and-choose-a-route
+topxai_api_key = ""
+topxai_base_url = ""
+topxai_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

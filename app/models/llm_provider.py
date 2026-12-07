@@ -652,6 +652,14 @@ LLM_PROVIDER_REGISTRY = (
         default_base_url="https://inference-api.worldrouter.ai/v1",
         model_docs_url="https://www.worldrouter.ai/models",
     ),
+    LLMProviderSpec(
+        "topxai",
+        "TopxAI",
+        api_key_url="https://api.topxai.xyz/keys",
+        default_model="topx-pip",
+        default_base_url="https://api.topxai.xyz/v1",
+        model_docs_url="https://api.topxai.xyz/pricing",
+    ),
     # 本地部署与通用网关
     LLMProviderSpec(
         "ollama",

@@ -736,6 +736,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             worldrouter.model_docs_url, "https://www.worldrouter.ai/models"
         )
+        topxai = get_llm_provider("topxai")
+        self.assertEqual(topxai.default_model, "topx-pip")
+        self.assertEqual(topxai.default_base_url, "https://api.topxai.xyz/v1")
+        self.assertEqual(topxai.adapter, "openai_compatible")
+        self.assertTrue(topxai.requires_api_key)
+        self.assertEqual(topxai.api_key_url, "https://api.topxai.xyz/keys")
+        self.assertEqual(topxai.model_docs_url, "https://api.topxai.xyz/pricing")
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -829,6 +836,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "trustedrouter",
                 "llmtr",
                 "worldrouter",
+                "topxai",
                 "ollama",
                 "claude_code",
                 "oneapi",
