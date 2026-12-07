@@ -1643,6 +1643,7 @@ dependencies = [
     { name = "starlette" },
     { name = "streamlit" },
     { name = "streamlit-tour" },
+    { name = "tensorust" },
     { name = "toml" },
     { name = "uvicorn" },
 ]
@@ -1687,6 +1688,7 @@ requires-dist = [
     { name = "starlette", specifier = "==1.3.1" },
     { name = "streamlit", specifier = "==1.66.1" },
     { name = "streamlit-tour", specifier = "==1.1.0" },
+    { name = "tensorust", specifier = "==0.1.1" },
     { name = "toml", specifier = "==0.10.2" },
     { name = "twelvelabs", marker = "extra == 'twelvelabs'", specifier = ">=1.2.8" },
     { name = "uvicorn", specifier = "==0.32.1" },
@@ -3200,6 +3202,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/47/c6/ee486fd809e357697ee8a44d3d69222b344920433d3b6666ccd9b374630c/tenacity-9.1.4.tar.gz", hash = "sha256:adb31d4c263f2bd041081ab33b498309a57c77f9acf2db65aadf0898179cf93a", size = 49413 }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d7/c1/eb8f9debc45d3b7918a32ab756658a0904732f75e555402972246b0b8e71/tenacity-9.1.4-py3-none-any.whl", hash = "sha256:6095a360c919085f28c6527de529e76a06ad89b23659fa881ae0649b867a9d55", size = 28926 },
+]
+
+[[package]]
+name = "tensorust"
+version = "0.1.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/6f/ad/fe4615247b8f4c6d4e94265264460c9eb17b10f94428afd3749045c584e4/tensorust-0.1.1.tar.gz", hash = "sha256:0bea1a1ac8d91ada9a7ba794606e1973de13f3cab4b4a3601c7ad77cce81a950", size = 9612 }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/78/8e/3e1f6754eeb885f008da62cd6dd12307f4a7731d926effd1741811fe4a46/tensorust-0.1.1-py3-none-any.whl", hash = "sha256:d2cb29457987b93c8400aa2233415590d45ad134e8fba3499eba9e1c4d9450e6", size = 9245 },
 ]
 
 [[package]]
