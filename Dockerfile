@@ -30,10 +30,16 @@ RUN set -u; \
             "$main_url" "$main_url" "$security_url" > /etc/apt/sources.list; \
         rm -rf /var/lib/apt/lists/*; \
     }; \
+    # Fail fast on an unreachable or very slow mirror so the fallback chain \
+    # can move to the next mirror instead of stalling the build for tens of \
+    # minutes (see apt.conf(5) for these Acquire::* options). ForceIPv4 \
+    # avoids hanging on hosts where an AAAA record or IPv6 route is broken. \
+    APT_OPTS="-o Acquire::https::Timeout=20 -o Acquire::http::Timeout=20 -o Acquire::Retries=1 -o Acquire::ForceIPv4=true"; \
     install_system_dependencies() { \
-        apt-get update && \
-        apt-get upgrade -y && \
-        apt-get install -y --no-install-recommends git ffmpeg; \
+        # Intentional word splitting: $APT_OPTS is a fixed apt option list. \
+        apt-get $APT_OPTS update && \
+        apt-get $APT_OPTS upgrade -y && \
+        apt-get $APT_OPTS install -y --no-install-recommends git ffmpeg; \
     }; \
     retry_system_dependencies() { \
         attempt=1; \

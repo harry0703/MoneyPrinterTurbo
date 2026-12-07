@@ -460,6 +460,7 @@ On first launch, the project creates `config.toml` from `config.example.toml`, s
 #### ① Launch the Docker Container
 
 If Docker is not installed, [download and install Docker Desktop](https://www.docker.com/products/docker-desktop/) first.
+On Linux, Docker Engine can be installed without the Compose plugin, so `docker compose` may fail with `unknown command: docker compose` even though `docker` works. Check with `docker compose version`, and if needed install the plugin by following the [official Docker Compose installation guide](https://docs.docker.com/compose/install/linux/).
 If you are using a Windows system, please refer to Microsoft's documentation:
 
 1. [Install WSL](https://learn.microsoft.com/en-us/windows/wsl/install)
@@ -474,6 +475,13 @@ docker compose -f docker-compose.release.yml up
 
 > The recommended default is `docker-compose.release.yml`, which pulls the prebuilt image from GitHub Container Registry: `ghcr.io/harry0703/moneyprinterturbo:latest`.
 > If you need to build the image locally, you can still run `docker compose up`.
+>
+> `docker compose up` builds from the Dockerfile, which defaults to mainland-China apt/PyPI mirrors (`DOCKER_BUILD_MIRROR=china`). Outside China those mirrors may be unreachable or very slow, and the build can appear to hang at the apt step for a long time. Build with the official Debian/PyPI mirrors instead:
+>
+> ```shell
+> docker compose build --build-arg DOCKER_BUILD_MIRROR=default --build-arg PIP_USE_OFFICIAL=1
+> docker compose up -d
+> ```
 
 #### ② Access the WebUI
 
