@@ -200,6 +200,26 @@ class TestMaterialUploadService(unittest.TestCase):
             self.assertTrue(stored_name.endswith(".png"))
             self.assertEqual(len(os.listdir(temp_dir)), 1)
 
+    def test_image_extension_mismatch_reports_detected_format(self):
+        # Users hit "does not match" believing their JPG was valid (#1875);
+        # the error now names the detected content format so the real
+        # mismatch (e.g. PNG bytes in a .jpg file) is obvious.
+        with tempfile.TemporaryDirectory() as temp_dir:
+            with patch.object(
+                material_upload, "uploaded_material_dir", return_value=temp_dir
+            ):
+                with self.assertRaises(
+                    material_upload.MaterialUploadError
+                ) as context:
+                    material_upload.save_material_upload(
+                        "actually-png.jpg", io.BytesIO(_image_bytes("PNG"))
+                    )
+            message = str(context.exception)
+            self.assertIn("does not match", message)
+            self.assertIn("PNG", message)
+            self.assertIn(".jpg", message)
+            self.assertEqual(os.listdir(temp_dir), [])
+
     def test_truncated_jpeg_is_rejected_before_publishing(self):
         # Pillow's verify() accepts this missing end marker, but decoding the
         # pixels later raises OSError and would fail an otherwise valid task.
