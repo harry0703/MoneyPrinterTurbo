@@ -22,7 +22,7 @@ redis==5.2.0
 python-multipart==0.0.31
 pyyaml==6.0.3
 requests==2.33.1
-PyJWT[crypto]>=2.10.1,<3
+PyJWT[crypto]>=2.15.0,<3
 filelock>=4.2.1,<5
 packaging==24.2
 socksio==1.0.0

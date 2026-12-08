@@ -1678,7 +1678,7 @@ requires-dist = [
     { name = "openai", specifier = "==2.24.0" },
     { name = "packaging", specifier = "==24.2" },
     { name = "pydub", specifier = "==0.25.1" },
-    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.10.1,<3" },
+    { name = "pyjwt", extras = ["crypto"], specifier = ">=2.15.0,<3" },
     { name = "python-multipart", specifier = "==0.0.31" },
     { name = "pyyaml", specifier = "==6.0.3" },
     { name = "redis", specifier = "==5.2.0" },
