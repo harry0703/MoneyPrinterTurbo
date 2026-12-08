@@ -58,6 +58,7 @@ from app.services import (
     muapi,
     infistar_video,
     jalapeno_video,
+    modelflare_video,
     ofox,
     subtitle,
     useapi,
@@ -138,8 +139,7 @@ VOICE_MODE_NONE = "none"
 LOOMLOOM_MAX_POLL_FAILURES = 5
 AIGEI_WEBUI_UTM = "utm_source=webui&utm_medium=sponsorship&utm_campaign=moneyprinterturbo"
 # WebUI 按素材能力分组展示视频来源，但底层仍保存原有 video_source 值。
-# AI 视频组与设置页共用同一业务顺序：合作服务商优先，并按秘塔、OFox、胜算云、
-# 火山引擎、无限星河排列；其余服务随后展示。这样两个入口的顺序一致，同时
+# AI 视频组与设置页共用同一业务顺序，合作服务商优先。两个入口使用相同顺序，同时
 # 不改变 config.toml、历史任务和 API 请求中的字段语义，旧用户无需迁移配置。
 VIDEO_SOURCE_GROUPS = {
     "stock_video": ("pexels", "pixabay", "coverr", "aigei"),
@@ -149,6 +149,7 @@ VIDEO_SOURCE_GROUPS = {
         "loomloom",
         "volcengine_seedance",
         "infistar",
+        "modelflare",
         "jalapeno",
         "wavespeed",
         "muapi",
@@ -784,6 +785,7 @@ def _initialize_session_state():
         "wavespeed_confirm_charge": False,
         "volcengine_seedance_confirm_charge": False,
         "infistar_confirm_charge": False,
+        "modelflare_confirm_charge": False,
         "jalapeno_confirm_charge": False,
         "ofox_confirm_charge": False,
         "metaso_minimax_confirm_charge": False,
@@ -3461,6 +3463,7 @@ def _material_provider_labels():
         "loomloom": tr("Shengsuan Cloud AI Video"),
         "volcengine_seedance": tr("Volcano Engine Seedance"),
         "infistar": tr("Infistar AI Video"),
+        "modelflare": tr("Modelflare AI Video"),
         "jalapeno": tr("Jalapeno Cloud AI Video"),
         "wavespeed": tr("WaveSpeed AI Video"),
         "muapi": tr("MuAPI AI Video"),
@@ -4037,6 +4040,8 @@ def _render_material_provider_settings(provider):
         )
     elif provider == "jalapeno":
         _render_jalapeno_provider_settings()
+    elif provider == "modelflare":
+        _render_modelflare_provider_settings()
     elif provider == "wavespeed":
         wavespeed_api_key = _get_material_api_keys("wavespeed_api_keys")
         st.markdown("**WaveSpeed**")
@@ -6280,6 +6285,8 @@ def _render_video_settings(panel, params):
             if params.video_source == "infistar":
                 st.caption(tr("Infistar AI Video Help"))
                 selected_infistar_model = _render_infistar_model_selector()
+            if params.video_source == "modelflare":
+                modelflare_profile = _render_modelflare_model_selector()
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
                 snapshot = config.snapshot_config_with_pending(config.app)
@@ -6473,6 +6480,9 @@ def _render_video_settings(panel, params):
             if params.video_source == "infistar":
                 # 每种模型先提供实测的固定规格；不把被 API 拒绝的时长发往付费接口。
                 video_clip_durations = [infistar_video.MODELS.get(selected_infistar_model, {"seconds": 5})["seconds"]]
+            elif params.video_source == "modelflare":
+                default_profile = modelflare_video.MODELS[modelflare_video.DEFAULT_MODEL]
+                video_clip_durations = [(modelflare_profile or default_profile).seconds]
             elif params.video_source == "metaso_minimax":
                 video_clip_durations = list(
                     range(
@@ -6622,6 +6632,8 @@ def _render_video_settings(panel, params):
                 _sync_jalapeno_charge_confirmation(params)
                 st.warning(tr("Jalapeno Cloud Video Billing Notice"))
                 st.checkbox(tr("Confirm Jalapeno Cloud Charge"), key="jalapeno_confirm_charge")
+            if params.video_source == "modelflare":
+                _render_modelflare_charge_confirmation(params)
             if params.video_source == "ofox":
                 _render_ofox_video_settings(params)
             if params.video_source == "metaso_minimax":
@@ -6821,6 +6833,75 @@ def _render_infistar_model_selector():
         if model == "MiniMax-H3":
             st.info(tr("Infistar MiniMax Landscape Help"))
     return model
+
+
+def _render_modelflare_provider_settings():
+    snapshot = config.snapshot_config_with_pending(config.app)
+    st.markdown(f"**{tr('Modelflare AI Video')}**")
+    st.caption(tr("Modelflare Video Key Help").format(
+        api_key_url=modelflare_video.API_KEY_URL, docs_url=modelflare_video.DOCS_URL,
+    ))
+    for suffix, label, options in (
+        ("api_key", "Modelflare Video API Key", {"type": "password"}),
+        ("base_url", "Modelflare Video Base URL", {"placeholder": modelflare_video.DEFAULT_BASE_URL}),
+    ):
+        config_key = f"modelflare_video_{suffix}"
+        widget_key = f"{config_key}_input"
+        value = st.text_input(
+            tr(label), value=str(snapshot.get(config_key) or ""), key=widget_key,
+            on_change=_save_settings_change, args=("app", config_key, widget_key, str.strip),
+            **options,
+        )
+        _set_runtime_config("app", config_key, value.strip())
+
+
+def _render_modelflare_model_selector():
+    snapshot = config.snapshot_config_with_pending(config.app)
+    configured = modelflare_video.configured_model(snapshot)
+    options = list(modelflare_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+    key = "modelflare_video_model_select"
+    widget_key = localized_widget_key(key)
+    # 配置变动时同步显示，只有用户操作下拉框才保存新模型。
+    if st.session_state.get(widget_key) != configured:
+        st.session_state[widget_key] = configured
+    selected_model = stable_selectbox(
+        tr("Modelflare Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda model: (
+            modelflare_video.MODELS[model].label if model in modelflare_video.MODELS else model
+        ),
+        on_change=_save_settings_change,
+        args=("app", "modelflare_video_model", widget_key, str),
+    )
+    profile = modelflare_video.MODELS.get(selected_model)
+    if profile is None:
+        return None
+    st.caption(tr("Modelflare Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, docs_url=modelflare_video.DOCS_URL,
+    ))
+    return profile
+
+
+def _modelflare_charge_scope(settings, params):
+    return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
+            params.video_count, params.video_clip_speed)
+
+
+def _render_modelflare_charge_confirmation(params):
+    snapshot = config.snapshot_config_with_pending(config.app)
+    try:
+        settings = modelflare_video.video_settings(snapshot)
+    except modelflare_video.ModelflareVideoError as exc:
+        st.session_state["modelflare_confirm_charge"] = False
+        st.caption(str(exc))
+        return
+    scope = _modelflare_charge_scope(settings, params)
+    if st.session_state.get("modelflare_charge_scope") != scope:
+        st.session_state["modelflare_confirm_charge"] = False
+        st.session_state["modelflare_charge_scope"] = scope
+    st.warning(tr("Modelflare Video Billing Notice"))
+    st.checkbox(tr("Confirm Modelflare Charge"), key="modelflare_confirm_charge")
 
 
 def _render_ofox_video_settings(params):
@@ -9498,6 +9579,21 @@ def _render_generation_controls(
                 st.error(str(exc))
                 st.stop()
 
+        modelflare_charge_signature = None
+        if params.video_source == "modelflare":
+            snapshot = config.snapshot_config_with_pending(config.app)
+            try:
+                settings = modelflare_video.video_settings(snapshot)
+                if (not st.session_state.get("modelflare_confirm_charge", False)
+                        or st.session_state.get("modelflare_charge_scope")
+                        != _modelflare_charge_scope(settings, params)):
+                    raise modelflare_video.ModelflareVideoError(tr("Confirm Modelflare Charge Required"))
+                modelflare_charge_signature = settings.charge_signature()
+            except modelflare_video.ModelflareVideoError as exc:
+                _remove_active_generation_task(task_id)
+                st.error(str(exc))
+                st.stop()
+
         if params.video_source == "ofox" and not (
             ofox.is_enabled(config.snapshot_config_with_pending(config.app))
         ):
@@ -9794,6 +9890,8 @@ def _render_generation_controls(
                    if params.video_source == "jalapeno" else {}),
                 **({"aigei_charge_signature": aigei_charge_signature}
                    if aigei_charge_signature is not None else {}),
+                **({"modelflare_charge_signature": modelflare_charge_signature}
+                   if modelflare_charge_signature is not None else {}),
             )
             if loomloom_video_request is not None:
                 # 一个报价只允许提交一次。后台请求自带稳定幂等 ID；提交成功后

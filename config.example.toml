@@ -93,13 +93,13 @@ tls_verify = true
 # -----------------------------------------------------------------------------
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
-# "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
+# "volcengine_seedance", "ofox", "modelflare", "metaso_minimax", "muapi", "useapi",
 # "loomloom", "openai_image", "useapi_image", "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
 # "loomloom" is a paid Shengsuan Cloud source and requires explicit
 # confirmation in the WebUI before each generation request.
-# "ofox" generates brand-new clips through the OFox multi-model video API
+# "ofox" and "modelflare" generate clips through multi-model video APIs.
 # (Seedance / Wan and other text-to-video models behind one key); generation
 # is billed per submitted clip.
 # "openai_image" generates one image per script keyword through any
@@ -398,6 +398,14 @@ jalapeno_video_run_timeout = 1800
 modelflare_api_key = ""
 modelflare_base_url = ""
 modelflare_model_name = ""
+# 文生视频素材源：优先使用独立视频 Key，再读取 MODELFLARE_VIDEO_API_KEY，
+# 最后复用 modelflare_api_key。密钥需支持媒体路由，视频地址不跟随 LLM 地址。
+# 默认 Wan 3.0 Prime（720p、5 秒）。每段按平台费率计费，生成前需确认费用。
+modelflare_video_api_key = ""
+modelflare_video_base_url = ""
+modelflare_video_model = "wan3.0-video-prime"
+modelflare_video_poll_interval = 5
+modelflare_video_run_timeout = 1800
 
 # ModelGo：项目赞助商，提供 OpenAI 兼容的 Chat Completions 接口。
 # 注册：https://modelgo.ai/?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme

@@ -39,6 +39,7 @@ SUPPORTED_SOURCES = {
     "muapi",
     "useapi",
     "infistar",
+    "modelflare",
     "jalapeno",
     # Keep this list aligned with ``_CLI_VIDEO_SOURCES`` in cli.py. A source that
     # the CLI accepts must not be rejected here as unsupported.
@@ -58,6 +59,7 @@ USEAPI_TOKEN_URL = (
     "&utm_campaign=mpt-integration"
 )
 INFISTAR_VIDEO_API_KEY_URL = "https://infistar.cc/keys"
+MODELFLARE_VIDEO_API_KEY_URL = "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo"
 JALAPENO_API_KEY_URL = "https://www.jalapeno-cloud.ai/MoneyPrinterTurbo"
 PEXELS_API_KEY_URL = "https://www.pexels.com/api/"
 PEXELS_VALIDATION_URL = "https://api.pexels.com/v1/collections?per_page=1"
@@ -286,6 +288,7 @@ def apply_environment_config(config_path: Path) -> None:
     muapi_key = os.environ.get("MPT_MUAPI_API_KEY", "").strip()
     useapi_token = os.environ.get("MPT_USEAPI_TOKEN", "").strip()
     infistar_video_key = os.environ.get("MPT_INFISTAR_VIDEO_API_KEY", "").strip()
+    modelflare_video_key = os.environ.get("MPT_MODELFLARE_VIDEO_API_KEY", "").strip()
     jalapeno_video_key = os.environ.get("MPT_JALAPENO_VIDEO_API_KEY", "").strip()
     if not any(
         (
@@ -300,6 +303,7 @@ def apply_environment_config(config_path: Path) -> None:
             muapi_key,
             useapi_token,
             infistar_video_key,
+            modelflare_video_key,
             jalapeno_video_key,
         )
     ):
@@ -346,6 +350,9 @@ def apply_environment_config(config_path: Path) -> None:
     if infistar_video_key:
         text = _replace_config_value(text, "infistar_video_api_key", infistar_video_key)
         changes.append("infistar_video_api_key")
+    if modelflare_video_key:
+        text = _replace_config_value(text, "modelflare_video_api_key", modelflare_video_key)
+        changes.append("modelflare_video_api_key")
     if jalapeno_video_key:
         text = _replace_config_value(text, "jalapeno_video_api_key", jalapeno_video_key)
         changes.append("jalapeno_video_api_key")
@@ -559,6 +566,16 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("jalapeno_video_api_key")
         if not has_cli_option(cli_args, "--confirm-jalapeno-charge"):
             missing.append("confirm_jalapeno_charge")
+    elif source == "modelflare":
+        value = (
+            _plain_config_value(text, "modelflare_video_api_key").strip()
+            or os.environ.get("MODELFLARE_VIDEO_API_KEY", "").strip()
+            or _plain_config_value(text, "modelflare_api_key").strip()
+        )
+        if not _has_configured_value(value) and "modelflare_api_key" not in missing:
+            missing.append("modelflare_video_api_key")
+        if not has_cli_option(cli_args, "--confirm-modelflare-charge"):
+            missing.append("confirm_modelflare_charge")
     elif source == "codex_image":
         if not _has_configured_value(_plain_config_value(text, "codex_image_model_name")):
             missing.append("codex_image_model_name")
@@ -596,6 +613,7 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
             "metaso_minimax_api_key",
             "muapi_api_key",
             "infistar_video_api_key",
+            "modelflare_video_api_key",
             "jalapeno_video_api_key",
         }
         for field in missing
@@ -667,6 +685,11 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("INFISTAR_VIDEO_API_KEY_ENV=MPT_INFISTAR_VIDEO_API_KEY")
     if "confirm_infistar_charge" in missing:
         print("INFISTAR_CHARGE_CONFIRMATION_REQUIRED=--confirm-infistar-charge")
+    if "modelflare_video_api_key" in missing:
+        print(f"MODELFLARE_VIDEO_API_KEY_URL={MODELFLARE_VIDEO_API_KEY_URL}")
+        print("MODELFLARE_VIDEO_API_KEY_ENV=MPT_MODELFLARE_VIDEO_API_KEY")
+    if "confirm_modelflare_charge" in missing:
+        print("MODELFLARE_CHARGE_CONFIRMATION_REQUIRED=--confirm-modelflare-charge")
     if "jalapeno_video_api_key" in missing or "jalapeno_api_key" in missing:
         print(f"JALAPENO_API_KEY_URL={JALAPENO_API_KEY_URL}")
     if "jalapeno_video_api_key" in missing:

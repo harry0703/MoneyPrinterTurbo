@@ -250,6 +250,13 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "modelflare"
+            and not body.confirm_modelflare_charge
+        ):
+            raise ValueError("confirm_modelflare_charge must be true with video_source=modelflare")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)

@@ -27,6 +27,7 @@ from app.services import (
     generation_progress,
     infistar_video,
     jalapeno_video,
+    modelflare_video,
     llm,
     loomloom,
     material,
@@ -113,7 +114,7 @@ _SUPPORTED_VIDEO_SOURCES = frozenset({
     "pexels", "pixabay", "coverr", "aigei", "local", "wavespeed",
     "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
     "loomloom", "openai_image", "codex_image", "useapi_image", "infistar",
-    "jalapeno",
+    "jalapeno", "modelflare",
 })
 
 
@@ -1032,6 +1033,12 @@ def get_video_materials(
                 details={"infistar_task_id": remote_task_id} if remote_task_id else None,
             )
             return None
+        except modelflare_video.ModelflareVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"modelflare_task_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except muapi.MuAPIError as exc:
             # MuAPI tasks are billable after acceptance.  Preserve the remote
             # request ID on any ambiguous or post-completion failure so the
@@ -1150,14 +1157,15 @@ def generate_final_videos(
             warnings=warnings,
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
-        "pexels", "pixabay", "coverr", "aigei", "local"
+        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare",
     }
     source_usage = {}
     material_selections = []
+    # Modelflare 每个提示词只生成一段，顺序批次按下载顺序分配未用素材。
     source_groups = (
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
-            and params.video_source != "local")
+            and params.video_source not in {"local", "modelflare"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1761,6 +1769,12 @@ def _run_pipeline(
             if params.video_aspect not in {"16:9", "9:16"}:
                 raise infistar_video.InfistarVideoError("Infistar video currently supports 16:9 and 9:16")
         except infistar_video.InfistarVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "modelflare":
+        try:
+            modelflare_video.video_settings()
+        except modelflare_video.ModelflareVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
     if (

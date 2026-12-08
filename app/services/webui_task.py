@@ -14,7 +14,7 @@ from app.models import const
 from app.models.schema import VideoParams
 from app.services import state as sm
 from app.services import task as tm
-from app.services import aigei, codex_image, jalapeno_video, volcengine_seedance
+from app.services import aigei, codex_image, jalapeno_video, modelflare_video, volcengine_seedance
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
 from app.utils.logging_utils import (
     format_log_record,
@@ -54,7 +54,7 @@ def has_active_generations() -> bool:
 
 def _submission_signature(
     params, references, request, endpoint, preview, codex_image_context=None,
-    aigei_charge_signature=None,
+    aigei_charge_signature=None, modelflare_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -83,6 +83,8 @@ def _submission_signature(
         payload["codex_image"] = asdict(codex_image_context)
     if aigei_charge_signature is not None:
         payload["aigei_charge_signature"] = aigei_charge_signature
+    if modelflare_charge_signature is not None:
+        payload["modelflare_charge_signature"] = modelflare_charge_signature
     if preview and not preview.get("audio_digest"):
         # 旧调用方没有内容摘要时，不能仅凭同一时长推断两个文件相同。
         # 不在校验前读取任意路径；宁可保留不同文件的独立请求。
@@ -125,6 +127,7 @@ def _run_generation(
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context: codex_image.CodexImageContext | None = None,
     aigei_charge_signature: str | None = None,
+    modelflare_charge_signature: str | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -161,6 +164,15 @@ def _run_generation(
                 return tm._mark_task_failed(
                     task_id, "preflight", str(error), details={"error_key": error.key}
                 )
+            if modelflare_charge_signature is not None:
+                try:
+                    settings = modelflare_video.video_settings()
+                    if modelflare_charge_signature != settings.charge_signature():
+                        raise modelflare_video.ModelflareVideoError(
+                            "Modelflare billing settings changed; confirm the charge again"
+                        )
+                except modelflare_video.ModelflareVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
             return tm.start(
                 task_id=task_id,
                 params=params,
@@ -223,6 +235,7 @@ def submit_generation(
     voxcpm_prompt_text: str = "",
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     aigei_charge_signature: str | None = None,
+    modelflare_charge_signature: str | None = None,
 ) -> str:
     """
     登记并提交 WebUI 视频生成任务，调用后立即返回。
@@ -275,6 +288,7 @@ def submit_generation(
         voice_preview_snapshot,
         codex_image_context,
         aigei_charge_signature,
+        modelflare_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -297,6 +311,8 @@ def submit_generation(
             jalapeno_video_endpoint,
             codex_image_context,
             aigei_charge_signature=aigei_charge_signature,
+            **({"modelflare_charge_signature": modelflare_charge_signature}
+               if modelflare_charge_signature is not None else {}),
         )
     except Exception:
         with _submission_lock:
@@ -319,6 +335,7 @@ def _enqueue_generation(
     codex_image_context=None,
     *,
     aigei_charge_signature=None,
+    modelflare_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -347,6 +364,8 @@ def _enqueue_generation(
                if jalapeno_video_endpoint is not None else {}),
             **({"aigei_charge_signature": aigei_charge_signature}
                if aigei_charge_signature is not None else {}),
+            **({"modelflare_charge_signature": modelflare_charge_signature}
+               if modelflare_charge_signature is not None else {}),
         )
     except Exception as exc:
         # 调度失败与流水线失败一样必须成为可查询状态，避免任务管理器永久显示

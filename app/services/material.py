@@ -35,6 +35,7 @@ from app.services import (
     material_cache,
     material_upload,
     metaso_minimax,
+    modelflare_video,
     muapi,
     ofox,
     task_artifacts,
@@ -2654,9 +2655,19 @@ def download_videos(
         material_directory = ""
 
     if source == "infistar":
-        return _download_videos_infistar_on_demand(
+        return _download_paid_content_on_demand(
             task_id=task_id, search_terms=search_terms, video_aspect=video_aspect,
             audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=infistar_video.generate_video,
+            error_type=infistar_video.InfistarVideoError, label="Infistar",
+        )
+    if source == "modelflare":
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=search_terms, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(modelflare_video.generate_video, settings=modelflare_video.video_settings()),
+            error_type=modelflare_video.ModelflareVideoError, label="Modelflare",
+            clip_speed=clip_speed,
         )
     if source == "wavespeed":
         # AI 生成按条计费，不能沿用库存源"先为全部关键词取回候选、再挑选"
@@ -3736,17 +3747,20 @@ if __name__ == "__main__":
     )
 
 
-def _download_videos_infistar_on_demand(
+def _download_paid_content_on_demand(
     *, task_id, search_terms, video_aspect, audio_duration, max_clip_duration,
+    generate_video, error_type, label, clip_speed=1.0,
 ):
     """逐段下单；素材够用即停止，未知状态或下载失败不继续购买下一段。"""
     try:
         required = float(audio_duration)
         clip_duration = int(max_clip_duration)
     except (ValueError, TypeError, OverflowError) as exc:
-        raise infistar_video.InfistarVideoError("Infistar duration must be finite and positive") from exc
+        raise error_type(f"{label} duration must be finite and positive") from exc
     if not math.isfinite(required) or clip_duration <= 0:
-        raise infistar_video.InfistarVideoError("Infistar duration must be finite and positive")
+        raise error_type(f"{label} duration must be finite and positive")
+    # 付费素材的覆盖时长必须和渲染阶段使用同一个有效播放速度。
+    speed = utils.normalize_clip_speed(clip_speed)
     paths = []
     sources = []
     covered = 0.0
@@ -3754,13 +3768,13 @@ def _download_videos_infistar_on_demand(
         for term in search_terms:
             if covered >= required:
                 break
-            item = infistar_video.generate_video(
+            item = generate_video(
                 search_term=term, video_aspect=video_aspect,
                 output_dir=utils.task_dir(task_id),
             )
             paths.append(item.url)
             sources.append(_material_source_record(item, item.url))
-            covered += min(clip_duration, item.duration)
+            covered += _first_clip_duration(item, clip_duration, speed)
     finally:
         _persist_material_sources(task_id, sources)
     return paths

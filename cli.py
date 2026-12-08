@@ -46,6 +46,7 @@ _CLI_VIDEO_SOURCES = (
     "volcengine_seedance",
     "ofox",
     "infistar",
+    "modelflare",
     "jalapeno",
     "metaso_minimax",
     "muapi",
@@ -412,6 +413,10 @@ Batch manifests:
     material_group.add_argument(
         "--confirm-infistar-charge", action="store_true",
         help="confirm paid Infistar video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-modelflare-charge", action="store_true",
+        help="confirm paid Modelflare video generation for materials or video output",
     )
     material_group.add_argument(
         "--confirm-ofox-charge",
@@ -856,6 +861,9 @@ Batch manifests:
     if (not args.batch_file and args.video_source == "infistar"
             and stage_requires_materials and not args.confirm_infistar_charge):
         parser.error("--confirm-infistar-charge is required with --video-source infistar")
+    if (not args.batch_file and args.video_source == "modelflare"
+            and stage_requires_materials and not args.confirm_modelflare_charge):
+        parser.error("--confirm-modelflare-charge is required with --video-source modelflare")
     if (not args.batch_file and args.video_source == "jalapeno"
             and stage_requires_materials and not args.confirm_jalapeno_charge):
         parser.error("--confirm-jalapeno-charge is required with --video-source jalapeno")
@@ -1265,6 +1273,7 @@ def _validate_batch_task_params(
     metaso_minimax_charge_confirmed: bool,
     muapi_charge_confirmed: bool,
     infistar_charge_confirmed: bool = False,
+    modelflare_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
     useapi_charge_confirmed: bool = False,
     aigei_charge_confirmed: bool = False,
@@ -1362,6 +1371,9 @@ def _validate_batch_task_params(
     if (params.video_source == "infistar" and stop_at in {"materials", "video"}
             and not infistar_charge_confirmed):
         raise ValueError("--confirm-infistar-charge is required for Infistar video generation")
+    if (params.video_source == "modelflare" and stop_at in {"materials", "video"}
+            and not modelflare_charge_confirmed):
+        raise ValueError("--confirm-modelflare-charge is required for Modelflare video generation")
     if (params.video_source == "jalapeno" and stop_at in {"materials", "video"}
             and not jalapeno_charge_confirmed):
         raise ValueError("--confirm-jalapeno-charge is required for Jalapeno Cloud video generation")
@@ -1492,6 +1504,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 ),
                 muapi_charge_confirmed=args.confirm_muapi_charge,
                 infistar_charge_confirmed=args.confirm_infistar_charge,
+                modelflare_charge_confirmed=args.confirm_modelflare_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,
                 useapi_charge_confirmed=args.confirm_useapi_charge,
                 aigei_charge_confirmed=args.confirm_aigei_charge,

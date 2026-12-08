@@ -311,6 +311,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         exclude=True,
         description="Allow Aigei to charge copper coins for this task's video downloads.",
     )
+    confirm_modelflare_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Modelflare to create paid video generation tasks for this request.",
+    )
 
     # A request without voice_name uses the same Edge voice as /audio and
     # /subtitle. Edge TTS accepts no empty voice, so with the empty default
