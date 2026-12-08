@@ -305,8 +305,8 @@ def test_ai_video_settings_prioritize_sponsors_and_own_shengsuan_key():
         providers = app.selectbox(key="settings_material_provider_ai_video_select_en")
         assert providers.options == [messages.get(key, english.get(key, key)) for key in (
             "Metaso MiniMax H3", "OFox AI Video", "Shengsuan Cloud AI Video",
-            "Volcano Engine Seedance", "Infistar AI Video", "Jalapeno Cloud AI Video",
-            "WaveSpeed AI Video", "MuAPI AI Video", "useapi.net AI Video",
+            "Volcano Engine Seedance", "Infistar AI Video", "Modelflare AI Video",
+            "Jalapeno Cloud AI Video", "WaveSpeed AI Video", "MuAPI AI Video", "useapi.net AI Video",
         )]
         assert providers.value == "loomloom"
 
