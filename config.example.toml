@@ -587,6 +587,14 @@ brocoding_api_key = ""
 brocoding_base_url = ""
 brocoding_model_name = ""
 
+# Inference.net OpenAI-compatible inference API (DeepSeek, Kimi, GLM, Qwen, Llama, and more).
+# API key: https://inference.net/dashboard/api-keys
+# Model list: https://inference.net/models
+# Docs: https://inference.net/docs
+inference_net_api_key = ""
+inference_net_base_url = ""
+inference_net_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

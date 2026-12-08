@@ -752,6 +752,19 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(brocoding.requires_api_key)
         self.assertEqual(brocoding.api_key_url, "https://brocod.ing/keys")
         self.assertEqual(brocoding.model_docs_url, "https://brocod.ing/models")
+        inference_net = get_llm_provider("inference_net")
+        self.assertEqual(inference_net.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(
+            inference_net.default_base_url, "https://api.inference.net/v1"
+        )
+        self.assertEqual(inference_net.adapter, "openai_compatible")
+        self.assertTrue(inference_net.requires_api_key)
+        self.assertEqual(
+            inference_net.api_key_url, "https://inference.net/dashboard/api-keys"
+        )
+        self.assertEqual(
+            inference_net.model_docs_url, "https://inference.net/models"
+        )
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -850,6 +863,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "worldrouter",
                 "impact_relay",
                 "brocoding",
+                "inference_net",
                 "ollama",
                 "claude_code",
                 "oneapi",
