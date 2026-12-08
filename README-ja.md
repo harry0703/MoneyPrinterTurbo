@@ -4,7 +4,7 @@
 
 ### オールインワン AI ショート動画生成ツール
 
-動画の<b>テーマ</b>または<b>キーワード</b>を指定するだけで、MoneyPrinterTurbo が台本の生成、素材のマッチング、字幕と BGM の作成を行い、高画質のショート動画を出力します。
+<b>テーマ</b>や<b>キーワード</b>を入力するだけで、台本作成から素材選び、字幕や BGM の追加まで自動で進み、高画質なショート動画に仕上がります。
 
 [![Version](https://img.shields.io/github/v/release/harry0703/MoneyPrinterTurbo?color=blue&label=version)](https://github.com/harry0703/MoneyPrinterTurbo/releases)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://github.com/harry0703/MoneyPrinterTurbo/releases/latest)
@@ -33,7 +33,7 @@
 ## スペシャルサンクス ❤️
 
 <div align="center">
-  <a href="https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo" target="_blank"><img src="docs/sponsors/kimi-k3.1-pro-banner-en.webp" alt="Kimi sponsors MoneyPrinterTurbo" width="100%"></a>
+  <a href="https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo" target="_blank"><img src="docs/sponsors/kimi-k3.1-pro-banner-en.webp" alt="MoneyPrinterTurbo のスポンサー、Kimi" width="100%"></a>
 </div>
 
 本プロジェクトをスポンサードしてくださっている [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo) に感謝します！ [Kimi K3.1 Pro](https://www.kimi.com/blog/kimi-k3?aff=moneyprinterturbo) は Moonshot AI がこれまでに開発した中で最も高性能な 3T クラスのオープンウェイトモデルです。ネイティブの視覚能力と 100 万トークンのコンテキストウィンドウを備えた K3.1 Pro は、ナレッジワーク、推論、長期にわたるタスクにおいて最先端の性能を発揮します。MoneyPrinterTurbo では、K3.1 Pro が台本の作成と、最終的な映像素材を左右する検索キーワードの抽出を担い、動画制作を支えています。内容をより深く理解するほど、より適切な素材が得られます。
@@ -121,7 +121,7 @@
     </td>
     <td align="left">
       本プロジェクトをスポンサードしてくださっている <a href="https://www.shengsuanyun.com/?from=CH_XUQ4OTSK">Shengsuan Cloud</a> に感謝します！ Shengsuan Cloud は AI ネイティブなチーム向けの API 集約プラットフォームで、Claude、ChatGPT、Gemini などの主要な言語モデルやマルチモーダルモデルを、統一 API と従量課金で利用できます。<br>
-      コンプライアンスに配慮した API サービスに加え、チームのコスト・権限管理、インテリジェントルーティング、セキュリティ対策、BYOK による認証情報管理、請求書発行に対応するエンタープライズゲートウェイも提供しています。<br>
+      正規の API を通じて、モデル本来の機能を利用できます。法人向けゲートウェイでは、チームの予算や権限の管理、自動ルーティング、セキュリティ対策、BYOK による API キー管理が可能です。請求書の発行にも対応しています。<br>
       🎁 <a href="https://www.shengsuanyun.com/?from=CH_XUQ4OTSK">こちらのリンク</a>から新規登録すると、10 元分のトライアルクレジットを受け取れます。
     </td>
   </tr>
@@ -132,7 +132,7 @@
     </td>
     <td align="left">
       本プロジェクトを支援してくださる <a href="https://www.ucloud.cn/site/active/astraflow?ytag=geo_waituo_Money">AstraFlow</a> に感謝します。<a href="https://f.howxm.com/xs/u/HVFW5X8EIYV1">50 元分の計算クレジットを受け取る</a>。<br>
-      🎬 <strong>主要な動画モデルを 1 か所で利用。</strong> MiniMax-H3、Seedance-2.5 などを使い、台本作成から動画生成まで同じプラットフォームで行えます。<br>
+      🎬 <strong>主要な動画モデルを 1 か所で利用。</strong> MiniMax-H3、Seedance-2.5 などを使い、台本作成から動画生成まで 1 つのサービスで完結します。サービスごとの登録や API 連携は不要です。<br>
       🚀 <strong>200 種類以上の AI モデルに対応し、新モデルは公開当日に利用可能。</strong> DeepSeek V4.1、Kimi K3、Qwen 3.8 Max、GLM 5.3 などをまとめて利用できます。<br>
       ✅ <strong>法人向けサポート。</strong> 法人認証後、最新モデルの導入についてプラットフォームに相談できます。<br>
       💰 <strong>上場企業 UCloud が提供。</strong> API キー単位で課金され、利用明細を確認できます。<br>
@@ -147,7 +147,7 @@
     <td align="left">
       本プロジェクトを支援してくださる <a href="https://www.runninghub.ai/call-api?source=github">RunningHub API</a> に感謝します。<br>
       • Seedance のフル機能を API から割引料金で利用できます。オンラインツールは <strong>1 秒あたり 0.15 元から</strong>で、<strong>60〜80% のコスト削減</strong>が可能です。<br>
-      • 高い同時処理能力を備え、必要に応じてチャージできる従量課金制です。<br>
+      • 多数のリクエストを同時に安定して処理できます。割引料金の従量課金制で、必要な分だけチャージできます。長期契約や順番待ちは不要です。<br>
       • 無限キャンバス、ComfyUI、エージェントなどのツールで、台本から完成動画まで制作できます。<br>
       • LLM API、マルチモーダル API、ワークフロー API、AI アプリをまとめて利用できます。<br>
       • 国際版を含む <strong>400 種類以上のモデルと 8,000 以上のバージョン</strong>に対応。<br>
@@ -259,29 +259,30 @@
 
 ### 制作フロー
 
-- [x] **AI エージェント、WebUI、API、CLI** の 4 つの利用方法を提供し、手軽な動画制作から自動化ワークフローへの組み込みまで対応
-- [x] テーマから台本、ナレーション、素材、字幕、BGM、編集までを自動化し、各工程で独自コンテンツを使用することも可能
-- [x] **複数動画の一括生成**、タスク履歴、生成設定と API キーのインポート・エクスポート・復元に対応
-- [x] 台本生成、ナレーション、素材ダウンロード、クリップ処理、最終レンダリングの進捗を確認可能
+- [x] **AI エージェント、WebUI、API、CLI** に対応。手軽に動画を作る場合も、自動化の仕組みに組み込む場合も、用途に合った方法を選べます
+- [x] テーマを入力すると、台本、ナレーション、素材、字幕、BGM、編集まで自動で進みます。どの工程でも自分で用意した内容を使えます
+- [x] **複数の動画をまとめて生成**し、タスク履歴を確認できます。生成設定と API キーのインポート、エクスポート、復元にも対応しています
+- [x] 台本作成、ナレーション、素材のダウンロード、クリップ処理、書き出しの進捗を確認できます
 
-### 台本とモデルプロバイダー
+### 台本作成とモデルサービス
 
-- [x] AI による**多言語動画台本**の生成・リライトに加え、独自台本の利用にも対応
-- [x] [Kimi / Moonshot AI](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo)、[OpenAI](https://platform.openai.com/api-keys)、[Anthropic Claude](https://platform.claude.com/settings/keys)、[Google Gemini](https://aistudio.google.com/app/apikey)、[DeepSeek](https://platform.deepseek.com/api_keys)、[Alibaba Cloud Qwen](https://qwen.ai/apiplatform)、[Microsoft Azure OpenAI](https://portal.azure.com/#view/Microsoft_Azure_ProjectOxford/CognitiveServicesHub/~/OpenAI)、[ByteDance VolcEngine Ark](https://console.volcengine.com/ark)、[xAI Grok](https://console.x.ai/)、[MiniMax](https://platform.minimax.io/)、[Muse Spark](https://dev.meta.ai/docs/authentication)、[iFlytek Spark](https://maas.xfyun.cn/)、[Xiaomi MiMo](https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call) などの主要なモデルサービスに対応
+- [x] AI で**多言語の動画台本**を作成・推敲できます。自分で用意した台本も使えます
+- [x] [Kimi / Moonshot AI](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo)、[OpenAI](https://platform.openai.com/api-keys)、[Anthropic Claude](https://platform.claude.com/settings/keys)、[Google Gemini](https://aistudio.google.com/app/apikey)、[DeepSeek](https://platform.deepseek.com/api_keys)、[Alibaba Cloud Qwen](https://qwen.ai/apiplatform)、[Microsoft Azure OpenAI](https://portal.azure.com/#view/Microsoft_Azure_ProjectOxford/CognitiveServicesHub/~/OpenAI)、[ByteDance VolcEngine Ark](https://www.volcengine.com/activity/ai618?utm_campaign=hw&utm_content=hw&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=MoneyPrinterTurbo)、[xAI Grok](https://console.x.ai/)、[MiniMax](https://platform.minimax.io/)、[Muse Spark](https://dev.meta.ai/docs/authentication)、[iFlytek Spark](https://maas.xfyun.cn/)、[Xiaomi MiMo](https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call) などの主要なモデルサービスに対応
 - [x] [APIXO AI](https://apixo.ai/dashboard/api-keys)、[APINEBULA](https://apinebula.ai/ref/luDuqJIb)、[Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo)、[ModelGo](https://modelgo.ai/?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme)、[Infistar](https://infistar.cc/keys)、[Fluxion AI](https://fluxionai.space/register?source=github&campaign=moneyprinterturbo&promo=MONEYPRINTERTURBO)、[Cheaper Inference](https://cheaperinference.com/signup)、[Requesty](https://app.requesty.ai/api-keys)、[FutureInfra](https://futureinfra.ai/console/?screen=ai-router)、[Y-API](https://y-api.bestvirtualgoods.com/app/keys)、[Opper](https://platform.opper.ai)、[onomeo](https://onomeo.com/dashboard)、[EmpirioLabs AI](https://platform.empiriolabs.ai/dashboard/api-keys)、[Runcrate](https://www.runcrate.ai/dashboard/api-keys?utm_source=MoneyPrinterTurbo&utm_medium=directory&utm_campaign=gpu_pricing)、[CloudGPU](https://cloudgpu.app)、[cheapaimodel](https://console.cheapaimodel.ai/keys)、[Shengsuan Cloud](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK)、[APIMart](https://go.apimart.ai/gh-moneyprinterturbo)、[Cloudflare AI Gateway](https://dash.cloudflare.com/)、[Alibaba ModelScope](https://modelscope.cn/docs/model-service/API-Inference/intro)、[AIHubMix](https://aihubmix.com/)、[AIML API](https://aimlapi.com/app/keys)、[EvoLink](https://evolink.ai/dashboard/keys)、[OpenRouter](https://openrouter.ai/settings/keys)、[API Route](https://www.api-route.com/)、[Kimi Code](https://www.kimi.ai/code?aff=moneyprinterturbo)、[OpenAI - Codex](docs/codex-provider.md)、[ChatGPT Native OAuth](docs/chatgpt-provider.md)、[Ollama](https://ollama.com/)、[Claude Code サブスクリプション](https://code.claude.com/docs)、[OneAPI](https://github.com/songquanpeng/one-api)、[LiteLLM](https://docs.litellm.ai/docs/providers)、[Groq](https://console.groq.com/keys)、[Pollinations AI](https://enter.pollinations.ai/) などの統合ゲートウェイ、集約サービス、ローカルランタイムに対応
 
 ### 動画・画像素材
 
 - [x] 手持ちの**ローカル画像・動画**をアップロードできるほか、[Pexels（無料）](https://www.pexels.com/api/)、[Pixabay（無料）](https://pixabay.com/api/docs/)、[Coverr](https://coverr.co/developers?ctx=header_navigation) の高画質ストック素材を利用可能
-- [x] [Aigei オープンプラットフォーム](https://www.aigei.com/open?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_ja_open_platform)で動画素材を検索・ダウンロード可能。API キーの設定とダウンロード料金の確認が必要
-- [x] [Metaso MiniMax H3](https://metaso.cn/minimax-h3/?s=MPT) によるテキスト動画生成に対応し、`768P`／`2K`、4～15 秒の素材を `9:16`、`16:9`、`1:1` の 3 種類のアスペクト比で生成可能
-- [x] [Shengsuan Cloud LoomLoom AI Video](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK) の見積もりと料金を確認して複数の AI 動画素材を生成し、ナレーション、字幕、編集フローで 1 本の動画に合成可能
+- [x] [Aigei オープンプラットフォーム](https://www.aigei.com/open?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_ja_open_platform) で動画素材を検索・ダウンロードできます。API キーを設定し、ダウンロード料金を確認してから利用してください
+- [x] [Metaso MiniMax H3](https://metaso.cn/minimax-h3/?s=MPT) でテキストから動画素材を生成できます。長さは 4〜15 秒、解像度は `768p` または `2K` で、画面比率は `9:16`、`16:9`、`1:1` に対応しています
+- [x] [Shengsuan Cloud LoomLoom AI Video](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK) で見積もりを取り、料金を確認してから複数の素材を生成できます。生成した素材にナレーションや字幕を加え、1 本の動画に仕上げます
 - [x] [Infistar](https://infistar.cc/keys) と Jalapeno Cloud による AI 動画素材の生成に対応
-- [x] [Volcano Engine Ark Seedance](https://console.volcengine.com/ark/region:ark+cn-beijing/apikey) をネイティブに統合し、台本の各セグメントから一貫した動画素材を生成可能
-- [x] [WaveSpeed AI](https://wavespeed.ai) によるテキスト動画生成で、台本のキーワードからオリジナル素材を作成可能
-- [x] [OFox](https://ofox.ai) のマルチモデルテキスト動画生成に対応し、1 つの API キーで Seedance、Wan などのモデルを利用可能
-- [x] 非同期の [MuAPI](https://muapi.ai) テキスト動画 API で 3～12 秒の AI 素材を生成し、Endpoint、アスペクト比、解像度、ポーリングを設定可能
-- [x] [useapi.net](https://useapi.net/docs/api-google-flow-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) の AI 動画と画像に対応し、ご自身の Google AI プランで Google Flow または [Google Vids](https://useapi.net/docs/api-google-vids-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) から Veo 3.1 と Gemini Omni Flash の動画を（有料プランでは 10 秒以内のクリップを 1080p に無料でアップスケール可能）、Google Flow から Nano Banana の画像を、ご自身の [Kling](https://useapi.net/docs/api-kling-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) アカウントで Kling の動画と画像を、ご自身の [Dreamina](https://useapi.net/docs/api-dreamina-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) アカウントで Seedance の動画を生成可能
+- [x] [Volcano Engine Ark Seedance](https://console.volcengine.com/ark/region:ark+cn-beijing/apikey) との直接連携で、台本のパートごとに一貫性のある映像を生成できます
+- [x] [WaveSpeed AI](https://wavespeed.ai) で、台本のキーワードをもとにオリジナルの動画素材を作れます
+- [x] [OFox](https://ofox.ai) では、1 つの API キーで Seedance や Wan などのモデルを使い、テキストから動画を生成できます
+- [x] [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo) で Seedance、Wan、Kling、MiniMax H3、HappyHorse を使った動画素材の生成に対応。
+- [x] 非同期の [MuAPI](https://muapi.ai) を使い、テキストから 3〜12 秒のクリップを生成できます。エンドポイント、画面比率、解像度、ポーリングを設定できます
+- [x] [useapi.net](https://useapi.net/docs/api-google-flow-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) を使い、お持ちのアカウントで動画や画像を生成できます。Google AI では、Google Flow または [Google Vids](https://useapi.net/docs/api-google-vids-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) で Veo 3.1 と Gemini Omni Flash の動画を、Google Flow で Nano Banana の画像を生成できます。有料プランでは 10 秒以内の動画を無料で 1080p にアップスケールできます。[Kling](https://useapi.net/docs/api-kling-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) での動画・画像生成と、[Dreamina](https://useapi.net/docs/api-dreamina-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) での Seedance 動画生成にも対応しています
 - [x] [OpenAI 互換の画像生成](https://platform.openai.com/docs/guides/image-generation)サービス、独自の画像ゲートウェイ、同梱の[ローカル SDXL 画像サーバー](docs/local-image-server/README.md) を接続可能。ローカル画像と生成画像は静止または緩やかなズームを選択可能
 - [x] [OpenAI - Codex の画像生成](docs/codex-provider.md) に対応し、ChatGPT ログインを共有しながら画像用モデルを個別に選択可能。アカウントと選択したモデルに画像生成の利用権限が必要
 - [x] クリップの長さ、再生速度、トランジションを調整し、クロップまたは黒帯付き表示、ランダムまたは順番どおりの素材配置を選択可能
@@ -300,7 +301,7 @@
 - [x] 縦型 `9:16（1080×1920）`、横型 `16:9（1920×1080）`、正方形 `1:1（1080×1080）` に対応
 - [x] 動画生成後、**TikTok、Instagram、YouTube Shorts** へワンクリックで自動公開可能
 - [x] LLM で公開用のタイトル、投稿文、ハッシュタグを生成し、YouTube の公開範囲と子ども向け設定を指定可能
-- [x] 独立した[ローカル動画プロジェクト CLI](docs/video-projects.md) でシーンの変更、バージョン比較、変更のないレンダリング成果物の再利用が可能
+- [x] 専用の [CLI でローカル動画プロジェクトを編集](docs/video-projects.md)できます。シーンを修正したり、バージョンを比較したり、変更していない箇所のレンダリング結果を再利用したりできます
 
 ## ギャラリー 🎬
 
@@ -310,16 +311,16 @@
 
 <table width="100%">
 <tr>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=03-zh-portrait-city-morning.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/03-zh-portrait-city-morning.jpg" width="180" alt="When the City Wakes"></a><br><strong>When the City Wakes</strong><br>中国語 · 14 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=05-zh-portrait-clean-energy.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/05-zh-portrait-clean-energy.jpg" width="180" alt="The Future of Clean Energy"></a><br><strong>The Future of Clean Energy</strong><br>中国語 · 24 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=07-zh-portrait-space-exploration.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/07-zh-portrait-space-exploration.jpg" width="180" alt="Why We Still Explore Space"></a><br><strong>Why We Still Explore Space</strong><br>中国語 · 27 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=17-zh-portrait-seed-journey.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/17-zh-portrait-seed-journey.jpg" width="180" alt="A Seed's Journey"></a><br><strong>A Seed's Journey</strong><br>中国語 · 44 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=03-zh-portrait-city-morning.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/03-zh-portrait-city-morning.jpg" width="180" alt="街が目を覚ますとき"></a><br><strong>街が目を覚ますとき</strong><br>中国語 · 14 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=05-zh-portrait-clean-energy.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/05-zh-portrait-clean-energy.jpg" width="180" alt="クリーンエネルギーの未来"></a><br><strong>クリーンエネルギーの未来</strong><br>中国語 · 24 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=07-zh-portrait-space-exploration.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/07-zh-portrait-space-exploration.jpg" width="180" alt="なぜ今も宇宙を探査するのか"></a><br><strong>なぜ今も宇宙を探査するのか</strong><br>中国語 · 27 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=17-zh-portrait-seed-journey.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/17-zh-portrait-seed-journey.jpg" width="180" alt="ひと粒の種の旅"></a><br><strong>ひと粒の種の旅</strong><br>中国語 · 44 秒</td>
 </tr>
 <tr>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=09-en-portrait-future-robotics.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/09-en-portrait-future-robotics.jpg" width="180" alt="The Future of Everyday Robotics"></a><br><strong>The Future of Everyday Robotics</strong><br>英語 · 21 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=11-en-portrait-small-habits.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/11-en-portrait-small-habits.jpg" width="180" alt="Small Habits, Lasting Change"></a><br><strong>Small Habits, Lasting Change</strong><br>英語 · 19 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=13-en-portrait-creative-work.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/13-en-portrait-creative-work.jpg" width="180" alt="Making Space for Creative Work"></a><br><strong>Making Space for Creative Work</strong><br>英語 · 20 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=15-en-portrait-coffee-science.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/15-en-portrait-coffee-science.jpg" width="180" alt="The Science Inside Coffee"></a><br><strong>The Science Inside Coffee</strong><br>英語 · 23 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=09-en-portrait-future-robotics.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/09-en-portrait-future-robotics.jpg" width="180" alt="暮らしの中のロボット、その未来"></a><br><strong>暮らしの中のロボット、その未来</strong><br>英語 · 21 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=11-en-portrait-small-habits.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/11-en-portrait-small-habits.jpg" width="180" alt="小さな習慣が生む、長く続く変化"></a><br><strong>小さな習慣が生む、長く続く変化</strong><br>英語 · 19 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=13-en-portrait-creative-work.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/13-en-portrait-creative-work.jpg" width="180" alt="創作の時間をつくる"></a><br><strong>創作の時間をつくる</strong><br>英語 · 20 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=15-en-portrait-coffee-science.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/15-en-portrait-coffee-science.jpg" width="180" alt="コーヒーのおいしさを生む科学"></a><br><strong>コーヒーのおいしさを生む科学</strong><br>英語 · 23 秒</td>
 </tr>
 </table>
 
@@ -327,16 +328,16 @@
 
 <table width="100%">
 <tr>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=02-zh-landscape-deep-ocean.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/02-zh-landscape-deep-ocean.jpg" width="280" alt="Light in the Deep Ocean"></a><br><strong>Light in the Deep Ocean</strong><br>中国語 · 23 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=04-zh-landscape-reading-power.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/04-zh-landscape-reading-power.jpg" width="280" alt="How Reading Shapes Us"></a><br><strong>How Reading Shapes Us</strong><br>中国語 · 23 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=06-zh-landscape-pour-over-coffee.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/06-zh-landscape-pour-over-coffee.jpg" width="280" alt="The Details of Pour-Over Coffee"></a><br><strong>The Details of Pour-Over Coffee</strong><br>中国語 · 23 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=08-zh-landscape-spring-journey.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/08-zh-landscape-spring-journey.jpg" width="280" alt="Spring Is Made for Travel"></a><br><strong>Spring Is Made for Travel</strong><br>中国語 · 14 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=02-zh-landscape-deep-ocean.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/02-zh-landscape-deep-ocean.jpg" width="280" alt="深海を照らす光"></a><br><strong>深海を照らす光</strong><br>中国語 · 23 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=04-zh-landscape-reading-power.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/04-zh-landscape-reading-power.jpg" width="280" alt="読書は私たちをどう変えるのか"></a><br><strong>読書は私たちをどう変えるのか</strong><br>中国語 · 23 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=06-zh-landscape-pour-over-coffee.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/06-zh-landscape-pour-over-coffee.jpg" width="280" alt="ハンドドリップのおいしさを決めるコツ"></a><br><strong>ハンドドリップのおいしさを決めるコツ</strong><br>中国語 · 23 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=08-zh-landscape-spring-journey.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/08-zh-landscape-spring-journey.jpg" width="280" alt="春、旅に出たくなる季節"></a><br><strong>春、旅に出たくなる季節</strong><br>中国語 · 14 秒</td>
 </tr>
 <tr>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=10-en-landscape-ocean-conservation.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/10-en-landscape-ocean-conservation.jpg" width="280" alt="Why Ocean Conservation Matters"></a><br><strong>Why Ocean Conservation Matters</strong><br>英語 · 25 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=14-en-landscape-sustainable-cities.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/14-en-landscape-sustainable-cities.jpg" width="280" alt="Designing More Sustainable Cities"></a><br><strong>Designing More Sustainable Cities</strong><br>英語 · 27 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=16-en-landscape-mountain-perspective.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/16-en-landscape-mountain-perspective.jpg" width="280" alt="What Mountains Teach Us"></a><br><strong>What Mountains Teach Us</strong><br>英語 · 18 秒</td>
-<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=18-en-landscape-history-of-flight.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/18-en-landscape-history-of-flight.jpg" width="280" alt="A Brief History of Human Flight"></a><br><strong>A Brief History of Human Flight</strong><br>英語 · 59 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=10-en-landscape-ocean-conservation.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/10-en-landscape-ocean-conservation.jpg" width="280" alt="なぜ海を守ることが大切なのか"></a><br><strong>なぜ海を守ることが大切なのか</strong><br>英語 · 25 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=14-en-landscape-sustainable-cities.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/14-en-landscape-sustainable-cities.jpg" width="280" alt="持続可能な街をデザインする"></a><br><strong>持続可能な街をデザインする</strong><br>英語 · 27 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=16-en-landscape-mountain-perspective.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/16-en-landscape-mountain-perspective.jpg" width="280" alt="山が教えてくれること"></a><br><strong>山が教えてくれること</strong><br>英語 · 18 秒</td>
+<td align="center" width="25%"><a href="https://harry0703.github.io/mpt-assets/?video=18-en-landscape-history-of-flight.mp4"><img src="https://github.com/harry0703/mpt-assets/releases/download/assets/18-en-landscape-history-of-flight.jpg" width="280" alt="人類はどう空を飛んできたか"></a><br><strong>人類はどう空を飛んできたか</strong><br>英語 · 59 秒</td>
 </tr>
 </table>
 
@@ -357,13 +358,13 @@
 
 ## クイックスタート 🚀
 
-### おすすめの手順
+### 使い方を選ぶ
 
 - デスクトップで使いたい場合は、[デスクトップ版をダウンロード](#デスクトップ版のダウンロード)
-- 手動でのインストールや設定をしたくない場合: AI エージェントで動画を生成する
-- Python がインストール済みで、すぐに使いたい場合: [pip で公式パッケージをインストール](#pip-で公式パッケージをインストール)
-- ソースコードからのデプロイや開発: `uv` で環境と依存関係を管理します
-- より独立した実行環境が欲しい場合: Docker でデプロイします
+- インストールや設定を任せたい場合は、AI エージェントで動画を生成
+- Python が入っている環境で手早く始めるなら、[pip で公式パッケージをインストール](#pip-で公式パッケージをインストール)
+- ソースから実行・開発するなら、`uv` で環境と依存関係を管理
+- 実行環境を分離したい場合は、Docker でデプロイ
 
 ### デスクトップ版のダウンロード
 
@@ -378,13 +379,13 @@
 お使いの AI エージェントが Skill ドキュメントを読み、ローカルのターミナルを操作できるなら、以下のプロンプトを送ってください。エージェントが MoneyPrinterTurbo のインストールと設定を行い、動画を生成して、動画ファイルのパスを返します。未設定の必須 API キーだけを尋ねてきます。このワークフローは現在 macOS と Windows に対応しています。
 
 ```text
-Use this Skill: https://raw.githubusercontent.com/harry0703/MoneyPrinterTurbo/main/docs/skill/SKILL.md
-Create a video with the topic "How AI is changing everyday life."
+このスキルを使ってください。https://raw.githubusercontent.com/harry0703/MoneyPrinterTurbo/main/docs/skill/SKILL.md
+「AI は私たちの暮らしをどう変えているか」をテーマに動画を作ってください。
 ```
 
 ### Google Colab で実行する
 
-ローカル環境を用意せずに MoneyPrinterTurbo を試したいですか？ Google Colab で直接実行できます！
+ローカル環境を用意せずに試したい場合は、Google Colab ですぐに実行できます。
 
 [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/harry0703/MoneyPrinterTurbo/blob/main/docs/MoneyPrinterTurbo.ipynb)
 
@@ -538,7 +539,7 @@ sh webui.sh
 MPT_WEBUI_HOST=0.0.0.0 sh webui.sh
 ```
 
-起動するとブラウザーが自動的に開きます
+起動するとブラウザーが自動で開きます。画面が真っ白な場合は、Chrome または Edge で開いてみてください。
 
 #### ③ API サービスを起動する 🚀
 
@@ -557,10 +558,12 @@ python main.py
 ブラウザーやポートフォワーディングが利用できない場合は、コマンドラインから直接動画を生成できます。最もシンプルな生成コマンドは次のとおりです:
 
 ```shell
-uv run python cli.py --video-subject "How AI is changing everyday life"
+uv run python cli.py --video-subject "AI は私たちの暮らしをどう変えているか"
 ```
 
-コマンドの完全なリファレンス、パラメーターの説明、使い方については、次を実行してください:
+字幕のスタイルとナレーションの設定は、**CLI で明示した値 → `config.toml` の `[ui]` に保存された WebUI の設定 → 組み込みの既定値**の順で適用されます。BGM、動画の本数、段落数など、その他の生成設定は WebUI から引き継がれません。アップロードした音声のパスは保存されないため、自分で用意した音声を使う場合は `--custom-audio-file` を指定してください。
+
+利用できるオプションは、次のコマンドで確認できます。
 
 ```shell
 uv run python cli.py --help
@@ -583,9 +586,13 @@ uv run python cli.py --batch-file ./tasks.json --stop-at video
 
 ### 音声合成
 
-WebUI の **Azure TTS V1** は **Edge TTS** を利用しており、無料かつ API キー不要です。MoneyPrinterTurbo は **Azure TTS V2**、**SiliconFlow TTS**、**Google Gemini TTS**、**Xiaomi MiMo TTS**、**ElevenLabs TTS**、セルフホストの **Chatterbox TTS**、セルフホストの **Kokoro TTS**、**Fish Audio TTS**、および音声なしモードにも対応しています。
+WebUI の **Azure TTS V1** は **Edge TTS** を利用しており、無料かつ API キー不要です。MoneyPrinterTurbo は **Azure TTS V2**、**SiliconFlow TTS**、**Google Gemini TTS**、**Xiaomi MiMo TTS**、**ElevenLabs TTS**、セルフホストの **Chatterbox TTS**、セルフホストの **Kokoro TTS**、**Fish Audio TTS**、[ModelBest VoxCPM TTS](https://platform.modelbest.cn/console/docs/api/audio) にも対応しています。ナレーションなしでも動画を作れます。
 
 WebUI でプロバイダーと音声を選択し、必要な認証情報については画面の案内に従ってください。Edge TTS に API キーは不要です。[Azure TTS V2](https://portal.azure.com/) やその他のクラウドプロバイダーでは、それぞれのプラットフォームで発行した認証情報が必要です。利用可能な Edge TTS の音声は[音声リスト](./docs/voice-list.txt)で確認できます。
+
+ModelBest VoxCPM を使うには、API キーと `speech_synthesis` に対応するモデル ID を指定します。音声は SSE で WAV として配信され、動画制作に使う MP3 に自動変換されます。
+
+読み上げに加え、参照音声をアップロードして話者の声を再現できます。「参照音声のテンポと感情を維持」をオンにした場合は、通常、同じ音声と正確な文字起こしを使います。別の音声で話し方を指定する場合は、音声と文字起こしを `prompt_audio` と `prompt_text` に指定できます。WebUI ではローカルの Whisper で文字起こしの下書きを作成し、編集できます。アップロードは 1 ファイル 20 MiB、変換後の WAV は 1 ファイル 5 MiB までです。参照素材は現在のブラウザーセッションとタスク内でのみ使用され、設定、プリセット、タスク履歴、ログには保存されません。
 
 ### 字幕生成
 
