@@ -480,6 +480,8 @@ docker compose -f docker-compose.release.yml up
 > docker compose build --build-arg DOCKER_BUILD_MIRROR=default --build-arg PIP_USE_OFFICIAL=1
 > docker compose up -d
 > ```
+>
+> 如果主机的 IPv6 路由损坏，可在构建命令中追加 `--build-arg APT_FORCE_IPV4=true`。
 
 #### ② 访问 WebUI
 

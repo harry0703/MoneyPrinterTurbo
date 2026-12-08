@@ -482,6 +482,8 @@ docker compose -f docker-compose.release.yml up
 > docker compose build --build-arg DOCKER_BUILD_MIRROR=default --build-arg PIP_USE_OFFICIAL=1
 > docker compose up -d
 > ```
+>
+> On hosts with a broken IPv6 route, add `--build-arg APT_FORCE_IPV4=true` to the build command.
 
 #### ② Access the WebUI
 
