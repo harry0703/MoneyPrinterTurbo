@@ -579,6 +579,14 @@ impact_relay_api_key = ""
 impact_relay_base_url = ""
 impact_relay_model_name = ""
 
+# Brocoding, a prepaid OpenAI-compatible API gateway (one key for Claude, GPT, Gemini, DeepSeek, GLM and more).
+# API key: https://brocod.ing/keys
+# Model list: https://brocod.ing/models
+# Docs: https://brocod.ing/docs
+brocoding_api_key = ""
+brocoding_base_url = ""
+brocoding_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

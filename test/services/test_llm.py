@@ -745,6 +745,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(impact_relay.requires_api_key)
         self.assertEqual(impact_relay.api_key_url, "https://impact-relay.com/api-keys")
         self.assertEqual(impact_relay.model_docs_url, "https://impact-relay.com/models")
+        brocoding = get_llm_provider("brocoding")
+        self.assertEqual(brocoding.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(brocoding.default_base_url, "https://brocod.ing/v1")
+        self.assertEqual(brocoding.adapter, "openai_compatible")
+        self.assertTrue(brocoding.requires_api_key)
+        self.assertEqual(brocoding.api_key_url, "https://brocod.ing/keys")
+        self.assertEqual(brocoding.model_docs_url, "https://brocod.ing/models")
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -842,6 +849,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "llmtr",
                 "worldrouter",
                 "impact_relay",
+                "brocoding",
                 "ollama",
                 "claude_code",
                 "oneapi",

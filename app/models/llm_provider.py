@@ -692,6 +692,14 @@ LLM_PROVIDER_REGISTRY = (
         default_base_url="https://api.impact-relay.com/v1",
         model_docs_url="https://impact-relay.com/models",
     ),
+    LLMProviderSpec(
+        "brocoding",
+        "Brocoding",
+        api_key_url="https://brocod.ing/keys",
+        default_model="deepseek-v4.1-flash",
+        default_base_url="https://brocod.ing/v1",
+        model_docs_url="https://brocod.ing/models",
+    ),
     # 本地部署与通用网关
     LLMProviderSpec(
         "ollama",
