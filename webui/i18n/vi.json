@@ -515,6 +515,8 @@
     "Open Storage Folder Short": "Mở",
     "Storage Folder Invalid": "Nhập đường dẫn tuyệt đối đến thư mục có quyền ghi.",
     "Storage Folder Open Failed": "Không thể mở thư mục.",
-    "Storage Folder Restart": "Khởi động lại ứng dụng để dùng thư mục mới. Các tệp hiện có vẫn nằm trong thư mục ban đầu."
+    "Storage Folder Restart": "Khởi động lại ứng dụng để dùng thư mục mới. Các tệp hiện có vẫn nằm trong thư mục ban đầu.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "Không cần API Key cho Wikimedia Commons. Chỉ sử dụng tài nguyên Phạm vi công cộng và CC0."
   }
 }

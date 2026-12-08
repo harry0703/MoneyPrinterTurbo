@@ -515,6 +515,8 @@
     "Open Storage Folder Short": "Aç",
     "Storage Folder Invalid": "Yazmaq mümkün olan qovluğun mütləq yolunu daxil edin.",
     "Storage Folder Open Failed": "Qovluğu açmaq mümkün olmadı.",
-    "Storage Folder Restart": "Yeni qovluqdan istifadə etmək üçün proqramı yenidən başladın. Mövcud fayllar əvvəlki qovluqda qalacaq."
+    "Storage Folder Restart": "Yeni qovluqdan istifadə etmək üçün proqramı yenidən başladın. Mövcud fayllar əvvəlki qovluqda qalacaq.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "Wikimedia Commons üçün API açarı tələb olunmur. Yalnız İctimai Mülkiyyət və CC0 materialları istifadə olunur."
   }
 }

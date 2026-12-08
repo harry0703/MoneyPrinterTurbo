@@ -515,6 +515,8 @@
     "Open Storage Folder Short": "열기",
     "Storage Folder Invalid": "쓰기 권한이 있는 폴더의 절대 경로를 입력하세요.",
     "Storage Folder Open Failed": "폴더를 열 수 없습니다.",
-    "Storage Folder Restart": "새 폴더를 사용하려면 앱을 다시 시작하세요. 기존 파일은 원래 폴더에 남습니다."
+    "Storage Folder Restart": "새 폴더를 사용하려면 앱을 다시 시작하세요. 기존 파일은 원래 폴더에 남습니다.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "Wikimedia Commons는 API 키가 필요하지 않습니다. 퍼블릭 도메인 및 CC0 미디어만 사용합니다."
   }
 }

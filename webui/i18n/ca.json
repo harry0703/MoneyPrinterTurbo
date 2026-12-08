@@ -515,6 +515,8 @@
     "Open Storage Folder Short": "Obre",
     "Storage Folder Invalid": "Introduïu el camí absolut d’una carpeta on es pugui escriure.",
     "Storage Folder Open Failed": "No s’ha pogut obrir la carpeta.",
-    "Storage Folder Restart": "Reinicieu l’aplicació per utilitzar la carpeta nova. Els fitxers existents es mantenen a la carpeta original."
+    "Storage Folder Restart": "Reinicieu l’aplicació per utilitzar la carpeta nova. Els fitxers existents es mantenen a la carpeta original.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "No cal clau API per a Wikimedia Commons. Només s'utilitzen recursos de domini públic i CC0."
   }
 }

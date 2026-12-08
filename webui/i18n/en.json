@@ -854,6 +854,8 @@
     "Open Storage Folder Short": "Open",
     "Storage Folder Invalid": "Enter an absolute path to a writable folder.",
     "Storage Folder Open Failed": "Could not open the folder.",
-    "Storage Folder Restart": "Restart the desktop app to use the new folder. Existing files stay in their original folder."
+    "Storage Folder Restart": "Restart the desktop app to use the new folder. Existing files stay in their original folder.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "No API key is required for Wikimedia Commons. Only Public Domain and CC0 assets are used."
   }
 }

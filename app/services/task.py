@@ -111,7 +111,7 @@ _VIDEO_MUSIC_PROVIDERS = {
 
 
 _SUPPORTED_VIDEO_SOURCES = frozenset({
-    "pexels", "pixabay", "coverr", "aigei", "local", "wavespeed",
+    "pexels", "pixabay", "coverr", "wikimedia", "aigei", "local", "wavespeed",
     "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
     "loomloom", "openai_image", "codex_image", "useapi_image", "infistar",
     "jalapeno", "modelflare",
@@ -1157,7 +1157,7 @@ def generate_final_videos(
             warnings=warnings,
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
-        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare",
+        "pexels", "pixabay", "coverr", "wikimedia", "aigei", "local", "modelflare",
     }
     source_usage = {}
     material_selections = []

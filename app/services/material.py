@@ -43,6 +43,7 @@ from app.services import (
     video,
     video_orientation,
     volcengine_seedance,
+    wikimedia,
 )
 from app.utils import logging_utils, utils
 
@@ -788,7 +789,18 @@ def search_videos_coverr(
     return []
 
 
-# WaveSpeed AI (https://wavespeed.ai) 通过文生视频模型按脚本关键词直接生成素材，
+def search_videos_wikimedia(
+    search_term: str,
+    minimum_duration: int,
+    video_aspect: VideoAspect = VideoAspect.portrait,
+) -> List[MaterialInfo]:
+    """Search commercial-safe videos on Wikimedia Commons (no API key required)."""
+    return wikimedia.search_videos(
+        search_term=search_term,
+        minimum_duration=minimum_duration,
+        video_aspect=video_aspect,
+        verify=_get_tls_verify(),
+    )
 # 与三个库存素材源共用 MaterialInfo 结果结构和后续下载、剪辑流程。
 WAVESPEED_API_BASE_URL = "https://api.wavespeed.ai/api/v3"
 WAVESPEED_DEFAULT_T2V_MODEL = "alibaba/wan-3.0/text-to-video"
@@ -2388,6 +2400,100 @@ def _covered_duration_reporter(
     return report
 
 
+def _item_request_headers(item: MaterialInfo) -> dict[str, str] | None:
+    if str(item.provider or "").strip().lower() == "wikimedia":
+        return wikimedia.request_headers()
+    return None
+
+
+def _fill_wikimedia_images(
+    *,
+    search_terms: List[str],
+    video_aspect: VideoAspect,
+    audio_duration: float,
+    max_clip_duration: int,
+    clip_speed: float,
+    material_directory: str,
+    task_id: str,
+    image_motion: ImageMotion,
+    match_script_order: bool,
+    video_paths: List[str],
+    material_sources: list[dict[str, Any]],
+    total_duration: float,
+    on_downloaded: Callable[[MaterialInfo], None] | None = None,
+) -> float:
+    """Fill remaining duration with Ken Burns clips from Wikimedia Commons images."""
+    if not search_terms or total_duration > audio_duration:
+        return total_duration
+
+    image_dir = material_directory or utils.task_dir(task_id)
+    os.makedirs(image_dir, exist_ok=True)
+    verify = _get_tls_verify()
+    candidate_groups: list[list[MaterialInfo]] = []
+    for term in search_terms:
+        hits = wikimedia.search_images(
+            term, video_aspect=video_aspect, verify=verify
+        )
+        if hits:
+            candidate_groups.append(hits)
+
+    if not candidate_groups:
+        return total_duration
+
+    ordered_candidates: list[MaterialInfo] = []
+    seen_urls: set[str] = set()
+    if match_script_order:
+        max_len = max(len(group) for group in candidate_groups)
+        for idx in range(max_len):
+            for group in candidate_groups:
+                if idx < len(group) and group[idx].url not in seen_urls:
+                    seen_urls.add(group[idx].url)
+                    ordered_candidates.append(group[idx])
+    else:
+        for group in candidate_groups:
+            for item in group:
+                if item.url not in seen_urls:
+                    seen_urls.add(item.url)
+                    ordered_candidates.append(item)
+
+    motion = ImageMotion(image_motion)
+    effective_clip_dur = max(1, int(max_clip_duration))
+    for item in ordered_candidates:
+        if total_duration > audio_duration:
+            break
+        img_path = wikimedia.download_image(
+            item.url, image_dir, verify=verify
+        )
+        if not img_path:
+            continue
+        try:
+            rendered_mp4 = video.render_image_zoom_video(
+                img_path, effective_clip_dur, image_motion=motion
+            )
+        except Exception as exc:
+            logger.warning(
+                "failed to render wikimedia image clip: "
+                f"image={img_path}, error={type(exc).__name__}, detail={exc}"
+            )
+            continue
+        if not rendered_mp4:
+            continue
+        item.duration = effective_clip_dur
+        video_paths.append(rendered_mp4)
+        try:
+            material_sources.append(_material_source_record(item, rendered_mp4))
+        except Exception as source_error:
+            logger.warning(
+                "failed to prepare wikimedia image source record: "
+                f"error={type(source_error).__name__}, detail={source_error}"
+            )
+        if on_downloaded is not None:
+            on_downloaded(item)
+        total_duration += _first_clip_duration(item, max_clip_duration, clip_speed)
+
+    return total_duration
+
+
 def _download_materials_in_parallel(
     materials: List[tuple[str, MaterialInfo]],
     material_directory: str,
@@ -2425,10 +2531,18 @@ def _download_materials_in_parallel(
         downloaded = []
         for position, (search_term, item) in enumerate(materials, start=1):
             try:
-                saved_video_path = save_video(
-                    video_url=item.url,
-                    save_dir=material_directory,
-                )
+                headers = _item_request_headers(item)
+                if headers is not None:
+                    saved_video_path = save_video(
+                        video_url=item.url,
+                        save_dir=material_directory,
+                        request_headers=headers,
+                    )
+                else:
+                    saved_video_path = save_video(
+                        video_url=item.url,
+                        save_dir=material_directory,
+                    )
             except Exception as exc:
                 logger.error(
                     "failed to download material video: "
@@ -2450,11 +2564,16 @@ def _download_materials_in_parallel(
         thread_name_prefix="material-download",
     ) as executor:
         for search_term, item in materials:
+            headers = _item_request_headers(item)
+            submit_args = (
+                (item.url, material_directory, headers)
+                if headers is not None
+                else (item.url, material_directory)
+            )
             futures[executor.submit(
                 copy_context().run,
                 logging_utils.bind_log_scope(save_video),
-                item.url,
-                material_directory,
+                *submit_args,
             )] = (search_term, item)
 
         downloaded = []
@@ -2621,6 +2740,9 @@ def download_videos(
     elif source == "coverr":
         provider = "coverr"
         remote_search_videos = search_videos_coverr
+    elif source == "wikimedia":
+        provider = "wikimedia"
+        remote_search_videos = search_videos_wikimedia
     elif source == "aigei":
         key = aigei.api_key()
         if not key:
@@ -2771,7 +2893,9 @@ def download_videos(
     # Normalized as combine_videos() normalizes it.
     clip_speed = utils.normalize_clip_speed(clip_speed)
     if match_script_order:
-        return _download_videos_by_script_order(
+        collected_sources: list[dict[str, Any]] = []
+        collected_duration: list[float] = [0.0]
+        video_paths = _download_videos_by_script_order(
             task_id=task_id,
             search_terms=search_terms,
             search_videos=search_videos,
@@ -2782,7 +2906,31 @@ def download_videos(
             material_directory=material_directory,
             progress_callback=progress_callback,
             save_paid_material=save_paid_material,
+            collected_sources_out=collected_sources if source == "wikimedia" else None,
+            total_duration_out=collected_duration if source == "wikimedia" else None,
         )
+        if source == "wikimedia" and not duration_reached(
+            collected_duration[0], audio_duration
+        ):
+            _fill_wikimedia_images(
+                search_terms=search_terms,
+                video_aspect=video_aspect,
+                audio_duration=audio_duration,
+                max_clip_duration=max_clip_duration,
+                clip_speed=clip_speed,
+                material_directory=material_directory,
+                task_id=task_id,
+                image_motion=image_motion,
+                match_script_order=True,
+                video_paths=video_paths,
+                material_sources=collected_sources,
+                total_duration=collected_duration[0],
+                on_downloaded=_covered_duration_reporter(
+                    progress_callback, audio_duration, max_clip_duration, clip_speed
+                ),
+            )
+            _persist_material_sources(task_id, collected_sources)
+        return video_paths
 
     valid_video_items = []
     valid_video_urls = []
@@ -2872,6 +3020,22 @@ def download_videos(
                     f"provider={item.provider}, error={type(e).__name__}, "
                     f"detail={_redact_request_error(e, item.url)}"
                 )
+    if source == "wikimedia" and not duration_reached(total_duration, audio_duration):
+        total_duration = _fill_wikimedia_images(
+            search_terms=search_terms,
+            video_aspect=video_aspect,
+            audio_duration=audio_duration,
+            max_clip_duration=max_clip_duration,
+            clip_speed=clip_speed,
+            material_directory=material_directory,
+            task_id=task_id,
+            image_motion=image_motion,
+            match_script_order=False,
+            video_paths=video_paths,
+            material_sources=material_sources,
+            total_duration=total_duration,
+            on_downloaded=on_downloaded,
+        )
     logger.success(f"downloaded {len(video_paths)} videos")
     _persist_material_sources(task_id, material_sources)
     if save_paid_material is not None and not video_paths:
@@ -3599,6 +3763,8 @@ def _download_videos_by_script_order(
     progress_callback: Callable[[float], None] | None = None,
     clip_speed: float = 1.0,
     save_paid_material: Callable[[MaterialInfo, str], str] | None = None,
+    collected_sources_out: list[dict[str, Any]] | None = None,
+    total_duration_out: list[float] | None = None,
 ) -> List[str]:
     """
     按脚本文案顺序下载素材。
@@ -3736,6 +3902,10 @@ def _download_videos_by_script_order(
 
     logger.success(f"downloaded {len(video_paths)} ordered videos")
     _persist_material_sources(task_id, material_sources)
+    if collected_sources_out is not None:
+        collected_sources_out.extend(material_sources)
+    if total_duration_out is not None:
+        total_duration_out[0] = total_duration
     if save_paid_material is not None and not video_paths:
         raise aigei.AigeiError("no_matches")
     return video_paths

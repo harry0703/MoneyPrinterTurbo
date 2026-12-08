@@ -142,7 +142,7 @@ AIGEI_WEBUI_UTM = "utm_source=webui&utm_medium=sponsorship&utm_campaign=moneypri
 # AI 视频组与设置页共用同一业务顺序，合作服务商优先。两个入口使用相同顺序，同时
 # 不改变 config.toml、历史任务和 API 请求中的字段语义，旧用户无需迁移配置。
 VIDEO_SOURCE_GROUPS = {
-    "stock_video": ("pexels", "pixabay", "coverr", "aigei"),
+    "stock_video": ("pexels", "pixabay", "coverr", "aigei", "wikimedia"),
     "ai_video": (
         "metaso_minimax",
         "ofox",
@@ -3458,6 +3458,7 @@ def _material_provider_labels():
         "pixabay": tr("Pixabay"),
         "coverr": tr("Coverr"),
         "aigei": tr("Aigei"),
+        "wikimedia": tr("Wikimedia Commons"),
         "metaso_minimax": tr("Metaso MiniMax H3"),
         "ofox": tr("OFox AI Video"),
         "loomloom": tr("Shengsuan Cloud AI Video"),
@@ -3678,6 +3679,8 @@ def _render_material_provider_settings(provider):
                 args=("app", "aigei_api_key", "aigei_api_key_input", str.strip),
             )
         _set_runtime_config("app", "aigei_api_key", key.strip())
+    elif provider == "wikimedia":
+        st.info(tr("Wikimedia Commons No Key Help"))
     elif provider in VIDEO_SOURCE_GROUPS["stock_video"]:
         labels = {
             "pexels": "Pexels API Key",

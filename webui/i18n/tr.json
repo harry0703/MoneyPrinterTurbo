@@ -515,6 +515,8 @@
     "Open Storage Folder Short": "Aç",
     "Storage Folder Invalid": "Yazılabilir bir klasörün mutlak yolunu girin.",
     "Storage Folder Open Failed": "Klasör açılamadı.",
-    "Storage Folder Restart": "Yeni klasörü kullanmak için uygulamayı yeniden başlatın. Mevcut dosyalar eski klasörde kalır."
+    "Storage Folder Restart": "Yeni klasörü kullanmak için uygulamayı yeniden başlatın. Mevcut dosyalar eski klasörde kalır.",
+    "Wikimedia Commons": "Wikimedia Commons",
+    "Wikimedia Commons No Key Help": "Wikimedia Commons için API anahtarı gerekmez. Yalnızca Kamu Malı ve CC0 içerikleri kullanılır."
   }
 }
