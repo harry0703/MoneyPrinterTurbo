@@ -1952,7 +1952,7 @@ dependencies = [
 
 [[package]]
 name = "mpt-desktop"
-version = "1.3.11"
+version = "1.3.12"
 dependencies = [
  "base64 0.22.1",
  "libc",
