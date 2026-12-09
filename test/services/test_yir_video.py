@@ -4,6 +4,7 @@ import pytest
 import requests
 
 import cli
+from app import __version__
 from app.models.schema import VideoParams
 from app.services import material, task
 from app.services import yir_video as provider
@@ -61,8 +62,9 @@ def test_job_lifecycle_keeps_the_key_off_the_signed_download(monkeypatch, tmp_pa
     }
     assert submit.kwargs["headers"]["Authorization"] == "Bearer yir-key"
     assert submit.kwargs["headers"]["Idempotency-Key"].startswith("mpt-")
+    assert submit.kwargs["headers"]["User-Agent"] == f"MoneyPrinterTurbo/{__version__}"
     assert [poll.args for poll in polls] == [("GET", f"{JOBS_URL}/1001")] * 4
-    assert all(poll.kwargs["headers"] == {"Authorization": "Bearer yir-key"} for poll in polls)
+    assert all(poll.kwargs["headers"] == {"Authorization": "Bearer yir-key", "User-Agent": f"MoneyPrinterTurbo/{__version__}"} for poll in polls)
     assert download.call_args == call(
         provider._download_request, provider="yir", task_id="1001", url=url,
         headers={}, output_dir=tmp_path,
