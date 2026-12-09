@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 import requests
 from loguru import logger
 
+from app import __version__
 from app.config import config
 from app.models.schema import MaterialInfo, VideoAspect
 from app.services import generation_progress
@@ -27,6 +28,8 @@ DEFAULT_MODEL = "bytedance/seedance-2.0-mini"
 MAX_PROMPT_LENGTH = 2000
 SUBMIT_ATTEMPTS = 3
 _ACTIVE_STATUSES = {"queued", "running", "delivering"}
+# Lets Yir tell which integration a request comes from; carries no user data.
+USER_AGENT = f"MoneyPrinterTurbo/{__version__}"
 
 
 @dataclass(frozen=True)
@@ -146,7 +149,11 @@ def _details(body, key):
 def _submit(payload, settings):
     # Yir 以 Idempotency-Key 去重：同一 Key 和同一请求体只会返回原 Job。
     # 因此无响应或 5xx 时可以用同一 Key 重发，不会产生第二笔费用。
-    headers = {"Authorization": f"Bearer {settings.key}", "Idempotency-Key": f"mpt-{uuid.uuid4().hex}"}
+    headers = {
+        "Authorization": f"Bearer {settings.key}",
+        "Idempotency-Key": f"mpt-{uuid.uuid4().hex}",
+        "User-Agent": USER_AGENT,
+    }
     url = f"{BASE_URL}/videos/generations"
     for attempt in range(1, SUBMIT_ATTEMPTS + 1):
         try:
@@ -230,7 +237,7 @@ def generate_video(*, search_term, video_aspect, output_dir, settings: VideoSett
         raise YirVideoError("Yir video requires an aspect ratio of 16:9, 9:16 or 1:1") from None
     generation_progress.submitting(PROVIDER)
     job_id, headers = _submit(build_payload(settings.model, prompt, aspect), settings)
-    job = _wait(job_id, {"Authorization": headers["Authorization"]}, settings)
+    job = _wait(job_id, {"Authorization": headers["Authorization"], "User-Agent": USER_AGENT}, settings)
     files = _object(job.get("result")).get("files")
     url = next((
         item["url"] for item in files
