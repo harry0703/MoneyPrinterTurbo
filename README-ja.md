@@ -67,7 +67,8 @@
     </td>
     <td align="left">
       <strong>Metaso の MiniMax H3 動画生成 API</strong><br>
-      Metaso は、コストパフォーマンスに優れた MiniMax H3 動画生成サービスを提供しています。料金は <strong>768P が 1 秒あたり 0.09 元、2K が 1 秒あたり 0.15 元</strong>です。ネイティブ 2K、映像と音声の同期、OpenAI 互換 API、ComfyUI に対応しており、GPU を自分で用意・運用する必要はありません。<br>
+      Metaso の MiniMax H3 動画生成サービスは 8,000 基の GPU で稼働し、<strong>1 秒あたり 0.01 元から</strong>利用できます。<br>
+      <strong>768p は 1 秒あたり 0.01 元から、1080p は 1 秒あたり 0.016 元から</strong>。30 秒の動画を一度に生成でき、<strong>OpenAI 互換 API</strong> と <strong>ComfyUI</strong> に対応しています。ローカル環境でモデルを動かすよりも低コストです。<br>
       🎁 <a href="https://metaso.cn/minimax-h3/?s=MPT">MoneyPrinterTurbo 専用リンク</a>から登録すると、ボーナスクレジットや限定特典を受け取れます。
     </td>
   </tr>

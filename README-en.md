@@ -67,7 +67,8 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
     </td>
     <td align="left">
       <strong>MiniMax H3 Video Generation API by Metaso</strong><br>
-      Metaso offers a cost-effective MiniMax H3 video generation service: <strong>768p for just CNY 0.09 per second and 2K for CNY 0.15 per second</strong>. It supports native 2K output, synchronized audio and video, an OpenAI-compatible API, and ComfyUI—all without requiring you to deploy or manage GPUs.<br>
+      Metaso offers MiniMax H3 video generation <strong>from CNY 0.01 per second</strong>, backed by 8,000 GPUs.<br>
+      <strong>768p starts at CNY 0.01 per second and 1080p at CNY 0.016 per second</strong>. Generate 30-second clips in one request, use the <strong>OpenAI-compatible API</strong> or <strong>ComfyUI</strong>, and pay less than running the model locally.<br>
       🎁 Sign up through the <a href="https://metaso.cn/minimax-h3/?s=MPT">exclusive MoneyPrinterTurbo link</a> to receive bonus credits and special offers.
     </td>
   </tr>
