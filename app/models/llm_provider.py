@@ -576,9 +576,9 @@ LLM_PROVIDER_REGISTRY = (
         "together",
         "Together AI",
         api_key_url="https://api.together.ai/settings/api-keys",
-        default_model="meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo",
+        default_model="deepseek-ai/DeepSeek-V4.1-Flash",
         default_base_url="https://api.together.ai/v1",
-        model_docs_url="https://docs.together.ai/docs/inference/models",
+        model_docs_url="https://docs.together.ai/docs/serverless/models",
     ),
     LLMProviderSpec(
         "futureinfra",
