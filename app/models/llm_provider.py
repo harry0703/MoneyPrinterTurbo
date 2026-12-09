@@ -557,6 +557,14 @@ LLM_PROVIDER_REGISTRY = (
         model_docs_url="https://fluxionai.space/model-plaza",
     ),
     LLMProviderSpec(
+        "fireworks",
+        "Fireworks AI",
+        api_key_url="https://fireworks.ai/account/api-keys",
+        default_model="accounts/fireworks/models/llama-v3p1-70b-instruct",
+        default_base_url="https://api.fireworks.ai/inference/v1",
+        model_docs_url="https://docs.fireworks.ai/models",
+    ),
+    LLMProviderSpec(
         "cheaperinference",
         "Cheaper Inference",
         api_key_url="https://cheaperinference.com/signup",
