@@ -17,7 +17,7 @@ from app.services import state as sm
 from app.services import task as tm
 from app.services import (
     aigei, codex_image, hiapi_video, infistar_video, jalapeno_video,
-    material_billing, modelflare_video, useapi_audio_billing, volcengine_seedance,
+    material_billing, modelflare_video, useapi_audio_billing, volcengine_seedance, yir_video,
 )
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
 from app.utils.logging_utils import (
@@ -62,6 +62,7 @@ def _submission_signature(
     hiapi_video_settings=None,
     infistar_charge_signature=None, material_charge_signature=None,
     uploaded_audio_digests=None, useapi_audio_charge_signature=None,
+    yir_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -106,6 +107,8 @@ def _submission_signature(
         payload["modelflare_charge_signature"] = modelflare_charge_signature
     if hiapi_video_settings is not None:
         payload["hiapi_charge_signature"] = hiapi_video_settings.charge_signature()
+    if yir_charge_signature is not None:
+        payload["yir_charge_signature"] = yir_charge_signature
     if preview and not preview.get("audio_digest"):
         # 旧调用方没有内容摘要时，不能仅凭同一时长推断两个文件相同。
         # 不在校验前读取任意路径；宁可保留不同文件的独立请求。
@@ -153,6 +156,7 @@ def _run_generation(
     infistar_charge_signature: str | None = None,
     material_charge_signature: str | None = None,
     useapi_audio_charge_signature: str | None = None,
+    yir_charge_signature: str | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -221,6 +225,12 @@ def _run_generation(
                             "Modelflare billing settings changed; confirm the charge again"
                         )
                 except modelflare_video.ModelflareVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if yir_charge_signature is not None:
+                try:
+                    if yir_charge_signature != yir_video.video_settings().charge_signature():
+                        raise yir_video.YirVideoError("Yir billing settings changed; confirm the charge again")
+                except yir_video.YirVideoError as exc:
                     return tm._mark_task_failed(task_id, "preflight", str(exc))
             return tm.start(
                 task_id=task_id,
@@ -293,6 +303,7 @@ def submit_generation(
     material_charge_signature: str | None = None,
     useapi_audio_charge_signature: str | None = None,
     uploaded_audio_digests: dict[str, str] | None = None,
+    yir_charge_signature: str | None = None,
 ) -> str:
     """
     登记并提交 WebUI 视频生成任务，调用后立即返回。
@@ -351,6 +362,7 @@ def submit_generation(
         material_charge_signature,
         uploaded_audio_digests,
         useapi_audio_charge_signature,
+        yir_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -383,6 +395,8 @@ def submit_generation(
                if modelflare_charge_signature is not None else {}),
             **({"hiapi_video_settings": hiapi_video_settings}
                if hiapi_video_settings is not None else {}),
+            **({"yir_charge_signature": yir_charge_signature}
+               if yir_charge_signature is not None else {}),
         )
     except Exception:
         with _submission_lock:
@@ -410,6 +424,7 @@ def _enqueue_generation(
     infistar_charge_signature=None,
     material_charge_signature=None,
     useapi_audio_charge_signature=None,
+    yir_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -455,6 +470,8 @@ def _enqueue_generation(
                if modelflare_charge_signature is not None else {}),
             **({"hiapi_video_settings": hiapi_video_settings}
                if hiapi_video_settings is not None else {}),
+            **({"yir_charge_signature": yir_charge_signature}
+               if yir_charge_signature is not None else {}),
         )
     except Exception as exc:
         # 调度失败与流水线失败一样必须成为可查询状态，避免任务管理器永久显示
