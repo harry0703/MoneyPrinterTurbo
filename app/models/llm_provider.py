@@ -394,6 +394,14 @@ LLM_PROVIDER_REGISTRY = (
         default_model="mimo-v2.5-pro",
         default_base_url="https://api.xiaomimimo.com/v1",
     ),
+    LLMProviderSpec(
+        "mistral",
+        "Mistral AI",
+        api_key_url="https://console.mistral.ai/api-keys",
+        default_model="mistral-large-latest",
+        default_base_url="https://api.mistral.ai/v1",
+        model_docs_url="https://docs.mistral.ai/models",
+    ),
     # 讯飞星辰 MaaS 的按量付费和 Token Plan 使用不同的 OpenAI 兼容地址，
     # 两边的 API Key 不能混用。这里默认按量付费，Token Plan 用户在 Base URL
     # 中改填 maas-token-api 的地址即可。
