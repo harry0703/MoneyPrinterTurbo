@@ -468,6 +468,8 @@ git clone https://github.com/harry0703/MoneyPrinterTurbo.git
 
 如果尚未安装 Docker，请先[下载并安装 Docker Desktop](https://www.docker.com/products/docker-desktop/)。
 
+在 Linux 上仅安装 Docker Engine 时可能没有 Compose 插件，`docker compose` 会报错 `unknown command: docker compose`。请先运行 `docker compose version` 检查，必要时按 [Docker 官方文档](https://docs.docker.com/compose/install/linux/) 安装 Compose 插件。
+
 Windows 用户可以参考微软的文档：
 
 1. [安装 WSL](https://learn.microsoft.com/zh-cn/windows/wsl/install)
@@ -482,6 +484,15 @@ docker compose -f docker-compose.release.yml up
 
 > 默认推荐使用 `docker-compose.release.yml`，它会直接拉取 GitHub Container Registry 上的预构建镜像：`ghcr.io/harry0703/moneyprinterturbo:latest`。
 > 如果你需要本地重新构建镜像，可以继续使用 `docker compose up`。
+>
+> `docker compose up` 会按 Dockerfile 本地构建，默认使用中国大陆的 apt/PyPI 镜像源（`DOCKER_BUILD_MIRROR=china`）。在中国大陆以外地区，这些镜像源可能无法连接或非常缓慢，apt 步骤可能长时间卡住。此时请改用 Debian/PyPI 官方镜像源构建：
+>
+> ```shell
+> docker compose build --build-arg DOCKER_BUILD_MIRROR=default --build-arg PIP_USE_OFFICIAL=1
+> docker compose up -d
+> ```
+>
+> 如果主机的 IPv6 路由损坏，可在构建命令中追加 `--build-arg APT_FORCE_IPV4=true`。
 
 #### ② 访问 WebUI
 
