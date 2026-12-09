@@ -31,3 +31,5 @@ audioop-lts==0.2.2; python_version >= "3.13"
 litellm==1.103.1
 # Arabic-script subtitle shaping (HarfBuzz + FreeType wheels, no system libraries)
 khatt[video]==0.4.0
+# Optional Tensorust router (tensorust_router_models); standard library only
+tensorust==0.1.1

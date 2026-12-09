@@ -753,6 +753,15 @@ pollinations_api_key = ""
 pollinations_base_url = ""
 pollinations_model_name = ""
 
+# Optional Tensorust router (off by default; docs/tensorust-router.md). Before each LLM request it picks the
+# candidate predicted to keep answer quality at the lowest list price. Entries are "<llm_provider>:<model_name>"
+# for providers configured above; llm_provider and its model are always a candidate. Only the prompt text and
+# model names go to https://router.tensorust.com; provider keys stay here. Without a key it is a rate-limited
+# free demo; with tensorust_router_api_key the fee is 20% of the measured savings.
+# Example: tensorust_router_models = ["openai:gpt-5.4-mini", "deepseek:deepseek-v4-flash"]
+tensorust_router_models = []
+tensorust_router_api_key = ""
+
 # -----------------------------------------------------------------------------
 # Speech, Subtitles, and Video / 语音、字幕与视频
 # -----------------------------------------------------------------------------

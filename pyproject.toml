@@ -44,6 +44,8 @@ dependencies = [
     "filelock>=4.2.1,<5",
     # 阿拉伯字母字幕的整形与绘制（HarfBuzz + FreeType，wheel 自带，无需系统库）。
     "khatt[video]==0.4.0",
+    # Optional Tensorust router (tensorust_router_models); standard library only.
+    "tensorust==0.1.1",
 ]
 
 [project.scripts]

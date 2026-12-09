@@ -368,6 +368,7 @@ class TestLLMConnection(unittest.TestCase):
             prompt="Reply with exactly: OK",
             request_timeout=llm.LLM_CONNECTION_TEST_TIMEOUT_SECONDS,
             max_retries=llm.LLM_CONNECTION_TEST_MAX_RETRIES,
+            use_router=False,
         )
         self.assertEqual(result, (True, "", 0.25))
 

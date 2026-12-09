@@ -18,6 +18,7 @@ from openai.types.chat import ChatCompletion
 
 from app.config import config
 from app.models.llm_provider import DEFAULT_LLM_PROVIDER_ID, get_llm_provider
+from app.services import tensorust_router
 from app.utils import utils
 from app.utils.request_logging import trace_sdk_call
 
@@ -51,6 +52,8 @@ _UNOPENED_THINK_BLOCK_RE = re.compile(r"^.*</think\s*>", re.IGNORECASE | re.DOTA
 _TRUNCATED_FINISH_REASONS = frozenset({"length", "max_tokens"})
 # Set while a caller reads its answer as JSON; see _json_answer().
 _cut_off_answer_is_parsed = ContextVar("llm_cut_off_answer_is_parsed", default=False)
+# Token usage of the last Chat Completions answer, for the Tensorust router.
+_last_usage = ContextVar("llm_last_usage", default=None)
 _URL_USERINFO_RE = re.compile(
     r"((?:https?|wss?)://)([^/\s?#@]+@)", re.IGNORECASE
 )
@@ -287,7 +290,9 @@ def _extract_chat_completion_text(response, llm_provider: str) -> str:
         raise ValueError(f"[{llm_provider}] returned empty message")
 
     content = getattr(message, "content", None)
-    return _normalize_text_response(content, llm_provider)
+    text = _normalize_text_response(content, llm_provider)
+    _last_usage.set(getattr(response, "usage", None))
+    return text
 
 
 def _get_response_field(value, key: str):
@@ -370,14 +375,21 @@ def _generate_response(
     app_config=None,
     request_timeout: float | None = None,
     max_retries: int | None = None,
+    use_router: bool = True,
 ) -> str:
     sdk_client = None
     sdk_stream = None
+    routed = None
+    usage_token = _last_usage.set(None)
     try:
         # WebUI 在视频生成期间允许用户准备下一条文案。调用方可以传入提交瞬间
         # 的配置快照，确保模型请求重试期间不会因为后台任务结束并应用新配置，
         # 而切换到另一个 Provider、Base URL 或模型。
         runtime_app_config = app_config if app_config is not None else config.app
+        if use_router:
+            routed = tensorust_router.route(prompt, runtime_app_config)
+            if routed is not None:
+                runtime_app_config = routed.app_config
         llm_provider = str(
             runtime_app_config.get("llm_provider", DEFAULT_LLM_PROVIDER_ID)
         ).lower()
@@ -880,6 +892,8 @@ def _generate_response(
         return error_response
 
     finally:
+        tensorust_router.report_usage(routed, _last_usage.get())
+        _last_usage.reset(usage_token)
         for resource in (sdk_stream, sdk_client):
             close = getattr(resource, "close", None)
             if callable(close):
@@ -907,6 +921,7 @@ def test_connection() -> tuple[bool, str, float]:
         prompt="Reply with exactly: OK",
         request_timeout=LLM_CONNECTION_TEST_TIMEOUT_SECONDS,
         max_retries=LLM_CONNECTION_TEST_MAX_RETRIES,
+        use_router=False,
     )
     elapsed = perf_counter() - started_at
 
