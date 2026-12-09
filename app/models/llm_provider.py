@@ -573,6 +573,14 @@ LLM_PROVIDER_REGISTRY = (
         model_docs_url="https://www.requesty.ai/models",
     ),
     LLMProviderSpec(
+        "together",
+        "Together AI",
+        api_key_url="https://api.together.ai/settings/api-keys",
+        default_model="meta-llama/Meta-Llama-3.1-70B-Instruct-Turbo",
+        default_base_url="https://api.together.ai/v1",
+        model_docs_url="https://docs.together.ai/docs/inference/models",
+    ),
+    LLMProviderSpec(
         "futureinfra",
         "FutureInfra",
         api_key_url="https://futureinfra.ai/console/?screen=ai-router",
