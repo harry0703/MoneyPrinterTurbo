@@ -415,6 +415,14 @@ LLM_PROVIDER_REGISTRY = (
         model_docs_url=f"https://hiapi.ai/en/models?type=text&{HIAPI_WEBUI_TRACKING_QUERY}&utm_content=llm_models",
     ),
     LLMProviderSpec(
+        "huggingface",
+        "Hugging Face Inference",
+        api_key_url="https://huggingface.co/settings/tokens",
+        default_model="meta-llama/Meta-Llama-3.1-70B-Instruct",
+        default_base_url="https://router.huggingface.co/v1",
+        model_docs_url="https://huggingface.co/docs/inference-providers",
+    ),
+    LLMProviderSpec(
         "apixo",
         "APIXO AI",
         adapter="openai_responses",
