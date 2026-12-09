@@ -808,6 +808,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "minimax",
                 "mimo",
                 "iflytek",
+                "hiapi",
                 "apixo",
                 "apinebula",
                 "jalapeno",

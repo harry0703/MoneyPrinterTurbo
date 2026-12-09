@@ -190,6 +190,7 @@ class LLMProviderSpec:
 
 
 _MODELFLARE_TRACKING_QUERY = "utm_source=github&utm_campaign=moneyprinterturbo"
+HIAPI_WEBUI_TRACKING_QUERY = "utm_source=webui&utm_medium=sponsor&utm_campaign=moneyprinterturbo"
 _MODELGO_TRACKING_QUERY = (
     "utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&"
     "campaign_id=moneyprinterturbo&ad_group_id=readme"
@@ -405,6 +406,14 @@ LLM_PROVIDER_REGISTRY = (
         model_docs_url="https://maas.xfyun.cn/modelSquare",
     ),
     # 聚合与统一接入平台
+    LLMProviderSpec(
+        "hiapi",
+        "HiAPI",
+        api_key_url=f"https://hiapi.ai/en/docs?{HIAPI_WEBUI_TRACKING_QUERY}&utm_content=llm_quickstart",
+        default_model="deepseek-v4-flash",
+        default_base_url="https://api.hiapi.sh/v1",
+        model_docs_url=f"https://hiapi.ai/en/models?type=text&{HIAPI_WEBUI_TRACKING_QUERY}&utm_content=llm_models",
+    ),
     LLMProviderSpec(
         "apixo",
         "APIXO AI",

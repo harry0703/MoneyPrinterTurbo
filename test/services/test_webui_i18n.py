@@ -131,6 +131,17 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.apixo",
         "llm_provider_label.jalapeno",
         "llm_provider_label.modelflare",
+        "llm_provider_label.hiapi",
+        "HiAPI AI Video",
+        "HiAPI Video API Key",
+        "HiAPI Video Key Help",
+        "HiAPI Video Model",
+        "HiAPI Video Specification",
+        "Confirm HiAPI Charge",
+        "Confirm HiAPI Charge Required",
+        "HiAPI video generation requires an API key",
+        "Unsupported HiAPI text-to-video model",
+        "Square",
         "llm_provider_label.modelgo",
         "Jalapeno Cloud AI Video",
         "Jalapeno Cloud Video Help",
@@ -457,6 +468,31 @@ class TestWebuiI18n(unittest.TestCase):
             with self.subTest(locale=locale):
                 label = _load_translation(locale)["Metaso MiniMax API Key"]
                 self.assertEqual(_markdown_urls(label), {expected_url})
+
+    def test_hiapi_help_links_keep_tracking_and_model_filters(self):
+        from app.services import hiapi_video
+
+        provider = get_llm_provider("hiapi")
+        tracking = "utm_source=webui&utm_medium=sponsor&utm_campaign=moneyprinterturbo"
+        for locale in ("zh", "en"):
+            with self.subTest(locale=locale):
+                translations = _load_translation(locale)
+                tips = translations[provider.tips_key].format(
+                    api_key_url=provider.api_key_url,
+                    default_base_url=provider.default_base_url,
+                    default_model=provider.default_model,
+                    model_docs_url=provider.model_docs_url,
+                )
+                video_spec = translations["HiAPI Video Specification"].format(
+                    seconds=4, resolution="480p", models_url=hiapi_video.MODELS_URL,
+                )
+                self.assertEqual(_markdown_urls(tips), {
+                    f"https://hiapi.ai/en/docs?{tracking}&utm_content=llm_quickstart",
+                    f"https://hiapi.ai/en/models?type=text&{tracking}&utm_content=llm_models",
+                })
+                self.assertEqual(_markdown_urls(video_spec), {
+                    f"https://hiapi.ai/en/models?type=video&{tracking}&utm_content=video_models",
+                })
 
     def test_useapi_token_label_keeps_mpt_referral_link(self):
         """useapi.net 的 Token 入口与 Provider 使用同一个带来源参数的地址。"""

@@ -1,12 +1,13 @@
-"""验证模型切换会撤销先前的付费确认。"""
+"""验证文生视频模型切换会撤销先前的付费确认。"""
 
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
-from app.services import modelflare_video
+from app.services import hiapi_video, modelflare_video
 
 WEBUI = Path(__file__).resolve().parents[2] / "webui" / "Main.py"
 
@@ -18,13 +19,20 @@ def _widget_by_key(elements, key):
     )
 
 
-def test_modelflare_model_change_requires_fresh_confirmation():
+@pytest.mark.parametrize(
+    "source, service, new_model, seconds",
+    [
+        ("modelflare", modelflare_video, "kling-3.0-turbo", 5),
+        ("hiapi", hiapi_video, "ltx-2.5-fast/text-to-video", 4),
+    ],
+)
+def test_model_change_requires_fresh_confirmation(source, service, new_model, seconds):
     settings = {
         **config.app,
         "llm_provider": "openai",
         "video_source": "pexels",
-        "modelflare_video_api_key": "synthetic-webui-key",
-        "modelflare_video_model": modelflare_video.DEFAULT_MODEL,
+        f"{source}_video_api_key": "synthetic-webui-key",
+        f"{source}_video_model": service.DEFAULT_MODEL,
     }
     with (
         patch.object(config, "app", settings),
@@ -38,24 +46,29 @@ def test_modelflare_model_change_requires_fresh_confirmation():
         _widget_by_key(app.text_area, "video_subject").set_value("A paper kite").run()
         _widget_by_key(app.text_area, "video_script").set_value("A kite passes over the sea.").run()
         _widget_by_key(app.text_area, "video_terms").set_value("kite, sea").run()
-        app.session_state["video_source_select_en"] = "modelflare"
+        app.session_state["video_source_select_en"] = source
         app.run()
 
-        _widget_by_key(app.checkbox, "modelflare_confirm_charge").check().run()
-        _widget_by_key(app.selectbox, "modelflare_video_model_select").select("kling-3.0-turbo").run()
-        assert _widget_by_key(app.checkbox, "modelflare_confirm_charge").value is False
+        confirmation_key = f"{source}_confirm_charge"
+        _widget_by_key(app.checkbox, confirmation_key).check().run()
+        _widget_by_key(app.selectbox, f"{source}_video_model_select").select(new_model).run()
+        assert _widget_by_key(app.checkbox, confirmation_key).value is False
         _widget_by_key(app.button, "generate_video_button").click().run()
         submit_generation.assert_not_called()
-        assert any("confirm the modelflare" in str(error.value).lower() for error in app.error)
+        assert any(f"confirm the {source}" in str(error.value).lower() for error in app.error)
 
-        _widget_by_key(app.checkbox, "modelflare_confirm_charge").check().run()
+        _widget_by_key(app.checkbox, confirmation_key).check().run()
         _widget_by_key(app.button, "generate_video_button").click().run()
         assert [str(error.value) for error in app.exception] == []
         submit_generation.assert_called_once()
         arguments = submit_generation.call_args.kwargs
-        assert arguments["params"].video_source == "modelflare"
-        assert arguments["params"].video_clip_duration == 5
-        assert arguments["modelflare_charge_signature"] == modelflare_video.video_settings(settings).charge_signature()
+        assert arguments["params"].video_source == source
+        assert arguments["params"].video_clip_duration == seconds
+        expected_settings = service.video_settings(settings)
+        if source == "hiapi":
+            assert arguments["hiapi_video_settings"] == expected_settings
+        else:
+            assert arguments["modelflare_charge_signature"] == expected_settings.charge_signature()
         assert "synthetic-webui-key" not in repr(arguments)
 
 

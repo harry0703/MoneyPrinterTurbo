@@ -93,10 +93,10 @@ def test_progress_never_publishes_url_or_arbitrary_remote_status(isolated_jobs):
     assert "secret" not in str(activity)
 
 
-@pytest.mark.parametrize("provider", ["jalapeno", "volcengine_seedance", "ofox", "muapi", "metaso_minimax", "infistar", "wavespeed", "useapi"])
+@pytest.mark.parametrize("provider", ["jalapeno", "volcengine_seedance", "ofox", "muapi", "metaso_minimax", "infistar", "wavespeed", "useapi", "hiapi"])
 def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, monkeypatch, provider):
     """真实本地 HTTP 查询验证协议接入；与外部服务实测分开计数。"""
-    from app.services import volcengine_seedance, ofox, muapi, metaso_minimax, infistar_video, material, useapi
+    from app.services import volcengine_seedance, ofox, muapi, metaso_minimax, hiapi_video, infistar_video, material, useapi
 
     states = ["pending" if provider == "ofox" else "queued", "in_progress" if provider == "ofox" else "processing" if provider == "muapi" else "running", None,
               "in_progress" if provider == "ofox" else "processing" if provider == "muapi" else "running",
@@ -104,6 +104,8 @@ def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, 
     if provider == "useapi":
         # useapi.net job records report created -> started -> completed.
         states = ["created", "started", None, "started", "completed"]
+    if provider == "hiapi":
+        states = ["queued", "handling", None, "archiving", "success"]
     requests_seen, activities = [], []
 
     class Handler(BaseHTTPRequestHandler):
@@ -116,7 +118,7 @@ def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, 
             body = {"status": status}
             if provider == "metaso_minimax":
                 body = {"task": body}
-            elif provider == "wavespeed":
+            elif provider in {"wavespeed", "hiapi"}:
                 body = {"code": 200, "data": body}
             self.wfile.write(json.dumps(body).encode())
 
@@ -152,6 +154,9 @@ def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, 
                 infistar_video._wait("paid-123", base, {}, "test-key")
             elif provider == "useapi":
                 useapi._wait_for_task(jobs_url=base, service=useapi.DREAMINA, **args)
+            elif provider == "hiapi":
+                settings = hiapi_video.video_settings({"hiapi_video_api_key": "test-key"})
+                hiapi_video._wait("paid-123", f"{base}/paid-123", {}, settings)
             else:
                 monkeypatch.setattr(material, "WAVESPEED_API_BASE_URL", base)
                 material._wait_for_wavespeed_prediction(prediction_id="paid-123",headers={},api_key="test-key")
@@ -164,6 +169,13 @@ def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, 
     phases = [a["phase"] for a in activities]
     assert "remote_queued" in phases
     assert "generating" in phases
+    if provider == "hiapi":
+        assert phases == [
+            "submitting", "checking", "remote_queued", "generating",
+            "checking", "generating", "generated",
+        ]
+        assert activities[4]["remote_status"] == "running"
+        assert activities[4]["retrying"] is True
     assert phases.count("checking") >= 2  # 首次查询及 503 后重查。
     assert phases[-1] == "generated"
     assert activities[-1]["provider"] == provider

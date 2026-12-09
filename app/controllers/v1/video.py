@@ -257,6 +257,13 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "hiapi"
+            and not body.confirm_hiapi_charge
+        ):
+            raise ValueError("confirm_hiapi_charge must be true with video_source=hiapi")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)

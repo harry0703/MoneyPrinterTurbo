@@ -50,6 +50,24 @@ def test_video_request_without_voice_uses_the_audio_and_subtitle_voice(client):
     )
 
 
+@pytest.mark.parametrize("confirmed, status", [(False, 400), (True, 200)])
+def test_hiapi_requires_explicit_video_charge_confirmation(client, confirmed, status):
+    with (
+        patch.object(video_controller.sm.state, "update_task"),
+        patch.object(video_controller.task_manager, "add_task") as add_task,
+    ):
+        response = client.post("/api/v1/videos", json={
+            "video_subject": "A paper boat",
+            "video_source": "hiapi",
+            "confirm_hiapi_charge": confirmed,
+        })
+    assert response.status_code == status
+    if confirmed:
+        assert add_task.call_args.kwargs["params"].video_source == "hiapi"
+    else:
+        add_task.assert_not_called()
+
+
 @pytest.mark.parametrize(
     "voice_name",
     [None, "", "   ", "\t\n"],

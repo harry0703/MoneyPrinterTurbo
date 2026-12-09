@@ -31,6 +31,7 @@ from app.services import (
     codex_image,
     generation_progress,
     infistar_video,
+    hiapi_video,
     jalapeno_video,
     material_cache,
     material_upload,
@@ -159,7 +160,7 @@ def _material_source_record(item: MaterialInfo, local_path: str) -> dict[str, An
     record: dict[str, Any] = {
         "provider": str(item.provider or source.get("provider") or ""),
         "local_file": Path(local_path).name,
-        "duration": int(item.duration),
+        "duration": item.duration,
     }
 
     search_term = source.get("search_term")
@@ -2599,6 +2600,7 @@ def download_videos(
     image_motion: ImageMotion = ImageMotion.zoom,
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context=None,
+    hiapi_video_settings: hiapi_video.VideoSettings | None = None,
 ) -> List[str]:
     """
     搜索并下载覆盖配音时长所需的素材，返回本地文件路径。
@@ -2660,6 +2662,17 @@ def download_videos(
             audio_duration=audio_duration, max_clip_duration=max_clip_duration,
             generate_video=infistar_video.generate_video,
             error_type=infistar_video.InfistarVideoError, label="Infistar",
+        )
+    if source == "hiapi":
+        settings = hiapi_video_settings or hiapi_video.video_settings()
+        # 本地可发现的参数错误要在第一段付费提交之前处理。
+        prompts = [hiapi_video.prepare_prompt(settings.model, term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(hiapi_video.generate_video, settings=settings),
+            error_type=hiapi_video.HiAPIVideoError, label="HiAPI",
+            clip_speed=clip_speed,
         )
     if source == "modelflare":
         return _download_paid_content_on_demand(

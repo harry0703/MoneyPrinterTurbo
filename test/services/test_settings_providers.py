@@ -13,6 +13,7 @@ GROUPS = {
         "volcengine_seedance",
         "infistar",
         "modelflare",
+        "hiapi",
         "jalapeno",
         "wavespeed",
         "muapi",
@@ -39,6 +40,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.setattr(settings_providers.shutil, "which", lambda _: None)
     monkeypatch.delenv("INFISTAR_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("JALAPENO_VIDEO_API_KEY", raising=False)
+    monkeypatch.delenv("HIAPI_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
 
     def unexpected_network(*args, **kwargs):
@@ -140,6 +142,7 @@ MATERIAL_VALUES = {
     "volcengine_seedance": {"volcengine_seedance_api_key": "synthetic-key"},
     "infistar": {"infistar_video_api_key": "synthetic-key"},
     "modelflare": {"modelflare_video_api_key": "synthetic-key"},
+    "hiapi": {"hiapi_video_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},
@@ -178,7 +181,7 @@ def test_every_material_provider_requires_local_configuration(provider_id):
 SHARED_CREDENTIALS = {"useapi": {"useapi_image"}, "useapi_image": {"useapi"}}
 
 
-@pytest.mark.parametrize("provider_id", ["jalapeno"])
+@pytest.mark.parametrize("provider_id", ["jalapeno", "hiapi"])
 def test_video_readiness_accepts_existing_shared_llm_credentials(provider_id):
     result = settings_providers.configured_material_providers(
         {f"{provider_id}_api_key": "shared-synthetic-key"}, GROUPS
