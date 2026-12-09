@@ -565,6 +565,14 @@ LLM_PROVIDER_REGISTRY = (
         model_docs_url="https://cheaperinference.com/#models",
     ),
     LLMProviderSpec(
+        "cerebras",
+        "Cerebras",
+        api_key_url="https://cloud.cerebras.ai/platform/api-keys",
+        default_model="llama3.1-70b",
+        default_base_url="https://api.cerebras.ai/v1",
+        model_docs_url="https://docs.cerebras.ai/models",
+    ),
+    LLMProviderSpec(
         "requesty",
         "Requesty",
         api_key_url="https://app.requesty.ai/api-keys",
