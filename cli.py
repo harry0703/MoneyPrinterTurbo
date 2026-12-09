@@ -399,6 +399,10 @@ Batch manifests:
         help="confirm paid Modelflare video generation for materials or video output",
     )
     material_group.add_argument(
+        "--confirm-yir-charge", action="store_true",
+        help="confirm paid Yir video generation for materials or video output",
+    )
+    material_group.add_argument(
         "--confirm-hiapi-charge", action="store_true",
         help="confirm paid HiAPI video generation for materials or video output",
     )
@@ -848,6 +852,9 @@ Batch manifests:
     if (not args.batch_file and args.video_source == "modelflare"
             and stage_requires_materials and not args.confirm_modelflare_charge):
         parser.error("--confirm-modelflare-charge is required with --video-source modelflare")
+    if (not args.batch_file and args.video_source == "yir"
+            and stage_requires_materials and not args.confirm_yir_charge):
+        parser.error("--confirm-yir-charge is required with --video-source yir")
     if (not args.batch_file and args.video_source == "hiapi"
             and stage_requires_materials and not args.confirm_hiapi_charge):
         parser.error("--confirm-hiapi-charge is required with --video-source hiapi")
@@ -1261,6 +1268,7 @@ def _validate_batch_task_params(
     muapi_charge_confirmed: bool,
     infistar_charge_confirmed: bool = False,
     modelflare_charge_confirmed: bool = False,
+    yir_charge_confirmed: bool = False,
     hiapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
     useapi_charge_confirmed: bool = False,
@@ -1362,6 +1370,9 @@ def _validate_batch_task_params(
     if (params.video_source == "modelflare" and stop_at in {"materials", "video"}
             and not modelflare_charge_confirmed):
         raise ValueError("--confirm-modelflare-charge is required for Modelflare video generation")
+    if (params.video_source == "yir" and stop_at in {"materials", "video"}
+            and not yir_charge_confirmed):
+        raise ValueError("--confirm-yir-charge is required for Yir video generation")
     if (params.video_source == "hiapi" and stop_at in {"materials", "video"}
             and not hiapi_charge_confirmed):
         raise ValueError("--confirm-hiapi-charge is required for HiAPI video generation")
@@ -1496,6 +1507,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 muapi_charge_confirmed=args.confirm_muapi_charge,
                 infistar_charge_confirmed=args.confirm_infistar_charge,
                 modelflare_charge_confirmed=args.confirm_modelflare_charge,
+                yir_charge_confirmed=args.confirm_yir_charge,
                 hiapi_charge_confirmed=args.confirm_hiapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,
                 useapi_charge_confirmed=args.confirm_useapi_charge,

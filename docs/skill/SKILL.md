@@ -118,6 +118,7 @@ MPT_INFISTAR_VIDEO_API_KEY
 MPT_MODELFLARE_VIDEO_API_KEY
 MPT_HIAPI_VIDEO_API_KEY
 MPT_JALAPENO_VIDEO_API_KEY
+MPT_YIR_API_KEY
 ```
 
 When `SEEDANCE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
@@ -164,6 +165,10 @@ user confirms. A media-capable video key takes priority over the Modelflare LLM 
 For `--video-source hiapi`, use `--confirm-hiapi-charge` once the user confirms
 the generation charges. The video key falls back to `HIAPI_VIDEO_API_KEY` and
 then to the configured HiAPI LLM key. [HiAPI video models](https://hiapi.ai/en/models?type=video)
+
+When `YIR_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each Yir clip
+creates a paid job. Use `--confirm-yir-charge` after the user confirms. The key
+falls back to `YIR_API_KEY`. [Yir video models](https://yir.ai/models)
 
 When `JALAPENO_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Jalapeno Cloud clip creates a paid task. After the user confirms,

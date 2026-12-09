@@ -322,6 +322,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         exclude=True,
         description="Allow HiAPI to create paid video generation tasks for this request.",
     )
+    confirm_yir_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Yir to create paid video generation jobs for this request.",
+    )
 
     # A request without voice_name uses the same Edge voice as /audio and
     # /subtitle. Edge TTS accepts no empty voice, so with the empty default

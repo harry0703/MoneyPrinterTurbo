@@ -7,7 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
-from app.services import hiapi_video, modelflare_video
+from app.services import hiapi_video, modelflare_video, yir_video
 
 WEBUI = Path(__file__).resolve().parents[2] / "webui" / "Main.py"
 
@@ -24,6 +24,7 @@ def _widget_by_key(elements, key):
     [
         ("modelflare", modelflare_video, "kling-3.0-turbo", 5),
         ("hiapi", hiapi_video, "ltx-2.5-fast/text-to-video", 4),
+        ("yir", yir_video, "minimax/minimax-h3", 6),
     ],
 )
 def test_model_change_requires_fresh_confirmation(source, service, new_model, seconds):
@@ -31,7 +32,7 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
         **config.app,
         "llm_provider": "openai",
         "video_source": "pexels",
-        f"{source}_video_api_key": "synthetic-webui-key",
+        "yir_api_key" if source == "yir" else f"{source}_video_api_key": "synthetic-webui-key",
         f"{source}_video_model": service.DEFAULT_MODEL,
     }
     with (
@@ -68,7 +69,7 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
         if source == "hiapi":
             assert arguments["hiapi_video_settings"] == expected_settings
         else:
-            assert arguments["modelflare_charge_signature"] == expected_settings.charge_signature()
+            assert arguments[f"{source}_charge_signature"] == expected_settings.charge_signature()
         assert "synthetic-webui-key" not in repr(arguments)
 
 

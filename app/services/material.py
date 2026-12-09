@@ -46,6 +46,7 @@ from app.services import (
     useapi,
     video,
     video_orientation,
+    yir_video,
     volcengine_seedance,
 )
 from app.services.material_billing import coverage_reached
@@ -1122,6 +1123,16 @@ def download_videos(
             audio_duration=audio_duration, max_clip_duration=max_clip_duration,
             generate_video=partial(modelflare_video.generate_video, settings=modelflare_video.video_settings()),
             error_type=modelflare_video.ModelflareVideoError, label="Modelflare",
+            clip_speed=clip_speed,
+        )
+    if source == "yir":
+        # 本地可发现的提示词错误要在第一段付费提交之前处理。
+        prompts = [yir_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(yir_video.generate_video, settings=yir_video.video_settings()),
+            error_type=yir_video.YirVideoError, label="Yir",
             clip_speed=clip_speed,
         )
     # These generators already share exactly the same task-level contract.
