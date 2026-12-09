@@ -277,6 +277,14 @@ LLM_PROVIDER_REGISTRY = (
         default_service_endpoint_id="china",
         international_service_endpoint_id="global",
     ),
+    LLMProviderSpec(
+        "kilo",
+        "Kilo",
+        api_key_url="https://kilo.ai/",
+        default_model="minimax/minimax-m3:free",
+        default_base_url="https://api.kilo.ai/api/gateway",
+        model_docs_url="https://kilo.ai/models",
+    ),
     # 主流模型原厂与云厂商
     LLMProviderSpec(
         "openai",
