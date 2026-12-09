@@ -499,6 +499,14 @@ LLM_PROVIDER_REGISTRY = (
         ),
     ),
     LLMProviderSpec(
+        "cohere",
+        "Cohere",
+        api_key_url="https://dashboard.cohere.com/api-keys",
+        default_model="command-r-plus",
+        default_base_url="https://api.cohere.ai/v1",
+        model_docs_url="https://docs.cohere.com/docs/models",
+    ),
+    LLMProviderSpec(
         "modelscope",
         "Alibaba ModelScope",
         adapter="modelscope",
