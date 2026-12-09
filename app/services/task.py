@@ -21,6 +21,7 @@ from app.models.schema import VideoConcatMode, VideoParams
 from app.services import bgm as bgm_service
 from app.services import (
     aigei,
+    clipcloud,
     codex_image,
     codex_oauth,
     elevenlabs_music,
@@ -114,8 +115,8 @@ _VIDEO_MUSIC_PROVIDERS = {
 _SUPPORTED_VIDEO_SOURCES = frozenset({
     "pexels", "pixabay", "coverr", "aigei", "local", "wavespeed",
     "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
-    "loomloom", "openai_image", "codex_image", "useapi_image", "infistar",
-    "jalapeno", "modelflare", "hiapi",
+    "loomloom", "openai_image", "codex_image", "useapi_image", "clipcloud_image",
+    "infistar", "jalapeno", "modelflare", "hiapi",
 })
 
 
@@ -994,11 +995,12 @@ def get_video_materials(
         except material.OpenAIImagePaidResultError as exc:
             # A paid request with an uncertain response, failed result download,
             # or failed local render must stop before another image order.
-            details = (
-                {"error_key": exc.key, "error_params": exc.params}
-                if isinstance(exc, material.CodexImageMaterialError)
-                else None
-            )
+            details = None
+            if isinstance(exc, material.CodexImageMaterialError):
+                details = {"error_key": exc.key, "error_params": exc.params}
+            elif isinstance(exc, material.ClipCloudImageMaterialError) and exc.task_id:
+                # Keep the ID so the user can look the image up later.
+                details = {"clipcloud_creation_id": exc.task_id}
             _mark_task_failed(task_id, "materials", str(exc), details=details)
             return None
         except ofox.OFoxError as exc:
@@ -1848,6 +1850,18 @@ def _run_pipeline(
                 )
             useapi.image_model_id()
         except useapi.UseAPIError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "clipcloud_image":
+        # Check the key and style before the script, voice and subtitles are
+        # generated, so a setup error costs nothing.
+        try:
+            if not clipcloud.is_enabled():
+                raise clipcloud.ClipCloudError(
+                    "ClipCloud image generation requires a ClipCloud API key"
+                )
+            clipcloud.style_for(params.video_aspect)
+        except clipcloud.ClipCloudError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
     if (

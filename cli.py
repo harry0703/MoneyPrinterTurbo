@@ -55,6 +55,7 @@ _CLI_VIDEO_SOURCES = (
     "openai_image",
     "codex_image",
     "useapi_image",
+    "clipcloud_image",
     "local",
 )
 
@@ -455,6 +456,16 @@ Batch manifests:
             "your own Google AI plan, Kling AI account or Dreamina account; "
             "required with --video-source useapi, and with useapi_image when "
             "useapi_image_model is a Kling model, for materials or video output"
+        ),
+    )
+
+    material_group.add_argument(
+        "--confirm-clipcloud-charge",
+        action="store_true",
+        help=(
+            "confirm that ClipCloud images are paid from your ClipCloud "
+            "balance after the key's daily free images; required with "
+            "--video-source clipcloud_image for materials or video output"
         ),
     )
 
@@ -861,6 +872,16 @@ Batch manifests:
         parser.error(
             "--confirm-useapi-charge is required with --video-source "
             "useapi_image when useapi_image_model is a Kling model"
+        )
+    if (
+        not args.batch_file
+        and args.video_source == "clipcloud_image"
+        and stage_requires_materials
+        and not args.confirm_clipcloud_charge
+    ):
+        parser.error(
+            "--confirm-clipcloud-charge is required with --video-source "
+            "clipcloud_image"
         )
 
     if (not args.batch_file and args.video_source == "infistar"
@@ -1285,6 +1306,7 @@ def _validate_batch_task_params(
     hiapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
     useapi_charge_confirmed: bool = False,
+    clipcloud_charge_confirmed: bool = False,
     aigei_charge_confirmed: bool = False,
 ) -> None:
     if not params.video_subject.strip() and not params.video_script.strip():
@@ -1375,6 +1397,14 @@ def _validate_batch_task_params(
     ):
         raise ValueError(
             "--confirm-useapi-charge is required for useapi.net Kling images"
+        )
+    if (
+        params.video_source == "clipcloud_image"
+        and stop_at in {"materials", "video"}
+        and not clipcloud_charge_confirmed
+    ):
+        raise ValueError(
+            "--confirm-clipcloud-charge is required for ClipCloud images"
         )
 
     if (params.video_source == "infistar" and stop_at in {"materials", "video"}
@@ -1520,6 +1550,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 hiapi_charge_confirmed=args.confirm_hiapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,
                 useapi_charge_confirmed=args.confirm_useapi_charge,
+                clipcloud_charge_confirmed=args.confirm_clipcloud_charge,
                 aigei_charge_confirmed=args.confirm_aigei_charge,
             )
         except (TypeError, ValueError) as exc:

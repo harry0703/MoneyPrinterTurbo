@@ -1,0 +1,422 @@
+import io
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import pytest
+import requests
+from PIL import Image
+
+import cli
+from app.config import config
+from app.models.schema import MaterialInfo, VideoAspect, VideoParams
+from app.services import clipcloud, material, state as sm, video
+from app.services import task as task_service
+
+
+KEY = "clip-synthetic-test-key"
+CREATION_ID = "3f1d2c4b-5a6e-4b7c-8d9e-0a1b2c3d4e5f"
+IMAGE_URL = "https://clipcloud.clipai.pro/images/abc.webp"
+
+
+def _webp_bytes(width=64, height=96):
+    buffer = io.BytesIO()
+    Image.new("RGB", (width, height), (40, 120, 200)).save(buffer, format="WEBP")
+    return buffer.getvalue()
+
+
+def _response(payload, status_code=200, headers=None):
+    return SimpleNamespace(
+        status_code=status_code,
+        headers=headers or {},
+        json=lambda: payload,
+    )
+
+
+def _download(content, status_code=200):
+    return SimpleNamespace(
+        status_code=status_code,
+        headers={"Content-Length": str(len(content))},
+        iter_content=lambda chunk_size: iter((content,)),
+        close=lambda: None,
+    )
+
+
+ACCEPTED = _response({"success": True, "creation_id": CREATION_ID})
+IN_PROGRESS = _response(
+    {"success": True, "message": "In progress", "status": "in_progress", "creation_id": CREATION_ID}
+)
+# Recorded from the live API for one FullHD-HQ-v image.
+FINISHED = _response(
+    {
+        "success": True,
+        "message": "Images processed succesfully",
+        "creation_id": CREATION_ID,
+        "cost": 3.4,
+        "censored": 0,
+        "results": [IMAGE_URL],
+    }
+)
+
+
+@pytest.fixture(autouse=True)
+def restore_config(monkeypatch):
+    monkeypatch.delenv("CLIPCLOUD_API_KEY", raising=False)
+    original_app = dict(config.app)
+    original_proxy = dict(config.proxy)
+    for key in list(config.app):
+        if key.startswith("clipcloud_"):
+            del config.app[key]
+    config.app.update({"clipcloud_api_key": KEY, "clipcloud_poll_interval": 1})
+    config.proxy.clear()
+    yield
+    config.app.clear()
+    config.app.update(original_app)
+    config.proxy.clear()
+    config.proxy.update(original_proxy)
+
+
+@pytest.fixture
+def no_sleep():
+    with patch.object(clipcloud.time, "sleep") as sleep:
+        yield sleep
+
+
+def test_environment_key_is_used_when_config_is_empty(monkeypatch):
+    assert clipcloud.get_api_key() == KEY
+    config.app["clipcloud_api_key"] = ""
+    assert not clipcloud.is_enabled()
+    monkeypatch.setenv("CLIPCLOUD_API_KEY", "clip-from-env")
+    assert clipcloud.get_api_key() == "clip-from-env"
+
+
+@pytest.mark.parametrize(
+    "aspect, style",
+    [
+        (VideoAspect.portrait, "FullHD-HQ-v"),
+        (VideoAspect.landscape, "FullHD-HQ-h"),
+        (VideoAspect.square, "HD-HQ"),
+    ],
+)
+def test_default_style_matches_the_video_frame(aspect, style):
+    assert clipcloud.style_for(aspect) == style
+
+
+def test_configured_style_wins_and_unknown_style_is_rejected():
+    config.app["clipcloud_style"] = "anime"
+    assert clipcloud.style_for(VideoAspect.portrait) == "anime"
+    config.app["clipcloud_style"] = "no-such-style"
+    with pytest.raises(clipcloud.ClipCloudError, match="Unsupported ClipCloud style"):
+        clipcloud.style_for(VideoAspect.portrait)
+
+
+def test_direct_success_submits_once_polls_and_downloads(no_sleep):
+    image = _webp_bytes()
+    with (
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(
+            clipcloud.requests, "get", side_effect=[IN_PROGRESS, FINISHED, _download(image)]
+        ) as get,
+    ):
+        image_bytes, creation_id = clipcloud.generate_image(
+            "  lighthouse at sunrise  ", VideoAspect.portrait
+        )
+
+    assert image_bytes == image
+    assert creation_id == CREATION_ID
+    assert post.call_count == 1
+    assert post.call_args.args[0] == "https://clipcloud.clipai.pro/api/creation"
+    assert post.call_args.kwargs["json"] == {
+        "prompt": "lighthouse at sunrise",
+        "styleName": "FullHD-HQ-v",
+        "count": 1,
+        "negative_prompt": clipcloud.DEFAULT_NEGATIVE_PROMPT,
+    }
+    headers = post.call_args.kwargs["headers"]
+    assert headers["Authorization"] == f"Bearer {KEY}"
+    assert headers["User-Agent"] == "MoneyPrinterTurbo-clipcloud/1.0"
+    assert post.call_args.kwargs["allow_redirects"] is False
+    status_url = f"https://clipcloud.clipai.pro/api/creation/{CREATION_ID}"
+    assert [call.args[0] for call in get.call_args_list] == [status_url, status_url, IMAGE_URL]
+    # The temporary image link needs no key.
+    assert "Authorization" not in get.call_args_list[2].kwargs["headers"]
+
+
+def test_partly_censored_result_uses_the_image_that_was_made(no_sleep):
+    partial = _response(
+        {"success": True, "creation_id": CREATION_ID, "censored": 1, "results": [IMAGE_URL]}
+    )
+    with (
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED),
+        patch.object(clipcloud.requests, "get", side_effect=[partial, _download(b"img")]),
+    ):
+        image_bytes, creation_id = clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert image_bytes == b"img"
+    assert creation_id == CREATION_ID
+
+
+def test_fully_censored_result_skips_the_segment_without_a_new_order(no_sleep):
+    censored = _response(
+        {"success": False, "message": "All images was censored", "censored": 1, "cost": 0}
+    )
+    with (
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(clipcloud.requests, "get", return_value=censored) as get,
+    ):
+        image_bytes, creation_id = clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert image_bytes is None
+    assert creation_id == CREATION_ID
+    assert post.call_count == 1
+    assert get.call_count == 1
+
+
+def test_timeout_stops_with_the_creation_id_and_never_resubmits(no_sleep):
+    config.app["clipcloud_run_timeout"] = 60
+    clock = iter(range(0, 10_000, 25))
+    with (
+        patch.object(clipcloud.time, "monotonic", side_effect=lambda: next(clock)),
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(clipcloud.requests, "get", return_value=IN_PROGRESS),
+    ):
+        with pytest.raises(clipcloud.ClipCloudUnconfirmedTaskError) as raised:
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert raised.value.task_id == CREATION_ID
+    assert "clipcloud_run_timeout" in str(raised.value)
+    assert post.call_count == 1
+
+
+def test_empty_balance_stops_with_a_top_up_hint():
+    no_balance = _response(
+        {"success": False, "message": "Not enough free generations left"}, status_code=400
+    )
+    with patch.object(clipcloud.requests, "post", return_value=no_balance) as post:
+        with pytest.raises(clipcloud.ClipCloudBalanceError, match="top up"):
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert post.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "response, status_code",
+    [
+        ({"success": False, "message": "Invalid API Key"}, 401),
+        ({"success": False, "message": "Forbidden"}, 403),
+    ],
+)
+def test_rejected_key_says_which_key_to_check(response, status_code):
+    with patch.object(
+        clipcloud.requests, "post", return_value=_response(response, status_code)
+    ):
+        with pytest.raises(clipcloud.ClipCloudError, match="check the key"):
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+
+
+@pytest.mark.parametrize(
+    "side_effect, response",
+    [
+        (requests.exceptions.ReadTimeout("slow"), None),
+        (None, _response({"success": False}, status_code=502)),
+        (None, _response({}, status_code=307, headers={"Location": "https://x.example"})),
+        (None, _response({"success": True})),
+    ],
+)
+def test_ambiguous_submission_is_unconfirmed_and_not_sent_again(side_effect, response):
+    with patch.object(
+        clipcloud.requests, "post", side_effect=side_effect, return_value=response
+    ) as post:
+        with pytest.raises(clipcloud.ClipCloudUnconfirmedTaskError):
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert post.call_count == 1
+
+
+def test_busy_answer_waits_and_submits_again(no_sleep):
+    busy = _response({"success": False, "message": "busy"}, 429, headers={"Retry-After": "7"})
+    with (
+        patch.object(clipcloud.requests, "post", side_effect=[busy, ACCEPTED]) as post,
+        patch.object(clipcloud.requests, "get", side_effect=[FINISHED, _download(b"img")]),
+    ):
+        image_bytes, _ = clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert image_bytes == b"img"
+    assert post.call_count == 2
+    no_sleep.assert_any_call(7.0)
+
+
+def test_503_with_retry_after_is_still_unconfirmed():
+    busy = _response({"success": False}, 503, headers={"Retry-After": "60"})
+    with patch.object(clipcloud.requests, "post", return_value=busy) as post:
+        with pytest.raises(clipcloud.ClipCloudUnconfirmedTaskError):
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert post.call_count == 1
+
+
+def test_explicit_refusal_in_a_200_answer_is_a_plain_error():
+    refused = _response({"success": False, "message": "Prompt is too long"})
+    with patch.object(clipcloud.requests, "post", return_value=refused) as post:
+        with pytest.raises(clipcloud.ClipCloudError, match="Prompt is too long") as raised:
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert not isinstance(raised.value, clipcloud.ClipCloudUnconfirmedTaskError)
+    assert post.call_count == 1
+
+
+def test_transient_status_errors_retry_the_same_generation(no_sleep):
+    with (
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(
+            clipcloud.requests,
+            "get",
+            side_effect=[
+                requests.exceptions.ConnectionError("reset"),
+                _response({}, status_code=503),
+                FINISHED,
+                _download(b"img"),
+            ],
+        ),
+    ):
+        assert clipcloud.generate_image("lake", VideoAspect.portrait)[0] == b"img"
+    assert post.call_count == 1
+
+
+def test_download_retries_the_same_link_then_fails_with_the_creation_id(no_sleep):
+    with (
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED),
+        patch.object(
+            clipcloud.requests,
+            "get",
+            side_effect=[FINISHED] + [_download(b"", 404)] * clipcloud.IMAGE_DOWNLOAD_ATTEMPTS,
+        ) as get,
+    ):
+        with pytest.raises(clipcloud.ClipCloudError) as raised:
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert raised.value.task_id == CREATION_ID
+    assert {call.args[0] for call in get.call_args_list[1:]} == {IMAGE_URL}
+
+
+def test_direct_price_check_is_free_and_reports_dollars_and_free_images():
+    with (
+        patch.object(
+            clipcloud.requests, "post", return_value=_response({"success": True, "cost": 3})
+        ) as post,
+        patch.object(
+            clipcloud.requests,
+            "get",
+            return_value=_response({"success": True, "balance": 40, "free_balance": 25}),
+        ),
+    ):
+        price = clipcloud.quote_price("FullHD-HQ-v")
+    assert post.call_args.kwargs["json"]["check_cost"] is True
+    assert price == {
+        "style": "FullHD-HQ-v",
+        "usd_per_image": 0.0075,
+        "free_images_left": 25,
+    }
+
+
+def test_material_generator_saves_an_image_with_its_creation_id(tmp_path):
+    with patch.object(
+        clipcloud, "generate_image", return_value=(_webp_bytes(64, 96), CREATION_ID)
+    ):
+        items = material.generate_images_clipcloud(
+            "lake", 4, VideoAspect.portrait, save_dir=str(tmp_path)
+        )
+    assert len(items) == 1
+    item = items[0]
+    assert item.provider == "clipcloud_image"
+    assert item.duration == 4
+    assert item.source_info["asset_id"] == CREATION_ID
+    assert item.source_info["rendition"] == {"id": CREATION_ID, "width": 64, "height": 96}
+
+
+def test_material_generator_skips_blocked_and_undecodable_images(tmp_path):
+    with patch.object(clipcloud, "generate_image", return_value=(None, CREATION_ID)):
+        assert material.generate_images_clipcloud("a", 3, save_dir=str(tmp_path)) == []
+    with patch.object(clipcloud, "generate_image", return_value=(b"not an image", "id")):
+        assert material.generate_images_clipcloud("a", 3, save_dir=str(tmp_path)) == []
+
+
+def test_on_demand_images_skip_blocked_segment_and_stop_when_covered(tmp_path):
+    item = MaterialInfo(provider="clipcloud_image", url=str(tmp_path / "scene.png"), duration=3)
+    with (
+        patch.object(material, "_log_clipcloud_price") as log_price,
+        patch.object(
+            material, "generate_images_clipcloud", side_effect=[[], [item], [item]]
+        ) as generate,
+        patch.object(video, "render_image_zoom_video", return_value="clip.mp4"),
+        patch.object(material, "_persist_material_sources"),
+    ):
+        paths = material.download_videos(
+            "clipcloud-images",
+            ["blocked", "second", "third", "unused"],
+            source="clipcloud_image",
+            audio_duration=6,
+            max_clip_duration=3,
+        )
+    assert paths == ["clip.mp4", "clip.mp4"]
+    assert generate.call_count == 3
+    log_price.assert_called_once()
+
+
+def test_on_demand_images_stop_on_unconfirmed_request():
+    failure = clipcloud.ClipCloudUnconfirmedTaskError("unknown", task_id=CREATION_ID)
+    with (
+        patch.object(material, "_log_clipcloud_price"),
+        patch.object(clipcloud, "generate_image", side_effect=failure) as generate,
+        patch.object(material, "_persist_material_sources") as persist,
+    ):
+        with pytest.raises(material.ClipCloudImageMaterialError) as raised:
+            material.download_videos(
+                "clipcloud-images",
+                ["one", "two"],
+                source="clipcloud_image",
+                audio_duration=6,
+                max_clip_duration=3,
+            )
+    assert raised.value.task_id == CREATION_ID
+    assert generate.call_count == 1
+    persist.assert_called_once()
+
+
+def test_price_log_never_blocks_generation():
+    with patch.object(
+        clipcloud, "quote_price", side_effect=clipcloud.ClipCloudError("offline")
+    ):
+        material._log_clipcloud_price(VideoAspect.portrait)
+
+
+def test_task_preflight_rejects_missing_key_before_script_generation():
+    config.app["clipcloud_api_key"] = ""
+    params = VideoParams(video_subject="clipcloud images", video_source="clipcloud_image")
+    with (
+        patch.object(task_service.sm, "state", sm.MemoryState()),
+        patch.object(task_service, "generate_script") as generate_script,
+    ):
+        result = task_service.start("clipcloud-preflight", params, stop_at="materials")
+    assert result["failed_stage"] == "preflight"
+    assert "ClipCloud" in result["error"]
+    generate_script.assert_not_called()
+
+
+def test_task_preflight_rejects_unknown_style():
+    config.app["clipcloud_style"] = "no-such-style"
+    params = VideoParams(video_subject="clipcloud images", video_source="clipcloud_image")
+    with (
+        patch.object(task_service.sm, "state", sm.MemoryState()),
+        patch.object(task_service, "generate_script") as generate_script,
+    ):
+        result = task_service.start("clipcloud-style", params, stop_at="materials")
+    assert result["failed_stage"] == "preflight"
+    assert "no-such-style" in result["error"]
+    generate_script.assert_not_called()
+
+
+def test_cli_requires_explicit_charge_confirmation():
+    with pytest.raises(SystemExit) as raised:
+        cli.parse_args(["--video-subject", "test", "--video-source", "clipcloud_image"])
+    assert raised.value.code == 2
+    args = cli.parse_args(
+        [
+            "--video-subject",
+            "test",
+            "--video-source",
+            "clipcloud_image",
+            "--confirm-clipcloud-charge",
+        ]
+    )
+    assert cli.build_video_params(args).video_source == "clipcloud_image"
