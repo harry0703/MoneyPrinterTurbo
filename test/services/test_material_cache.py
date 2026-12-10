@@ -144,6 +144,36 @@ class TestMaterialSearchCache(unittest.TestCase):
         self.assertIsNone(loaded)
         self.assertFalse(cache_path.exists())
 
+    def test_slightly_future_timestamp_is_not_a_clock_rollback(self):
+        """
+        文件系统可能把刚写入文件的 mtime 向上取整，使它比当前时间早几微秒地落在
+        “未来”。这种取整误差不能触发失效逻辑，否则刚写好的缓存会被立即删除，
+        并发进程也会互相删掉对方的结果。
+        """
+        material_cache.save_material_search_cache(
+            provider="pixabay",
+            search_term="nature",
+            minimum_duration=5,
+            video_aspect=VideoAspect.portrait,
+            items=[self._item()],
+        )
+        cache_path = self._cache_path()
+        now = 2_000_000_000.0
+        skewed_mtime = now + 0.0000002
+        os.utime(cache_path, (skewed_mtime, skewed_mtime))
+
+        loaded = material_cache.load_material_search_cache(
+            provider="pixabay",
+            search_term="nature",
+            minimum_duration=5,
+            video_aspect=VideoAspect.portrait,
+            now=now,
+        )
+
+        self.assertIsNotNone(loaded)
+        self.assertEqual(len(loaded), 1)
+        self.assertTrue(cache_path.exists())
+
     def test_corrupted_cache_is_removed_without_breaking_search(self):
         """
         进程异常退出、磁盘故障或用户手动修改都可能留下损坏文件。读取失败应回退

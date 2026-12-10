@@ -25,6 +25,8 @@
     "codex.models.failed": "Katalog tidak dapat diambil. Pertahankan atau masukkan ID model Anda dan perbarui lagi.",
     "codex.models.stale": "Katalog tidak dapat diperbarui; daftar terakhir yang disimpan ditampilkan.",
     "codex.models.saved": "Model tersimpan Anda tidak ada dalam katalog saat ini. Model tetap dipertahankan tanpa perubahan otomatis.",
+    "codex.oauth.model_unavailable": "Model ini tidak tersedia untuk akun ChatGPT Anda di jalur Codex. Pilih model lain.",
+    "codex.models.source_account": "Model yang tersedia untuk akun ChatGPT Anda yang terhubung di jalur Codex.",
     "codex.oauth.http_error": "OpenAI - Codex mengembalikan HTTP {status}. Periksa model yang dipilih dan akses akun Anda.",
     "Batch Material Reuse Warning": "Video {index} menggunakan kembali {count} klip sumber dari video sebelumnya: materi yang tersedia tidak cukup untuk menghindari pengulangan dengan urutan dan durasi saat ini.",
     "YouTube Audience": "Audiens YouTube",

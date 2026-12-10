@@ -48,5 +48,7 @@ def render_codex_model_selector(
         on_change=_notify_model_change,
         args=(f"{prefix}_model_name_select", on_change),
     )
-    st.caption(tr("codex.models.source"))
+    st.caption(
+        tr("codex.models.source_account" if catalog.account else "codex.models.source")
+    )
     return selected or ""

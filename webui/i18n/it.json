@@ -25,6 +25,8 @@
     "codex.models.failed": "Impossibile caricare il catalogo. Mantieni o inserisci l'ID del modello e aggiorna di nuovo.",
     "codex.models.stale": "Impossibile aggiornare il catalogo; viene mostrato l'ultimo elenco salvato.",
     "codex.models.saved": "Il modello salvato non è nel catalogo attuale. Viene mantenuto senza cambiarlo automaticamente.",
+    "codex.oauth.model_unavailable": "Questo modello non è disponibile per il tuo account ChatGPT sul percorso Codex. Seleziona un altro modello.",
+    "codex.models.source_account": "Modelli disponibili per il tuo account ChatGPT connesso sul percorso Codex.",
     "codex.oauth.http_error": "OpenAI - Codex ha restituito HTTP {status}. Controlla il modello selezionato e l'accesso del tuo account.",
     "Batch Material Reuse Warning": "Il video {index} ha riutilizzato {count} clip sorgente dei video precedenti: i materiali disponibili non bastano a evitare ripetizioni con l’ordine e la durata attuali.",
     "YouTube Audience": "Pubblico di YouTube",

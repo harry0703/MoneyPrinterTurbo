@@ -25,6 +25,8 @@
     "codex.models.failed": "Katalog alınamadı. Model kimliğinizi koruyun veya girin ve yeniden yenileyin.",
     "codex.models.stale": "Katalog yenilenemedi; son kaydedilen liste gösteriliyor.",
     "codex.models.saved": "Kayıtlı modeliniz güncel katalogda yok. Otomatik değiştirilmeden korunur.",
+    "codex.oauth.model_unavailable": "Bu model Codex yolunda ChatGPT hesabınız için kullanılamıyor. Başka bir model seçin.",
+    "codex.models.source_account": "Codex yolunda bağlı ChatGPT hesabınız için kullanılabilir modeller.",
     "codex.oauth.http_error": "OpenAI - Codex HTTP {status} döndürdü. Seçilen modeli ve hesabınızın erişimini kontrol edin.",
     "Batch Material Reuse Warning": "{index}. videoda önceki videolardan {count} kaynak klip yeniden kullanıldı: mevcut materyaller, geçerli sıralama ve süre koşullarında tekrarı tamamen önlemek için yetersiz.",
     "YouTube Audience": "YouTube kitlesi",

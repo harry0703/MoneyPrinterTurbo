@@ -19,8 +19,25 @@ def reply(status=200, payload=None, lines=None):
     response.status_code = status
     response.json.return_value = payload or {}
     response.iter_lines.return_value = iter(lines or [])
+    response.iter_content.return_value = iter([json.dumps(payload or {}).encode()])
     response.__enter__.return_value = response
     return response
+
+
+def provider_failure(
+    code="model_not_found", subreason="model_not_in_accessible_catalog"
+):
+    return reply(
+        400,
+        payload={
+            "detail": "SECRET_REMOTE_BODY",
+            "error": {
+                "code": code,
+                "subreason": subreason,
+                "message": "SECRET_REMOTE_BODY",
+            },
+        },
+    )
 
 
 def token_payload(access="access-one", refresh="refresh-one"):
@@ -176,6 +193,43 @@ def test_stream_failure_never_returns_partial_text_or_raw_errors(lines):
     assert "secret" not in str(error.value)
 
 
+def test_account_model_catalog_is_authenticated_and_versioned():
+    codex._save(codex._bundle(token_payload()))
+    response = reply(payload={"models": [{"slug": "gpt-6-luna", "visibility": "list"}]})
+    with patch.object(codex.requests, "get", return_value=response) as get:
+        payload = codex.list_account_models("1.3.10")
+    assert payload["models"][0]["slug"] == "gpt-6-luna"
+    request = get.call_args.kwargs
+    assert request["params"] == {"client_version": "1.3.10"}
+    assert request["headers"]["Authorization"] == "Bearer access-one"
+    assert request["headers"]["chatgpt-account-id"] == "account-one"
+    assert request["allow_redirects"] is False
+
+
+def test_unsupported_model_gets_a_specific_error_without_the_remote_body():
+    codex._save(codex._bundle(token_payload()))
+    with patch.object(codex, "_post", return_value=provider_failure()):
+        with pytest.raises(codex.CodexError) as error:
+            codex.generate_text("hola", "gpt-6.1-terra")
+    assert error.value.key == "codex.oauth.model_unavailable"
+    assert "SECRET" not in str(error.value)
+
+
+def test_image_request_also_reports_an_unsupported_model():
+    codex._save(codex._bundle(token_payload()))
+    session = codex.capture_session_binding()
+    with patch.object(codex, "_post", return_value=provider_failure()):
+        with pytest.raises(codex.CodexError) as error:
+            codex.request_image(
+                {},
+                generation=codex.authorization_generation(),
+                session=session,
+                timeout=30,
+                read_result=lambda *_: b"unused",
+            )
+    assert error.value.key == "codex.oauth.model_unavailable"
+
+
 def test_unauthorized_refresh_retries_once():
     codex._save(codex._bundle(token_payload()))
     responses = [
@@ -229,7 +283,9 @@ def test_webui_device_code_flow_in_spanish():
             ),
         ),
     ):
-        app = AppTest.from_file(Path(__file__).resolve().parents[2] / "webui/Main.py", default_timeout=60)
+        app = AppTest.from_file(
+            Path(__file__).resolve().parents[2] / "webui/Main.py", default_timeout=60
+        )
         app.session_state["settings_dialog_open"] = True
         app.session_state["settings_dialog_target_tab"] = "llm"
         app.run()

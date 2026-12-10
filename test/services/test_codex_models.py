@@ -19,8 +19,19 @@ def isolated_catalog(tmp_path):
         patch.object(models, "_cache_path", return_value=tmp_path / "catalog.json"),
         patch.object(models, "_cached", None),
         patch.object(models, "_retry_after", 0),
+        patch.object(models, "_account_retry_after", 0),
+        patch.object(models, "_account_connected", return_value=False),
     ):
         yield
+
+
+def account_payload(*entries):
+    return {
+        "models": [
+            {"slug": slug, "display_name": name, "visibility": visibility}
+            for slug, name, visibility in entries
+        ]
+    }
 
 
 def payload(*ids):
@@ -52,6 +63,81 @@ def test_discovery_includes_future_models_and_excludes_incompatible_entries():
     data["openai"]["models"]["gpt-7-image"]["modalities"] = {"output": ["image"]}
     assert {m.id for m in models.parse_catalog(data)} == {"gpt-5.4", "gpt-7-new"}
     assert get_llm_provider("openai_codex").default_model == ""
+
+
+def test_account_catalog_excludes_hidden_and_internal_models():
+    catalog = models.parse_account_catalog(
+        account_payload(
+            ("gpt-6-luna", "GPT-6-Luna", "list"),
+            ("gpt-reserve", "GPT-Reserve", "hide"),
+            ("gpt-5.6-luna", "GPT-5.6-Luna", "list"),
+            ("", "empty", "list"),
+        )
+    )
+    assert [model.id for model in catalog] == ["gpt-5.6-luna", "gpt-6-luna"]
+
+
+def test_account_catalog_is_preferred_and_never_persisted():
+    account = models.parse_account_catalog(
+        account_payload(("gpt-6-luna", "GPT-6-Luna", "list"))
+    )
+    with (
+        patch.object(models, "_account_connected", return_value=True),
+        patch.object(models, "_account_catalog", return_value=account),
+        patch.object(models, "_download") as download,
+    ):
+        catalog = models.get_catalog()
+    assert catalog.account
+    assert [model.id for model in catalog.models] == ["gpt-6-luna"]
+    download.assert_not_called()
+    assert models._read_cache() is None
+
+
+def test_account_outage_falls_back_to_public_catalog():
+    public = models.parse_catalog(payload("gpt-7-public"))
+    with (
+        patch.object(models, "_account_connected", return_value=True),
+        patch.object(models, "_account_catalog", return_value=None),
+        patch.object(models, "_download", return_value=public),
+    ):
+        catalog = models.get_catalog()
+    assert not catalog.account
+    assert [model.id for model in catalog.models] == ["gpt-7-public"]
+
+
+def test_account_outage_keeps_last_account_list_instead_of_public_models():
+    account = models.Catalog(
+        models.parse_account_catalog(
+            account_payload(("gpt-6-luna", "GPT-6-Luna", "list"))
+        ),
+        time.time(),
+        account=True,
+    )
+    with (
+        patch.object(models, "_cached", account),
+        patch.object(models, "_account_connected", return_value=True),
+        patch.object(models, "_account_catalog", return_value=None),
+        patch.object(models, "_download") as download,
+    ):
+        catalog = models.get_catalog(force_refresh=True)
+    assert catalog.account and catalog.stale
+    assert [model.id for model in catalog.models] == ["gpt-6-luna"]
+    download.assert_not_called()
+
+
+def test_signing_out_restores_the_public_cache():
+    public = models.Catalog(models.parse_catalog(payload("gpt-7-public")), time.time())
+    models._write_cache(public)
+    account = models.Catalog(
+        models.parse_catalog(payload("gpt-6-luna")), time.time(), account=True
+    )
+    with (
+        patch.object(models, "_cached", account),
+        patch.object(models, "_account_connected", return_value=False),
+    ):
+        catalog = models.get_catalog()
+    assert not catalog.account
+    assert [model.id for model in catalog.models] == ["gpt-7-public"]
 
 
 def test_malformed_model_metadata_does_not_break_other_models():
@@ -156,7 +242,9 @@ def test_real_settings_select_and_refresh_preserve_saved_model():
         patch("app.services.codex_oauth.account_status", return_value=True),
         patch.object(models, "get_catalog", return_value=original) as catalog,
     ):
-        app = AppTest.from_file(Path(__file__).resolve().parents[2] / "webui/Main.py", default_timeout=60)
+        app = AppTest.from_file(
+            Path(__file__).resolve().parents[2] / "webui/Main.py", default_timeout=60
+        )
         app.session_state["settings_dialog_open"] = True
         app.session_state["settings_dialog_target_tab"] = "llm"
         app.run()
@@ -193,7 +281,9 @@ def test_ui_outage_preserves_manual_model_then_recovers():
             side_effect=models.CatalogError("codex.models.failed"),
         ) as catalog,
     ):
-        app = AppTest.from_file(Path(__file__).resolve().parents[2] / "webui/Main.py", default_timeout=60)
+        app = AppTest.from_file(
+            Path(__file__).resolve().parents[2] / "webui/Main.py", default_timeout=60
+        )
         app.session_state["settings_dialog_open"] = True
         app.session_state["settings_dialog_target_tab"] = "llm"
         app.run()

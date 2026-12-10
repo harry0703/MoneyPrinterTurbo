@@ -25,6 +25,8 @@
     "codex.models.failed": "Không thể tải danh mục. Giữ nguyên hoặc nhập ID mô hình rồi làm mới lại.",
     "codex.models.stale": "Không thể làm mới danh mục; đang hiển thị danh sách đã lưu gần nhất.",
     "codex.models.saved": "Mô hình đã lưu không có trong danh mục hiện tại. Mô hình được giữ nguyên, không tự động thay đổi.",
+    "codex.oauth.model_unavailable": "Mô hình này không khả dụng cho tài khoản ChatGPT của bạn trên tuyến Codex. Hãy chọn mô hình khác.",
+    "codex.models.source_account": "Các mô hình khả dụng cho tài khoản ChatGPT đã kết nối của bạn trên tuyến Codex.",
     "codex.oauth.http_error": "OpenAI - Codex trả về HTTP {status}. Kiểm tra mô hình đã chọn và quyền truy cập tài khoản.",
     "Batch Material Reuse Warning": "Video {index} đã sử dụng lại {count} clip nguồn từ các video trước: tư liệu hiện có không đủ để tránh hoàn toàn việc sử dụng lại với thứ tự và thời lượng hiện tại.",
     "YouTube Audience": "Đối tượng người xem YouTube",

@@ -29,6 +29,10 @@ node_modules
 venv/
 .venv
 
+# Private voice engine: recordings, voice profiles and model weights are
+# personal/biometric data and must never reach the remote repository.
+/local-voice/
+
 # Debug and test files
 CLAUDE.md
 debug/
@@ -37,6 +41,9 @@ test_*.py
 !test/services/test_*.py
 !test/test_*.py
 streamlit.log
+*.bak
+pytest-*.log
+/*.m4s
 .coverage
 coverage.xml
 htmlcov/
