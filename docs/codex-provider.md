@@ -35,16 +35,26 @@ queued and in-flight image work from the previous authorization.
 
 ## Models
 
-The selector fetches `https://models.dev/api.json` and applies the same compatibility
-rules as [Jarvys](https://github.com/Hackerprod/Jarvys). The public catalog is not an
-account-specific entitlement check. There is no fixed default model: choose an ID
-from the list. Model IDs are preserved exactly when sending requests.
+While a ChatGPT account is connected, the selector lists the models the Codex
+route actually serves to that account, from
+`https://chatgpt.com/backend-api/codex/models?client_version=<app version>`.
+Internal entries marked `hide` are excluded. This avoids offering models that the
+backend rejects with `model_not_found` / `model_not_in_accessible_catalog`.
 
-The catalog is cached locally for 24 hours. **Refresh models** bypasses the cache.
-If refreshing fails, the last valid catalog remains available. Without a cache,
-the UI allows entering a model ID manually. A previously selected model that is
-absent from a refreshed catalog is preserved instead of silently switching models.
-Catalog requests contain no ChatGPT credentials.
+The account list is cached in memory per process and never written to disk, so a
+different login cannot inherit another account's availability. If the authenticated
+request fails, the last account list is kept, and only without one does the
+selector fall back to the public `https://models.dev/api.json` catalog, filtered
+with the same compatibility rules as [Jarvys](https://github.com/Hackerprod/Jarvys).
+**Refresh models** bypasses the cache. If refreshing fails, the last valid catalog
+remains available. Without a cache, the UI allows entering a model ID manually. A
+previously selected model that is absent from a refreshed catalog is preserved
+instead of silently switching models. The public catalog request contains no
+ChatGPT credentials.
+
+When the backend does reject a model for the account, the error says the model is
+unavailable on the Codex route instead of the generic HTTP 400 message. The raw
+provider body is still never exposed.
 
 ## Credentials and errors
 

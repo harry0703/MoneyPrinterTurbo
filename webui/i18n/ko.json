@@ -25,6 +25,8 @@
     "codex.models.failed": "카탈로그를 가져올 수 없습니다. 모델 ID를 유지하거나 입력한 후 다시 새로고침하세요.",
     "codex.models.stale": "카탈로그를 새로고침할 수 없어 마지막으로 저장한 목록을 표시합니다.",
     "codex.models.saved": "저장한 모델이 현재 카탈로그에 없습니다. 모델을 자동으로 변경하지 않고 유지합니다.",
+    "codex.oauth.model_unavailable": "이 모델은 Codex 경로에서 ChatGPT 계정에 사용할 수 없습니다. 다른 모델을 선택하세요.",
+    "codex.models.source_account": "Codex 경로에서 연결된 ChatGPT 계정에 사용할 수 있는 모델입니다.",
     "codex.oauth.http_error": "OpenAI - Codex가 HTTP {status}를 반환했습니다. 선택한 모델과 계정 접근 권한을 확인하세요.",
     "Batch Material Reuse Warning": "{index}번째 영상에서 이전 영상의 원본 클립 {count}개를 재사용했습니다. 현재 순서와 길이 조건에서는 준비된 소재만으로 중복을 완전히 피할 수 없습니다.",
     "YouTube Audience": "YouTube 시청자층",

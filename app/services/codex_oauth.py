@@ -22,7 +22,7 @@ from uuid import uuid4
 from filelock import FileLock, Timeout as FileLockTimeout
 import requests
 
-from app import paths
+from app import __version__, paths
 from app.utils.request_logging import trace_http_call
 
 ISSUER = "https://auth.openai.com"
@@ -30,6 +30,8 @@ CLIENT_ID = "app_EMoamEEZ73f0CkXaXp7hrann"
 VERIFY_URL = ISSUER + "/codex/device"
 TOKEN_URL = ISSUER + "/oauth/token"
 RESPONSES_URL = "https://chatgpt.com/backend-api/codex/responses"
+MODEL_CATALOG_URL = "https://chatgpt.com/backend-api/codex/models"
+MAX_CATALOG_BYTES = 4 * 1024 * 1024
 _lock = threading.RLock()
 _generation = 0
 _file_locks = {}
@@ -47,6 +49,7 @@ ERROR_MESSAGES = {
     "timeout": "The OpenAI - Codex request timed out.",
     "empty": "OpenAI returned no text.",
     "rate_limit": "Your Codex usage limit was reached. Wait before trying again.",
+    "model_unavailable": "This model is not available for your ChatGPT account on the Codex route. Select another model.",
     "http_error": "OpenAI - Codex returned HTTP {status}. Check the selected model and your account access.",
 }
 
@@ -140,6 +143,30 @@ def _record_image_diagnostic(**fields):
         records.append(record)
 
 
+def _read_provider_error(response, deadline, limit=64 * 1024):
+    """Bounded classification of a provider error, never retained as text."""
+    try:
+        body = bytearray()
+        for chunk in response.iter_content(chunk_size=4096):
+            if time.monotonic() >= deadline or len(body) + len(chunk) > limit:
+                return None
+            body.extend(chunk)
+        error = json.loads(body).get("error")
+    except (ValueError, AttributeError, TypeError, requests.RequestException):
+        return None
+    return error if isinstance(error, dict) else None
+
+
+def _is_model_unavailable(error):
+    return bool(
+        isinstance(error, dict)
+        and (
+            error.get("code") == "model_not_found"
+            or error.get("subreason") == "model_not_in_accessible_catalog"
+        )
+    )
+
+
 def _image_response_diagnostic(response, payload, attempt, deadline):
     headers = response.headers
     _record_image_diagnostic(
@@ -149,49 +176,46 @@ def _image_response_diagnostic(response, payload, attempt, deadline):
         requested_model=payload.get("model"),
         request_id=headers.get("x-request-id") or headers.get("openai-request-id"),
     )
-    if response.status_code == 200 or _image_diagnostics.get() is None:
-        return
+    if response.status_code == 200:
+        return None
     # Never retain the provider's free-text body. A fixed classification records
     # the specific compatibility failure reported by the maintainer.
-    try:
-        body = bytearray()
-        for chunk in response.iter_content(chunk_size=4096):
-            if time.monotonic() >= deadline or len(body) + len(chunk) > 64 * 1024:
-                return
-            body.extend(chunk)
-        error = json.loads(body).get("error", {})
-        if not isinstance(error, dict):
-            return
-        values = {
-            "error_type": {
-                "invalid_request_error",
-                "server_error",
-                "insufficient_quota",
-            },
-            "error_code": {
-                "model_not_found",
-                "rate_limit_exceeded",
-                "insufficient_quota",
-                "invalid_request_error",
-                "content_policy_violation",
-            },
-            "error_param": {"tool_choice", "tools", "model", "input"},
-        }
-        fields = {
-            key: error.get(key.removeprefix("error_"))
-            if error.get(key.removeprefix("error_")) in allowed
-            else "other"
-            for key, allowed in values.items()
-        }
-        fields["reason"] = (
-            "tool_choice_missing_image_tool"
-            if error.get("message")
-            == "Tool choice 'image_generation' must be specified with 'tools' parameter."
-            else "provider_rejection"
-        )
-        _record_image_diagnostic(kind="provider_error", **fields)
-    except (ValueError, AttributeError, TypeError, requests.RequestException):
-        pass
+    error = _read_provider_error(response, deadline)
+    if error is None:
+        return None
+    if _image_diagnostics.get() is not None:
+        try:
+            values = {
+                "error_type": {
+                    "invalid_request_error",
+                    "server_error",
+                    "insufficient_quota",
+                },
+                "error_code": {
+                    "model_not_found",
+                    "rate_limit_exceeded",
+                    "insufficient_quota",
+                    "invalid_request_error",
+                    "content_policy_violation",
+                },
+                "error_param": {"tool_choice", "tools", "model", "input"},
+            }
+            fields = {
+                key: error.get(key.removeprefix("error_"))
+                if error.get(key.removeprefix("error_")) in allowed
+                else "other"
+                for key, allowed in values.items()
+            }
+            fields["reason"] = (
+                "tool_choice_missing_image_tool"
+                if error.get("message")
+                == "Tool choice 'image_generation' must be specified with 'tools' parameter."
+                else "provider_rejection"
+            )
+            _record_image_diagnostic(kind="provider_error", **fields)
+        except (ValueError, AttributeError, TypeError):
+            pass
+    return error
 
 
 def _protect(data, decrypt=False):
@@ -332,6 +356,20 @@ def _post(url, *, timeout=30, **kwargs):
         return trace_http_call(
             "POST",
             requests.post,
+            url,
+            timeout=timeout,
+            allow_redirects=False,
+            **kwargs,
+        )
+    except requests.RequestException:
+        raise CodexError("codex.oauth.network_error") from None
+
+
+def _get(url, *, timeout=30, **kwargs):
+    try:
+        return trace_http_call(
+            "GET",
+            requests.get,
             url,
             timeout=timeout,
             allow_redirects=False,
@@ -556,12 +594,14 @@ def request_image(payload, *, generation, session, timeout, read_result):
                         "Accept": "text/event-stream",
                         "OpenAI-Beta": "responses=experimental",
                         "originator": "moneyprinterturbo",
-                        "User-Agent": "MoneyPrinterTurbo/1.3.9",
+                        "User-Agent": f"MoneyPrinterTurbo/{__version__}",
                     },
                     json=payload,
                 )
             with response:
-                _image_response_diagnostic(response, payload, attempt, deadline)
+                provider_error = _image_response_diagnostic(
+                    response, payload, attempt, deadline
+                )
                 if response.status_code == 401 and attempt == 0:
                     credentials = _credentials(
                         force=True,
@@ -572,6 +612,8 @@ def request_image(payload, *, generation, session, timeout, read_result):
                     continue
                 if response.status_code == 429:
                     raise CodexError("codex.oauth.rate_limit")
+                if _is_model_unavailable(provider_error):
+                    raise CodexError("codex.oauth.model_unavailable")
                 if response.status_code != 200:
                     raise CodexError(
                         "codex.oauth.http_error", status=response.status_code
@@ -583,6 +625,67 @@ def request_image(payload, *, generation, session, timeout, read_result):
                 return result
         except requests.RequestException:
             raise CodexError("codex.oauth.network_error") from None
+    raise CodexError("codex.oauth.reconnect")
+
+
+def list_account_models(client_version, timeout=15):
+    """Return the Codex model catalog the signed-in account may actually use."""
+    generation = authorization_generation()
+    credentials = _credentials(generation=generation)
+    deadline = time.monotonic() + timeout
+    for attempt in range(2):
+        if generation != authorization_generation():
+            raise CodexError("codex.oauth.changed")
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise CodexError("codex.oauth.timeout")
+        try:
+            with _get(
+                MODEL_CATALOG_URL,
+                timeout=(min(10, remaining), remaining),
+                params={"client_version": str(client_version)},
+                headers={
+                    "Authorization": "Bearer " + credentials["access_token"],
+                    "chatgpt-account-id": credentials["account_id"],
+                    "Accept": "application/json",
+                    "version": str(client_version),
+                    "originator": "moneyprinterturbo",
+                    "User-Agent": f"MoneyPrinterTurbo/{__version__}",
+                },
+            ) as response:
+                if response.status_code == 401 and attempt == 0:
+                    credentials = _credentials(
+                        force=True,
+                        expected=credentials["access_token"],
+                        generation=generation,
+                    )
+                    continue
+                if response.status_code == 429:
+                    raise CodexError("codex.oauth.rate_limit")
+                if response.status_code in (401, 403):
+                    raise CodexError("codex.oauth.reconnect")
+                if response.status_code != 200:
+                    raise CodexError(
+                        "codex.oauth.http_error", status=response.status_code
+                    )
+                body = bytearray()
+                for chunk in response.iter_content(chunk_size=8192):
+                    if (
+                        time.monotonic() >= deadline
+                        or len(body) + len(chunk) > MAX_CATALOG_BYTES
+                    ):
+                        raise CodexError("codex.oauth.invalid_response")
+                    body.extend(chunk)
+                payload = json.loads(bytes(body))
+                if not isinstance(payload, dict):
+                    raise CodexError("codex.oauth.invalid_response")
+                if generation != authorization_generation():
+                    raise CodexError("codex.oauth.changed")
+                return payload
+        except requests.RequestException:
+            raise CodexError("codex.oauth.network_error") from None
+        except ValueError:
+            raise CodexError("codex.oauth.invalid_response") from None
     raise CodexError("codex.oauth.reconnect")
 
 
@@ -668,7 +771,7 @@ def generate_text(prompt, model, timeout=300):
                     "Accept": "text/event-stream",
                     "OpenAI-Beta": "responses=experimental",
                     "originator": "moneyprinterturbo",
-                    "User-Agent": "MoneyPrinterTurbo/1.3.9",
+                    "User-Agent": f"MoneyPrinterTurbo/{__version__}",
                 },
                 json={
                     "model": model,
@@ -694,6 +797,10 @@ def generate_text(prompt, model, timeout=300):
                     raise CodexError("codex.oauth.rate_limit")
                 if response.status_code in (401, 403):
                     raise CodexError("codex.oauth.reconnect")
+                if response.status_code == 400 and _is_model_unavailable(
+                    _read_provider_error(response, deadline)
+                ):
+                    raise CodexError("codex.oauth.model_unavailable")
                 if response.status_code != 200:
                     raise CodexError(
                         "codex.oauth.http_error", status=response.status_code

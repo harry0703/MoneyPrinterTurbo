@@ -25,6 +25,8 @@
     "codex.models.failed": "No s'ha pogut consultar el catàleg. Conserva o introdueix l'ID del model i torna a actualitzar.",
     "codex.models.stale": "No s'ha pogut actualitzar el catàleg; es mostra l'última llista desada.",
     "codex.models.saved": "El model desat no apareix al catàleg actual. Es conserva sense canviar-lo automàticament.",
+    "codex.oauth.model_unavailable": "Aquest model no està disponible per al teu compte de ChatGPT a la ruta Codex. Selecciona un altre model.",
+    "codex.models.source_account": "Models disponibles per al teu compte de ChatGPT connectat a la ruta Codex.",
     "codex.oauth.http_error": "OpenAI - Codex ha retornat HTTP {status}. Comprova el model seleccionat i l'accés del teu compte.",
     "Batch Material Reuse Warning": "El vídeo {index} ha reutilitzat {count} clips de vídeos anteriors: no hi ha prou material per evitar repeticions amb l'ordre i la durada actuals.",
     "YouTube Audience": "Públic de YouTube",

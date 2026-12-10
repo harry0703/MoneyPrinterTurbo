@@ -25,6 +25,8 @@
     "codex.models.failed": "Não foi possível carregar o catálogo. Mantenha ou insira o ID do modelo e atualize novamente.",
     "codex.models.stale": "Não foi possível atualizar o catálogo; a última lista salva é exibida.",
     "codex.models.saved": "Seu modelo salvo não está no catálogo atual. Ele é mantido sem alteração automática.",
+    "codex.oauth.model_unavailable": "Este modelo não está disponível para sua conta ChatGPT na rota Codex. Selecione outro modelo.",
+    "codex.models.source_account": "Modelos disponíveis para sua conta ChatGPT conectada na rota Codex.",
     "codex.oauth.http_error": "OpenAI - Codex retornou HTTP {status}. Verifique o modelo selecionado e o acesso da sua conta.",
     "Batch Material Reuse Warning": "O vídeo {index} reutilizou {count} clipes de origem dos vídeos anteriores: os materiais disponíveis não são suficientes para evitar repetições com a ordem e a duração atuais.",
     "YouTube Audience": "Público do YouTube",
