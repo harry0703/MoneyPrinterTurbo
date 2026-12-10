@@ -21,11 +21,12 @@ import tempfile
 import time
 from typing import Callable, Iterator
 from uuid import uuid4
+import wave
 
 PREPARED_FORMATS = "mov,matroska,avi,mpegts,mpegvideo,ogg,flv,wav,mp3,flac,aac"
 AUDIO_SAMPLE_RATE = 48_000
 SCHEMA_VERSION = 1
-RENDERER_VERSION = "local-ffmpeg-v3"
+RENDERER_VERSION = "local-ffmpeg-v4"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 
 
@@ -167,6 +168,12 @@ def _tool_version(executable: str) -> str:
         return result.stdout.splitlines()[0]
     except (OSError, subprocess.SubprocessError, IndexError) as exc:
         raise ProjectError(f"working {executable} is required") from exc
+
+
+def _scene_frame_count(duration: float, fps: int) -> int:
+    # Recover the exact PCM sample count before rounding to a video frame.
+    sample_count = round(duration * AUDIO_SAMPLE_RATE)
+    return math.ceil(sample_count * fps / AUDIO_SAMPLE_RATE)
 
 
 def stage_graph(spec: dict) -> list[Stage]:
@@ -744,10 +751,7 @@ class VideoProject:
                 duration = self._read(Path(results[f"{scene['id']}:timing"]["path"]))[
                     "duration"
                 ]
-                # Recover the exact PCM sample count before rounding to a video frame.
-                sample_count = round(duration * AUDIO_SAMPLE_RATE)
-                frame_count = math.ceil(sample_count * settings.fps / AUDIO_SAMPLE_RATE)
-                scene_duration = frame_count / settings.fps
+                scene_duration = _scene_frame_count(duration, settings.fps) / settings.fps
                 # Cover the target in display coordinates before setting square pixels.
                 width, height = settings.width, settings.height
                 display_aspect = "if(gt(sar,0),dar,a)"
@@ -809,12 +813,36 @@ class VideoProject:
                         temporary / f"{index}.mp4",
                     )
                 listing = temporary / "concat.txt"
+                # Without an in point the list starts the video about 21 ms late, at
+                # the end of the first clip's AAC priming frame.
                 listing.write_text(
                     "".join(
-                        f"file '{index}.mp4'\n" for index in range(len(spec["scenes"]))
+                        f"file '{index}.mp4'\ninpoint 0\n"
+                        for index in range(len(spec["scenes"]))
                     ),
                     encoding="utf-8",
                 )
+                # A scene clip's AAC track has a priming frame before the scene and
+                # padding after it. Copied back to back they stay in the audio, and
+                # each scene's narration starts later than its footage. Join the
+                # scenes' PCM at their frame boundaries and encode it once instead.
+                narration = temporary / "narration.pcm"
+                frame_count = 0
+                with narration.open("wb") as joined:
+                    for scene_spec in spec["scenes"]:
+                        scene_id = scene_spec["id"]
+                        timing = self._read(Path(results[f"{scene_id}:timing"]["path"]))
+                        frame_count += _scene_frame_count(
+                            timing["duration"], settings.fps
+                        )
+                        # Stereo 16-bit PCM: four bytes for each sample time.
+                        end = 4 * round(frame_count * AUDIO_SAMPLE_RATE / settings.fps)
+                        with wave.open(results[f"{scene_id}:audio"]["path"], "rb") as pcm:
+                            while block := pcm.readframes(
+                                min(65536, (end - joined.tell()) // 4)
+                            ):
+                                joined.write(block)
+                        joined.write(bytes(end - joined.tell()))
                 self._run(
                     base
                     + [
@@ -824,8 +852,22 @@ class VideoProject:
                         "1",
                         "-i",
                         str(listing),
-                        "-c",
+                        "-f",
+                        "s16le",
+                        "-ar",
+                        str(AUDIO_SAMPLE_RATE),
+                        "-ac",
+                        "2",
+                        "-i",
+                        str(narration),
+                        "-map",
+                        "0:v:0",
+                        "-map",
+                        "1:a:0",
+                        "-c:v",
                         "copy",
+                        "-c:a",
+                        "aac",
                         "-movflags",
                         "+faststart",
                         str(output),
