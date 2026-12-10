@@ -847,6 +847,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "fluxionai",
                 "cheaperinference",
                 "requesty",
+                "together",
                 "futureinfra",
                 "yapi",
                 "opper",
@@ -869,8 +870,8 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "oneapi",
                 "litellm",
                 "groq",
-                "pollinations",
-            ],
+                "pollinations"
+                        ],
         )
         self.assertEqual(
             get_llm_provider("gemini").default_label,
