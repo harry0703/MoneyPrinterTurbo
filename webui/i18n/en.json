@@ -633,6 +633,18 @@
     "Confirm Infistar Charge Required": "Please confirm the Infistar video charge before generating.",
     "Infistar MiniMax Landscape Help": "The current MiniMax H3 route generates landscape footage. Portrait output uses the selected video fit mode to crop it or add black bars.",
     "Infistar Video API Key": "Infistar Video API Key",
-    "Infistar Video Base URL": "Infistar Video Base URL"
+    "Infistar Video Base URL": "Infistar Video Base URL",
+    "APIMODELS AI Video": "APIMODELS AI Video (Kling 4.0 / Wan 4.0 / Grok)",
+    "APIMODELS AI Video Help": "Generate 9:16 and 16:9 clips with Kling 4.0 Flash ($0.094/s), Kling 4.0 ($0.157/s), HappyWan, or $0.01/s Grok Video 1.5 Lite drafts via apimodels.app ($0.00 on failed tasks).",
+    "APIMODELS Video Key Help": "Independent video credentials usable with any LLM provider. [Get an API key](https://apimodels.app/console/api-keys).",
+    "APIMODELS Video Model": "Video Model",
+    "APIMODELS Video Specification": "Current specification: {seconds} seconds, {resolution}.",
+    "APIMODELS Video Invalid Model": "Select a supported APIMODELS video model before generating.",
+    "APIMODELS Video Billing Notice": "Each delivered clip is billed per second from your APIMODELS prepaid balance (failed tasks cost $0.00). Clips are generated one at a time until narration duration is covered.",
+    "Confirm APIMODELS Charge": "I understand APIMODELS video generation creates paid tasks",
+    "Please Enter the APIMODELS Video API Key": "Please enter the APIMODELS Video API key in material source settings.",
+    "Confirm APIMODELS Charge Required": "Please confirm the APIMODELS video charge before generating.",
+    "APIMODELS Video API Key": "APIMODELS Video API Key",
+    "APIMODELS Video Base URL": "APIMODELS Video Base URL"
   }
 }

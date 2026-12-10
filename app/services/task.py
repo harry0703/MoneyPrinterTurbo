@@ -18,6 +18,7 @@ from app.models import const
 from app.models.schema import VideoConcatMode, VideoParams
 from app.services import bgm as bgm_service
 from app.services import (
+    apimodels_video,
     elevenlabs_music,
     infistar_video,
     llm,
@@ -98,7 +99,7 @@ _VIDEO_MUSIC_PROVIDERS = {
 _SUPPORTED_VIDEO_SOURCES = frozenset({
     "pexels", "pixabay", "coverr", "local", "wavespeed",
     "volcengine_seedance", "ofox", "metaso_minimax", "muapi",
-    "loomloom", "openai_image", "infistar",
+    "loomloom", "openai_image", "infistar", "apimodels",
 })
 
 
@@ -889,6 +890,13 @@ def get_video_materials(
                 details=details,
             )
             return None
+        except apimodels_video.ApimodelsVideoError as exc:
+            remote_task_id = str(exc.task_id or "").strip()
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"apimodels_task_id": remote_task_id} if remote_task_id else None,
+            )
+            return None
         except infistar_video.InfistarVideoError as exc:
             remote_task_id = str(exc.task_id or "").strip()
             _mark_task_failed(
@@ -1564,6 +1572,16 @@ def _run_pipeline(
             "Volcano Engine Seedance requires an Ark API key",
         )
 
+    if stop_at in {"materials", "video"} and params.video_source == "apimodels":
+        try:
+            if not apimodels_video.is_enabled():
+                raise apimodels_video.ApimodelsVideoError("APIMODELS video generation requires an API key")
+            apimodels_video.model_id()
+            if params.video_aspect not in {"16:9", "9:16"}:
+                raise apimodels_video.ApimodelsVideoError("APIMODELS video supports 16:9 and 9:16")
+        except apimodels_video.ApimodelsVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
     if stop_at in {"materials", "video"} and params.video_source == "infistar":
         try:
             if not infistar_video.is_enabled():
@@ -1571,6 +1589,13 @@ def _run_pipeline(
             infistar_video.model_id()
             if params.video_aspect not in {"16:9", "9:16"}:
                 raise infistar_video.InfistarVideoError("Infistar video currently supports 16:9 and 9:16")
+        except apimodels_video.ApimodelsVideoError as exc:
+            remote_task_id = str(exc.task_id or "").strip()
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"apimodels_task_id": remote_task_id} if remote_task_id else None,
+            )
+            return None
         except infistar_video.InfistarVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 

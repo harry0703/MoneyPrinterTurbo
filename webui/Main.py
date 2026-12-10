@@ -48,6 +48,7 @@ from app.models.schema import (
 from app.services import bgm as bgm_service
 from app.services import material_upload as material_upload_service
 from app.services import (
+    apimodels_video,
     cache_manager,
     llm,
     loomloom,
@@ -142,6 +143,7 @@ VIDEO_SOURCE_GROUPS = {
         "infistar",
         "wavespeed",
         "muapi",
+        "apimodels",
     ),
     "ai_image": ("openai_image",),
     "local": ("local",),
@@ -776,6 +778,7 @@ def _initialize_session_state():
         "ofox_confirm_charge": False,
         "metaso_minimax_confirm_charge": False,
         "muapi_confirm_charge": False,
+        "apimodels_confirm_charge": False,
         # AI 视频按素材段计费，默认只生成一段，用户确认效果后再主动增加数量。
         "loomloom_video_scene_count": _saved_ui_number(
             "loomloom_video_scene_count",
@@ -4079,6 +4082,28 @@ def _render_settings_dialog():
                     muapi_resolution.strip() or muapi.DEFAULT_RESOLUTION,
                 )
 
+                st.divider()
+                st.markdown(f"**{tr('APIMODELS AI Video')}**")
+                st.caption(tr("APIMODELS Video Key Help"))
+                apimodels_video_key = st.text_input(
+                    tr("APIMODELS Video API Key"),
+                    value=str(config.app.get("apimodels_video_api_key", "") or ""),
+                    type="password",
+                    key="apimodels_video_api_key_input",
+                )
+                _set_runtime_config(
+                    "app", "apimodels_video_api_key", apimodels_video_key.strip()
+                )
+                apimodels_video_base_url = st.text_input(
+                    tr("APIMODELS Video Base URL"),
+                    value=str(config.app.get("apimodels_video_base_url", "") or ""),
+                    placeholder=apimodels_video.DEFAULT_BASE_URL,
+                    key="apimodels_video_base_url_input",
+                )
+                _set_runtime_config(
+                    "app", "apimodels_video_base_url", apimodels_video_base_url.strip()
+                )
+
 
             with st.container(border=True):
                 st.markdown(f"#### {tr('AI Image Generation APIs')}")
@@ -5262,6 +5287,7 @@ def _render_video_settings(panel, params):
                 "ofox": tr("OFox AI Video"),
                 "metaso_minimax": tr("Metaso MiniMax H3"),
                 "muapi": tr("MuAPI AI Video"),
+                "apimodels": tr("APIMODELS AI Video"),
                 "loomloom": tr("Shengsuan Cloud AI Video"),
                 "openai_image": tr("OpenAI Compatible Text-to-Image"),
                 "local": tr("Local file"),
@@ -5296,6 +5322,9 @@ def _render_video_settings(panel, params):
             if params.video_source == "infistar":
                 st.caption(tr("Infistar AI Video Help"))
                 selected_infistar_model = _render_infistar_model_selector()
+            if params.video_source == "apimodels":
+                st.caption(tr("APIMODELS AI Video Help"))
+                selected_apimodels_model = _render_apimodels_model_selector()
             if params.video_source == "wavespeed":
                 st.caption(tr("WaveSpeed AI Video Help"))
             if params.video_source == "volcengine_seedance":
@@ -5476,6 +5505,8 @@ def _render_video_settings(panel, params):
             if params.video_source == "infistar":
                 # 每种模型先提供实测的固定规格；不把被 API 拒绝的时长发往付费接口。
                 video_clip_durations = [infistar_video.MODELS.get(selected_infistar_model, {"seconds": 5})["seconds"]]
+            elif params.video_source == "apimodels":
+                video_clip_durations = [apimodels_video.MODELS.get(selected_apimodels_model, {"seconds": 5})["seconds"]]
             elif params.video_source == "metaso_minimax":
                 video_clip_durations = list(
                     range(
@@ -5610,6 +5641,9 @@ def _render_video_settings(panel, params):
             if params.video_source == "infistar":
                 st.warning(tr("Infistar Video Billing Notice"))
                 st.checkbox(tr("Confirm Infistar Charge"), key="infistar_confirm_charge")
+            if params.video_source == "apimodels":
+                st.warning(tr("APIMODELS Video Billing Notice"))
+                st.checkbox(tr("Confirm APIMODELS Charge"), key="apimodels_confirm_charge")
             if params.video_source == "ofox":
                 _render_ofox_video_settings(params)
             if params.video_source == "metaso_minimax":
@@ -5699,6 +5733,34 @@ def _render_infistar_model_selector():
         st.caption(tr("Infistar Video Specification").format(seconds=profile["seconds"], size=profile["size"]))
         if model == "MiniMax-H3":
             st.info(tr("Infistar MiniMax Landscape Help"))
+    return model
+
+
+def _render_apimodels_model_selector():
+    snapshot = config.snapshot_config_with_pending(config.app)
+    configured = str(snapshot.get("apimodels_video_model", "") or apimodels_video.DEFAULT_MODEL)
+    options = list(apimodels_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("APIMODELS Video Invalid Model"))
+    model = stable_selectbox(
+        tr("APIMODELS Video Model"),
+        options=options,
+        default_value=configured,
+        key="apimodels_video_model_select",
+        format_func=lambda value: apimodels_video.MODELS.get(value, {"label": value})["label"],
+    )
+    if st.session_state.get("apimodels_previous_video_model") != model:
+        st.session_state["apimodels_confirm_charge"] = False
+        st.session_state["apimodels_previous_video_model"] = model
+    _set_runtime_config("app", "apimodels_video_model", model)
+    profile = apimodels_video.MODELS.get(model)
+    if profile:
+        st.caption(
+            tr("APIMODELS Video Specification").format(
+                seconds=profile["seconds"], resolution=profile["resolution"]
+            )
+        )
     return model
 
 
@@ -8148,6 +8210,7 @@ def _render_generation_controls(
 
         if params.video_source not in [
             "infistar",
+            "apimodels",
             "pexels",
             "pixabay",
             "coverr",
@@ -8271,6 +8334,23 @@ def _render_generation_controls(
             _remove_active_generation_task(task_id)
             st.error(tr("Confirm MuAPI Charge Required"))
             st.stop()
+
+        if params.video_source == "apimodels":
+            try:
+                snapshot = config.snapshot_config_with_pending(config.app)
+                if not apimodels_video.is_enabled(snapshot):
+                    raise apimodels_video.ApimodelsVideoError(
+                        tr("Please Enter the APIMODELS Video API Key")
+                    )
+                apimodels_video.model_id(snapshot)
+                if not st.session_state.get("apimodels_confirm_charge", False):
+                    raise apimodels_video.ApimodelsVideoError(
+                        tr("Confirm APIMODELS Charge Required")
+                    )
+            except apimodels_video.ApimodelsVideoError as exc:
+                _remove_active_generation_task(task_id)
+                st.error(str(exc))
+                st.stop()
 
         if params.video_source == "openai_image" and not material.is_openai_image_enabled(
             config.snapshot_config_with_pending(config.app)

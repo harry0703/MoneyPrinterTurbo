@@ -23,6 +23,7 @@ from PIL import Image, UnidentifiedImageError
 from app.config import config
 from app.models.schema import ImageMotion, MaterialInfo, VideoAspect, VideoConcatMode
 from app.services import (
+    apimodels_video,
     infistar_video,
     material_cache,
     material_upload,
@@ -2206,6 +2207,14 @@ def download_videos(
     elif material_directory and not os.path.isdir(material_directory):
         material_directory = ""
 
+    if source == "apimodels":
+        return _download_videos_apimodels_on_demand(
+            task_id=task_id,
+            search_terms=search_terms,
+            video_aspect=video_aspect,
+            audio_duration=audio_duration,
+            max_clip_duration=max_clip_duration,
+        )
     if source == "infistar":
         return _download_videos_infistar_on_demand(
             task_id=task_id, search_terms=search_terms, video_aspect=video_aspect,
@@ -3097,6 +3106,41 @@ def _download_videos_infistar_on_demand(
                 break
             item = infistar_video.generate_video(
                 search_term=term, video_aspect=video_aspect,
+                output_dir=utils.task_dir(task_id),
+            )
+            paths.append(item.url)
+            sources.append(_material_source_record(item, item.url))
+            covered += min(clip_duration, item.duration)
+    finally:
+        _persist_material_sources(task_id, sources)
+    return paths
+
+
+def _download_videos_apimodels_on_demand(
+    *, task_id, search_terms, video_aspect, audio_duration, max_clip_duration,
+):
+    """Generate billable APIMODELS clips one by one until narration duration is covered."""
+    try:
+        required = float(audio_duration)
+        clip_duration = int(max_clip_duration)
+    except (ValueError, TypeError, OverflowError) as exc:
+        raise apimodels_video.ApimodelsVideoError(
+            "APIMODELS duration must be finite and positive"
+        ) from exc
+    if not math.isfinite(required) or clip_duration <= 0:
+        raise apimodels_video.ApimodelsVideoError(
+            "APIMODELS duration must be finite and positive"
+        )
+    paths = []
+    sources = []
+    covered = 0.0
+    try:
+        for term in search_terms:
+            if covered >= required:
+                break
+            item = apimodels_video.generate_video(
+                search_term=term,
+                video_aspect=video_aspect,
                 output_dir=utils.task_dir(task_id),
             )
             paths.append(item.url)

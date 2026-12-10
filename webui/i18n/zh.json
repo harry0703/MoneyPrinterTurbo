@@ -633,6 +633,18 @@
     "Confirm Infistar Charge Required": "请先确认无限星河视频生成费用。",
     "Infistar MiniMax Landscape Help": "MiniMax H3 当前线路生成横屏素材。选择竖屏成片时，将按“素材画面适配”设置裁剪或留黑边。",
     "Infistar Video API Key": "无限星河视频 API Key",
-    "Infistar Video Base URL": "无限星河视频 Base URL"
+    "Infistar Video Base URL": "无限星河视频 Base URL",
+    "APIMODELS AI Video": "APIMODELS AI 视频（可灵 Kling 4.0 / 万相 4.0 / Grok）",
+    "APIMODELS AI Video Help": "通过 apimodels.app 调用 Kling 4.0 Flash（$0.094/秒）、Kling 4.0（$0.157/秒）、HappyWan 或 $0.01/秒 Grok 1.5 Lite 草稿（失败任务计 $0.00）。",
+    "APIMODELS Video Key Help": "视频服务独立配置，可搭配任意大模型使用。[获取 API Key](https://apimodels.app/console/api-keys)。",
+    "APIMODELS Video Model": "视频模型",
+    "APIMODELS Video Specification": "当前规格：{seconds} 秒、{resolution}。",
+    "APIMODELS Video Invalid Model": "请先选择支持的 APIMODELS 视频模型。",
+    "APIMODELS Video Billing Notice": "每段成功交付的视频按秒从 APIMODELS 按量余额扣费（失败计 $0.00）。系统逐段按需生成，凑够配音时长即停止。",
+    "Confirm APIMODELS Charge": "我已了解 APIMODELS 视频生成会创建付费任务",
+    "Please Enter the APIMODELS Video API Key": "请在素材源设置中填写 APIMODELS 视频 API Key。",
+    "Confirm APIMODELS Charge Required": "请先确认 APIMODELS 视频生成费用。",
+    "APIMODELS Video API Key": "APIMODELS 视频 API Key",
+    "APIMODELS Video Base URL": "APIMODELS 视频 Base URL"
   }
 }
