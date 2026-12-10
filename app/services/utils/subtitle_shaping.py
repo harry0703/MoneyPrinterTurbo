@@ -1,11 +1,12 @@
-"""阿拉伯字母字幕的整形（shaping）适配层。
+"""复杂文字（阿拉伯字母与天城文）字幕的整形（shaping）适配层。
 
 阿拉伯文、波斯文、乌尔都文等阿拉伯字母文字必须先按上下文选择字形、连写，
-再从右到左排版，才能正确显示；元音符号也要由 OpenType 规则定位到所属字母上。
-Pillow 只有在带 Raqm 构建时才会整形，而 Windows 等常见安装没有 Raqm，
-于是字母断开、顺序颠倒、元音符号错位。
+再从右到左排版，才能正确显示；天城文（印地语、马拉地语、梵语、尼泊尔语等）
+同样需要 OpenType GSUB/GPOS 整形来完成前置元音符号（如 ि）重排、连字（如 क्ष）
+以及上下附标定位。Pillow 只有在带 Raqm 构建时才会整形，而 Windows 等常见安装
+没有 Raqm，导致阿拉伯字母断开倒序、天城文元音错位与连字失效。
 
-这里把含阿拉伯字母的字幕交给 khatt（HarfBuzz 整形 + FreeType 光栅化，
+这里把含阿拉伯字母或天城文的字幕交给 khatt（HarfBuzz 整形 + FreeType 光栅化，
 由 wheel 自带，不依赖系统库）测量和绘制；khatt 从不调用 Pillow 的文字排版，
 因此无论 Pillow 是否带 Raqm，结果都一致，也不会出现二次整形。
 其他语言仍走 MoviePy 原生 TextClip，渲染结果保持不变。
@@ -13,8 +14,11 @@ Pillow 只有在带 Raqm 构建时才会整形，而 Windows 等常见安装没�
 
 from __future__ import annotations
 
+import os
+import sys
 import unicodedata
 from collections.abc import Iterable
+from pathlib import Path
 
 import khatt
 from khatt.fonts import font_path as khatt_font_path
@@ -32,6 +36,30 @@ _ARABIC_SCRIPT_RANGES = (
     (0xFE70, 0xFEFC),
 )
 
+# 天城文（Devanagari）Unicode 区块：基本区、扩展区及扩展-A。
+_DEVANAGARI_SCRIPT_RANGES = (
+    (0x0900, 0x097F),
+    (0xA8E0, 0xA8FF),
+    (0x11B00, 0x11B5F),
+)
+
+_DEVANAGARI_FONT_NAMES = (
+    "NotoSansDevanagari-Regular.ttf",
+    "NotoSansDevanagari-Bold.ttf",
+    "NotoSerifDevanagari-Regular.ttf",
+    "Nirmala.ttc",
+    "Nirmala.ttf",
+    "mangal.ttf",
+    "Mangal.ttf",
+    "kokila.ttf",
+    "utsaah.ttf",
+    "aparaj.ttf",
+    "Lohit-Devanagari.ttf",
+    "Devanagari Sangam MN.ttc",
+    "DevanagariMT.ttc",
+    "Kohinoor.ttc",
+)
+
 # 方向标记：不可见，只决定一行文字作为段落的方向。
 RLM = "‏"
 LRM = "‎"
@@ -41,17 +69,30 @@ LRM = "‎"
 FALLBACK_FONT = "noto-naskh"
 
 
-def _is_arabic_char(char: str) -> bool:
-    # 只看字母、标记和符号（L/M/S 类）：阿拉伯逗号、问号和阿拉伯-印度数字
-    # 也被迪维希语（Thaana）、叙利亚文和 N'Ko 共用，不能据此判定为阿拉伯字母。
+def _in_ranges(char: str, ranges: tuple[tuple[int, int], ...]) -> bool:
+    # 只看字母、标记和符号（L/M/S 类）：共享标点（如阿拉伯逗号/问号或天城文
+    # 句号 danda）以及纯数字不应单独触发复杂文字整形。
+    code = ord(char)
     return unicodedata.category(char)[0] in "LMS" and any(
-        start <= ord(char) <= end for start, end in _ARABIC_SCRIPT_RANGES
+        start <= code <= end for start, end in ranges
     )
 
 
+def _is_arabic_char(char: str) -> bool:
+    return _in_ranges(char, _ARABIC_SCRIPT_RANGES)
+
+
+def _is_devanagari_char(char: str) -> bool:
+    return _in_ranges(char, _DEVANAGARI_SCRIPT_RANGES)
+
+
 def needs_shaping(text: str | None) -> bool:
-    """文本是否包含需要整形的阿拉伯字母。"""
-    return any(_is_arabic_char(char) for char in text or "")
+    """文本是否包含需要整形的复杂文字（阿拉伯字母或天城文）。"""
+    return any(_is_arabic_char(char) or _is_devanagari_char(char) for char in text or "")
+
+
+def _has_rtl_chars(text: str) -> bool:
+    return any(unicodedata.bidirectional(char) in ("R", "AL") for char in text)
 
 
 def is_rtl_paragraph(text: str) -> bool:
@@ -68,35 +109,111 @@ def is_rtl_paragraph(text: str) -> bool:
 def direction_mark(text: str) -> str:
     """与 ``text`` 段落方向一致的方向标记。
 
-    khatt 把每一行当作独立段落，按行首第一个强方向字符判断方向。自动折出的
-    行必须沿用原段落的方向，否则以英文或数字开头的行词序会颠倒，所以每行
-    前面都加上这个标记。
+    khatt 把每一行当作独立段落，按行首第一个强方向字符判断方向。仅当段落
+    内包含从右到左字符时才需要注入方向标记，避免纯从左到右字幕（如天城文）
+    引入不可见方向控制符。
     """
+    if not _has_rtl_chars(text):
+        return ""
     return RLM if is_rtl_paragraph(text) else LRM
+
+
+def _system_devanagari_font_dirs() -> list[Path]:
+    dirs: list[Path] = []
+    if sys.platform == "win32":
+        windir = Path(os.environ.get("WINDIR", r"C:\Windows"))
+        dirs.append(windir / "Fonts")
+    elif sys.platform == "darwin":
+        dirs.extend(
+            [
+                Path("/System/Library/Fonts/Supplemental"),
+                Path("/System/Library/Fonts"),
+                Path("/Library/Fonts"),
+            ]
+        )
+    else:
+        dirs.extend(
+            [
+                Path("/usr/share/fonts/truetype/noto"),
+                Path("/usr/share/fonts/opentype/noto"),
+                Path("/usr/share/fonts/noto"),
+                Path("/usr/share/fonts/truetype/lohit-devanagari"),
+                Path("/usr/share/fonts/truetype/freefont"),
+                Path("/usr/share/fonts"),
+            ]
+        )
+    return dirs
+
+
+def _find_devanagari_fallback_font(
+    missing_devanagari: str, extra_dirs: Iterable[str | Path] = ()
+) -> str | None:
+    """在本地字体目录或系统字体目录中查找能绘制缺失天城文字符的字体。"""
+    search_dirs: list[Path] = []
+    for raw_dir in extra_dirs:
+        if raw_dir:
+            path = Path(raw_dir)
+            if path not in search_dirs:
+                search_dirs.append(path)
+    for sys_dir in _system_devanagari_font_dirs():
+        if sys_dir not in search_dirs:
+            search_dirs.append(sys_dir)
+
+    seen: set[Path] = set()
+    for directory in search_dirs:
+        if not directory.is_dir():
+            continue
+        for name in _DEVANAGARI_FONT_NAMES:
+            candidate = directory / name
+            if candidate in seen or not candidate.is_file():
+                continue
+            seen.add(candidate)
+            try:
+                if not khatt.missing_characters(missing_devanagari, str(candidate)):
+                    return str(candidate)
+            except (KeyError, ValueError, OSError):
+                continue
+    return None
 
 
 def resolve_font(font_path: str, text: str) -> tuple[str, bool]:
     """返回实际用于绘制 ``text`` 的字体文件，以及是否改用了后备字体。
 
-    只在所选字体缺少阿拉伯字母字形时才回退；缺少的若只是表情符号等
+    只在所选字体缺少阿拉伯字母或天城文字形时才回退；缺少的若只是表情符号等
     其他字符，保持用户选择的字体，由 khatt 按原有方式跳过并给出警告。
     """
     try:
         missing = khatt.missing_characters(text, font_path)
     except (KeyError, ValueError) as exc:
         # 字体文件不存在或 khatt 无法读取时，仍然保证字幕可读。
+        if any(_is_devanagari_char(char) for char in text) and not any(
+            _is_arabic_char(char) for char in text
+        ):
+            devanagari_sample = "".join(char for char in text if _is_devanagari_char(char))
+            fallback = _find_devanagari_fallback_font(devanagari_sample)
+            if fallback:
+                logger.warning(
+                    f"cannot check subtitle font glyphs, using {Path(fallback).name}: {exc}"
+                )
+                return fallback, True
         logger.warning(f"cannot check subtitle font glyphs, using {FALLBACK_FONT}: {exc}")
         return str(khatt_font_path(FALLBACK_FONT)), True
     if any(_is_arabic_char(char) for char in missing):
         return str(khatt_font_path(FALLBACK_FONT)), True
+    missing_devanagari = "".join(char for char in missing if _is_devanagari_char(char))
+    if missing_devanagari:
+        extra_dirs = (Path(font_path).parent,) if font_path else ()
+        fallback = _find_devanagari_fallback_font(missing_devanagari, extra_dirs=extra_dirs)
+        if fallback:
+            return fallback, True
     return font_path, False
 
 
 def fallback_fonts(shaped_font: str, font_path: str) -> list[str]:
-    """绘制阿拉伯字母字幕时，``shaped_font`` 画不出的字符改用哪些字体。
+    """绘制整形字幕时，``shaped_font`` 画不出的字符改用哪些字体。
 
-    改用后备字体时，同一条字幕中后备字体没有的字符（例如阿拉伯文后面的
-    中文）仍由用户所选字体绘制，khatt 按字符逐段回退，不会丢字。
+    改用后备字体时，同一条字幕中后备字体没有的字符（例如阿拉伯文或天城文
+    后面的中文）仍由用户所选字体绘制，khatt 按字符逐段回退，不会丢字。
     """
     if not font_path or shaped_font == font_path:
         return []
@@ -108,7 +225,7 @@ def fallback_fonts(shaped_font: str, font_path: str) -> list[str]:
 
 
 def video_font(font_path: str, subtitles: Iterable[str]) -> str:
-    """为一条视频的全部阿拉伯字母字幕确定同一个字体。
+    """为一条视频的全部整形字幕确定同一个字体。
 
     逐条字幕各自选择字体时，同一视频中的字幕可能在两种字体之间来回切换，
     因此按全部字幕一次确定；字体回退和无法绘制的字符各提示一次。
@@ -118,17 +235,25 @@ def video_font(font_path: str, subtitles: Iterable[str]) -> str:
         return font_path
     font, fell_back = resolve_font(font_path, text)
     if fell_back:
-        logger.warning(
-            f"subtitle font has no Arabic-script glyphs, using {FALLBACK_FONT} "
-            f"for Arabic-script subtitles: {font_path}"
-        )
+        if any(_is_arabic_char(char) for char in text) and font == str(
+            khatt_font_path(FALLBACK_FONT)
+        ):
+            logger.warning(
+                f"subtitle font has no Arabic-script glyphs, using {FALLBACK_FONT} "
+                f"for Arabic-script subtitles: {font_path}"
+            )
+        else:
+            logger.warning(
+                f"subtitle font has no Devanagari glyphs, using {Path(font).name} "
+                f"for Devanagari subtitles: {font_path}"
+            )
     skipped = khatt.missing_characters(
         text, font, fallback_fonts=fallback_fonts(font, font_path)
     )
     if skipped:
         # 例如表情符号：后备字体和所选字体都没有这些字形，绘制时会被跳过。
         logger.warning(
-            "characters in Arabic-script subtitles that the subtitle font cannot "
+            "characters in shaped subtitles that the subtitle font cannot "
             f"draw are skipped: {''.join(skipped[:20])}"
         )
     return font
