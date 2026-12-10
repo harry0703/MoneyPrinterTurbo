@@ -708,6 +708,14 @@ LLM_PROVIDER_REGISTRY = (
         default_base_url="https://api.inference.net/v1",
         model_docs_url="https://inference.net/models",
     ),
+    LLMProviderSpec(
+        "atlara",
+        "Atlara",
+        api_key_url="https://cloud.atlara.ai",
+        default_model="DeepSeek-V4.1-Flash",
+        default_base_url="https://api.atlara.ai/v1",
+        model_docs_url="https://cloud.atlara.ai/docs",
+    ),
     # 本地部署与通用网关
     LLMProviderSpec(
         "ollama",

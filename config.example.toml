@@ -595,6 +595,13 @@ inference_net_api_key = ""
 inference_net_base_url = ""
 inference_net_model_name = ""
 
+# Atlara, a local-first OpenAI-compatible API (open models on your own computer, plus DeepSeek, Qwen, Claude, GPT, Gemini and more in the cloud).
+# API key: https://cloud.atlara.ai (dashboard, API keys)
+# Docs and model list: https://cloud.atlara.ai/docs
+atlara_api_key = ""
+atlara_base_url = ""
+atlara_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
