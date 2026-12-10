@@ -765,6 +765,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             inference_net.model_docs_url, "https://inference.net/models"
         )
+        atlara = get_llm_provider("atlara")
+        self.assertEqual(atlara.default_model, "DeepSeek-V4.1-Flash")
+        self.assertEqual(atlara.default_base_url, "https://api.atlara.ai/v1")
+        self.assertEqual(atlara.adapter, "openai_compatible")
+        self.assertTrue(atlara.requires_api_key)
+        self.assertEqual(atlara.api_key_url, "https://cloud.atlara.ai")
+        self.assertEqual(atlara.model_docs_url, "https://cloud.atlara.ai/docs")
         iflytek = get_llm_provider("iflytek")
         self.assertEqual(iflytek.default_model, "spark-x2.5")
         self.assertEqual(
@@ -864,6 +871,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "impact_relay",
                 "brocoding",
                 "inference_net",
+                "atlara",
                 "ollama",
                 "claude_code",
                 "oneapi",
