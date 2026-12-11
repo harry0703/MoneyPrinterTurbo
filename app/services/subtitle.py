@@ -119,10 +119,21 @@ def create(
             continue
 
         if word_level:
+            # Whisper can align several words to the same instant. Carry their
+            # original spacing into the next visible cue, or the last one in the segment.
+            first_cue = len(subtitles)
+            pending = ""
             for word in segment.words:
-                cleaned_word = word.word.strip()
-                if cleaned_word:
-                    recognized(cleaned_word, word.start, word.end)
+                pending += word.word
+                if round(word.end * 1000) <= round(word.start * 1000):
+                    continue
+                recognized(pending, word.start, word.end)
+                pending = ""
+            if pending.strip():
+                if len(subtitles) > first_cue:
+                    subtitles[-1]["msg"] += pending.rstrip()
+                else:
+                    recognized(pending, segment.start, segment.end)
             continue
 
         words_idx = 0
