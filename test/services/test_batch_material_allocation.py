@@ -163,6 +163,18 @@ def test_single_output_preserves_existing_selection(render_batch):
     assert result.warnings == []
 
 
+@pytest.mark.parametrize("match", [True, False])
+def test_modelflare_batch_allocates_each_paid_clip_before_reuse(render_batch, match):
+    sources = {"first.mp4": ("kite", 5), "second.mp4": ("waves", 5)}
+    result = render_batch(sources=sources, duration=2.5, count=2, source="modelflare", match=match)
+    selected = [name for item in result.selections for name in item["local_files"]]
+    if match:
+        assert selected == ["first.mp4", "second.mp4"]
+    else:
+        assert sorted(selected) == ["first.mp4", "second.mp4"]
+    assert not result.warnings
+
+
 def test_generated_video_sources_do_not_receive_batch_allocation(tmp_path):
     for source in ("wavespeed", "loomloom", "volcengine_seedance"):
         with (

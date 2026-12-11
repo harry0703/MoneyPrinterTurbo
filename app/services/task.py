@@ -1,16 +1,18 @@
+import hashlib
 import json
 import math
 import os
-import re
 import socket
 import tempfile
 import threading
 import time
 from concurrent.futures import CancelledError, Future, ThreadPoolExecutor
+from contextlib import contextmanager
 from functools import partial
 from os import path
 from uuid import uuid4
 
+from filelock import FileLock, Timeout as FileLockTimeout
 from loguru import logger
 
 from app.config import config
@@ -18,22 +20,27 @@ from app.models import const
 from app.models.schema import VideoConcatMode, VideoParams
 from app.services import bgm as bgm_service
 from app.services import (
+    aigei,
     codex_image,
     codex_oauth,
     elevenlabs_music,
     generation_progress,
     infistar_video,
+    hiapi_video,
     jalapeno_video,
+    modelflare_video,
     llm,
     loomloom,
     material,
     metaso_minimax,
     muapi,
     ofox,
+    render_backend,
     sonilo,
     subtitle,
     task_artifacts,
     twelvelabs,
+    useapi,
     video,
     volcengine_seedance,
     voice,
@@ -42,6 +49,10 @@ from app.services import upload_post
 from app.services import state as sm
 from app.utils import file_security, utils
 from app.utils.subtitle_writer import staged_subtitle_file
+
+
+# 渲染入口固定走接口；当前只有本地 MoviePy 实现，行为与直接调用一致。
+_render_backend = render_backend.LocalMoviePyBackend()
 
 
 # 发布请求最长可等待数分钟，不能继续占用视频生成任务的并发名额。
@@ -67,6 +78,7 @@ _CROSS_POST_STATE_WRITE_ATTEMPTS = 3
 _CROSS_POST_STATE_RETRY_DELAY_SECONDS = 0.1
 _TASK_FAILURE_STATE_WRITE_ATTEMPTS = 3
 _TASK_FAILURE_STATE_RETRY_DELAY_SECONDS = 0.1
+_TASK_DIRECTORY_PROBE_SECONDS = 0.5
 _LOOMLOOM_STATE_WRITE_ATTEMPTS = 3
 _LOOMLOOM_STATE_RETRY_DELAY_SECONDS = 0.1
 _INTERRUPTED_CROSS_POST_ERROR = (
@@ -100,9 +112,10 @@ _VIDEO_MUSIC_PROVIDERS = {
 
 
 _SUPPORTED_VIDEO_SOURCES = frozenset({
-    "pexels", "pixabay", "coverr", "local", "wavespeed",
-    "volcengine_seedance", "ofox", "metaso_minimax", "muapi",
-    "loomloom", "openai_image", "codex_image", "infistar", "jalapeno",
+    "pexels", "pixabay", "coverr", "aigei", "local", "wavespeed",
+    "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
+    "loomloom", "openai_image", "codex_image", "useapi_image", "infistar",
+    "jalapeno", "modelflare", "hiapi",
 })
 
 
@@ -117,6 +130,103 @@ def _get_video_music_prompt(params: VideoParams) -> str:
     if params.bgm_type == "sonilo" and not prompt:
         prompt = str(params.sonilo_bgm_prompt or "").strip()
     return prompt
+
+
+class TaskDirectoryLockError(RuntimeError):
+    """A task's directory lock was not taken.
+
+    ``held`` is True when another process holds it, and False when the lock
+    could not be created or opened at all.
+    """
+
+    def __init__(self, lock_file: str, cause: Exception):
+        self.lock_file = lock_file
+        self.held = isinstance(cause, FileLockTimeout)
+        reason = (
+            "another process holds it"
+            if self.held
+            else f"{type(cause).__name__}: {cause}"
+        )
+        super().__init__(f"cannot lock the task directory with {lock_file}: {reason}")
+
+
+def task_lock_directory() -> str:
+    """Where the directory locks of all tasks are kept.
+
+    It is inside the task root, so a setup that can write its tasks can also
+    lock them, for example one whose storage root is read-only. The leading dot
+    keeps it out of the task list, and it is never the directory of a task,
+    because task IDs are UUIDs.
+    """
+    return path.join(utils.storage_dir("tasks"), ".locks")
+
+
+@contextmanager
+def task_directory_lock(task_id: str, timeout: float = 0):
+    """Hold a task's directory against other processes inside the ``with`` block.
+
+    A queue worker holds it while it runs the task. The lock belongs to the
+    operating system: it is gone as soon as the holding process is killed, and
+    still held while that process is only paused.
+
+    Raises TaskDirectoryLockError, and does not run the block, when the lock
+    is not taken.
+    """
+    # Task IDs reach the delete endpoint as request input; never let one
+    # choose the file name.
+    name = hashlib.sha256(task_id.encode("utf-8")).hexdigest()
+    lock_file = path.join(task_lock_directory(), f"{name}.lock")
+    try:
+        # Creating the directory is part of taking the lock. It fails when the
+        # task root is not writable, and has to end like any other failure.
+        os.makedirs(path.dirname(lock_file), exist_ok=True)
+        lock = FileLock(lock_file)
+        lock.acquire(timeout=timeout)
+    except (FileLockTimeout, OSError) as exc:
+        raise TaskDirectoryLockError(lock_file, exc) from exc
+    try:
+        yield
+    finally:
+        lock.release()
+        try:
+            os.remove(lock_file)
+        except OSError:
+            pass
+
+
+def is_task_directory_held(task_id: str) -> bool:
+    """Whether a worker process can still write the task's directory.
+
+    Every deletion entry point asks this before removing files. A task can be
+    failed because its worker stopped renewing its queue slot; a worker that
+    was paused rather than killed still holds the directory and writes it
+    again when it resumes. Once the directory is free it stays free: a task in
+    a final state is never handed to a worker again.
+    """
+    try:
+        # A concurrent deletion of the same task asks the same question and
+        # holds the lock only for that instant, so wait that out instead of
+        # refusing.
+        with task_directory_lock(task_id, timeout=_TASK_DIRECTORY_PROBE_SECONDS):
+            return False
+    except TaskDirectoryLockError as exc:
+        if exc.held:
+            return True
+        # This process cannot create or open the lock. A worker runs a task
+        # only while it holds that lock, and its lock file stays in place for
+        # as long as it does. So with no lock file there is no worker to wait
+        # for, and a task root that is not writable must not make every
+        # task undeletable. A lock file that exists but cannot be opened may
+        # belong to a live worker.
+        try:
+            os.lstat(exc.lock_file)
+        except (FileNotFoundError, NotADirectoryError):
+            logger.warning(f"deleting without the directory lock: {exc}")
+            return False
+        except OSError:
+            pass
+        logger.error(f"cannot tell whether a worker holds the task: {exc}")
+        return True
 
 
 def is_task_busy(task: dict | None) -> bool:
@@ -396,15 +506,14 @@ def generate_terms(task_id, params, video_script):
             match_script_order=params.match_materials_to_script,
         )
     else:
+        # Delimiter-only input must not reach paid reranking or material search.
         if isinstance(video_terms, str):
-            video_terms = [term.strip() for term in re.split(r"[,，]", video_terms)]
+            video_terms = utils.split_comma_separated_terms(video_terms)
         elif isinstance(video_terms, list):
             video_terms = [term.strip() for term in video_terms]
+            video_terms = [term for term in video_terms if term]
         else:
             raise ValueError("video_terms must be a string or a list of strings.")
-
-        # Delimiter-only input must not reach paid reranking or material search.
-        video_terms = [term for term in video_terms if term]
 
         logger.debug(f"video terms: {utils.to_json(video_terms)}")
 
@@ -734,6 +843,7 @@ def get_video_materials(
     loomloom_video_request: loomloom.LoomLoomConfirmedVideoRequest | None = None,
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context: codex_image.CodexImageContext | None = None,
+    hiapi_video_settings: hiapi_video.VideoSettings | None = None,
 ):
     if params.video_source == "local":
         logger.info("\n\n## preprocess local materials")
@@ -821,6 +931,8 @@ def get_video_materials(
         )
         if params.video_source == "codex_image":
             generation_options["codex_image_context"] = codex_image_context
+        if params.video_source == "hiapi" and hiapi_video_settings is not None:
+            generation_options["hiapi_video_settings"] = hiapi_video_settings
         # 顺序匹配模式只在用户显式开启时生效。这里强制素材下载按关键词顺序
         # 轮询，避免某个早期关键词下载太多素材，把后续脚本主题挤出最终时间线。
         try:
@@ -836,6 +948,7 @@ def get_video_materials(
                 ),
                 audio_duration=audio_duration * params.video_count,
                 max_clip_duration=params.video_clip_duration,
+                clip_speed=params.video_clip_speed,
                 match_script_order=params.match_materials_to_script,
                 image_motion=params.image_motion,
                 # 素材阶段占用 40%~50%：每下完一个文件推进一次，慢速网络下
@@ -843,6 +956,12 @@ def get_video_materials(
                 progress_callback=_stage_progress_reporter(task_id, 40, 50),
                 **generation_options,
             )
+        except aigei.AigeiError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"error_key": exc.key, "error_params": {"request_id": exc.request_id}},
+            )
+            return None
         except volcengine_seedance.VolcEngineSeedanceError as exc:
             # 未确认状态和已生成但下载失败都对应一个可在方舟控制台恢复的远端
             # 任务。统一从异常携带的 task_id 写入失败状态，避免不同异常分支
@@ -918,12 +1037,37 @@ def get_video_materials(
                 details={"infistar_task_id": remote_task_id} if remote_task_id else None,
             )
             return None
+        except modelflare_video.ModelflareVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"modelflare_task_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
+        except hiapi_video.HiAPIVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"hiapi_task_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except muapi.MuAPIError as exc:
             # MuAPI tasks are billable after acceptance.  Preserve the remote
             # request ID on any ambiguous or post-completion failure so the
             # user can recover it from the provider dashboard.
             remote_task_id = str(getattr(exc, "task_id", "") or "").strip()
             details = {"muapi_task_id": remote_task_id} if remote_task_id else None
+            _mark_task_failed(
+                task_id,
+                "materials",
+                str(exc),
+                details=details,
+            )
+            return None
+        except useapi.UseAPIError as exc:
+            # useapi.net jobs spend credits on the user's own account once they
+            # start. Keep the job ID on an unconfirmed or post-completion
+            # failure so the user can look it up with GET /jobs on useapi.net.
+            remote_task_id = str(getattr(exc, "task_id", "") or "").strip()
+            details = {"useapi_job_id": remote_task_id} if remote_task_id else None
             _mark_task_failed(
                 task_id,
                 "materials",
@@ -1023,14 +1167,15 @@ def generate_final_videos(
             warnings=warnings,
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
-        "pexels", "pixabay", "coverr", "local"
+        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi",
     }
     source_usage = {}
     material_selections = []
+    # Modelflare 和 HiAPI 每个提示词只生成一段，顺序批次按下载顺序分配未用素材。
     source_groups = (
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
-            and params.video_source != "local")
+            and params.video_source not in {"local", "modelflare", "hiapi"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1068,7 +1213,7 @@ def generate_final_videos(
         # 每条视频占 50% 进度中的一份，合成与最终编码各占一半。片段处理是
         # 合成里最耗时的部分，逐段推进这一半的进度。
         combine_share = 50 / params.video_count / 2
-        video.combine_videos(
+        _render_backend.combine_videos(
             combined_video_path=combined_video_path,
             video_paths=downloaded_videos,
             audio_file=audio_file,
@@ -1141,7 +1286,7 @@ def generate_final_videos(
                 warnings.append({"code": warning_code, "video_index": index})
 
         logger.info(f"\n\n## generating video: {index} => {final_video_path}")
-        bgm_mix_succeeded = video.generate_video(
+        bgm_mix_succeeded = _render_backend.generate_video(
             video_path=combined_video_path,
             audio_path=audio_file,
             subtitle_path=subtitle_path,
@@ -1558,6 +1703,7 @@ def _run_pipeline(
     voxcpm_prompt_text: str = "",
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context: codex_image.CodexImageContext | None = None,
+    hiapi_video_settings: hiapi_video.VideoSettings | None = None,
 ):
     logger.info(f"start task: {task_id}, stop_at: {stop_at}")
     sm.state.update_task(
@@ -1575,9 +1721,22 @@ def _run_pipeline(
         except ValueError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
+    if stop_at == "video" and params.video_aspect is None:
+        # The API and the CLI reject a null aspect ratio. A /videos task that
+        # was queued in Redis before the API did restores as VideoParams and
+        # still holds it; the render would fail on it after the script,
+        # narration and material steps.
+        return _mark_task_failed(task_id, "preflight", "video_aspect cannot be null")
+
     if stop_at in {"materials", "video"} and params.video_source not in _SUPPORTED_VIDEO_SOURCES:
         return _mark_task_failed(
             task_id, "preflight", f"unsupported video source: {params.video_source!r}"
+        )
+
+    if stop_at in {"materials", "video"} and params.video_source == "aigei" and not aigei.api_key():
+        error = aigei.AigeiError("key_required")
+        return _mark_task_failed(
+            task_id, "preflight", str(error), details={"error_key": error.key}
         )
 
     if (
@@ -1623,6 +1782,19 @@ def _run_pipeline(
         except infistar_video.InfistarVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
+    if stop_at in {"materials", "video"} and params.video_source == "modelflare":
+        try:
+            modelflare_video.video_settings()
+        except modelflare_video.ModelflareVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "hiapi":
+        try:
+            hiapi_video_settings = hiapi_video_settings or hiapi_video.video_settings()
+            hiapi_video.validate_aspect(hiapi_video_settings.model, params.video_aspect)
+        except hiapi_video.HiAPIVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
     if (
         stop_at in {"materials", "video"}
         and params.video_source == "ofox"
@@ -1655,6 +1827,28 @@ def _run_pipeline(
             "preflight",
             "MuAPI video generation requires a MuAPI API key",
         )
+
+    if stop_at in {"materials", "video"} and params.video_source == "useapi":
+        # Check the token, model and ratio before the script, voice and
+        # subtitles are generated, so a setup error costs nothing.
+        try:
+            if not useapi.is_enabled():
+                raise useapi.UseAPIError(
+                    "useapi.net video generation requires a useapi.net API token"
+                )
+            useapi.check_aspect(useapi.model_id(), params.video_aspect)
+        except useapi.UseAPIError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "useapi_image":
+        try:
+            if not useapi.is_enabled():
+                raise useapi.UseAPIError(
+                    "useapi.net image generation requires a useapi.net API token"
+                )
+            useapi.image_model_id()
+        except useapi.UseAPIError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
 
     if (
         stop_at in {"materials", "video"}
@@ -1850,17 +2044,25 @@ def _run_pipeline(
     sm.state.update_task(task_id, state=const.TASK_STATE_PROCESSING, progress=40)
 
     generation_progress.stage("materials")
+    material_audio_duration = audio_duration
+    if params.video_source == "hiapi":
+        # 任务汇报保留原音频时长契约。按秒计费的素材选购使用成片实际读取的时长。
+        measured_duration = voice.get_audio_duration(audio_file)
+        if math.isfinite(measured_duration) and measured_duration > 0:
+            material_audio_duration = measured_duration
     # 5. Get video materials
     downloaded_videos = get_video_materials(
         task_id,
         params,
         video_terms,
-        audio_duration,
+        material_audio_duration,
         loomloom_video_request=loomloom_video_request,
         **({"codex_image_context": codex_image_context}
            if codex_image_context is not None else {}),
         **({"jalapeno_video_endpoint": jalapeno_video_endpoint}
            if jalapeno_video_endpoint is not None else {}),
+        **({"hiapi_video_settings": hiapi_video_settings}
+           if hiapi_video_settings is not None else {}),
     )
     if not downloaded_videos:
         return _mark_task_failed(
@@ -1993,6 +2195,7 @@ def start(
     voxcpm_prompt_text: str = "",
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context: codex_image.CodexImageContext | None = None,
+    hiapi_video_settings: hiapi_video.VideoSettings | None = None,
 ):
     """
     执行任务流水线，并确保未预期异常也会转换成可查询的失败状态。
@@ -2016,6 +2219,8 @@ def start(
                    if codex_image_context is not None else {}),
                 **({"jalapeno_video_endpoint": jalapeno_video_endpoint}
                    if jalapeno_video_endpoint is not None else {}),
+                **({"hiapi_video_settings": hiapi_video_settings}
+                   if hiapi_video_settings is not None else {}),
             )
         except Exception as exc:
             logger.exception(

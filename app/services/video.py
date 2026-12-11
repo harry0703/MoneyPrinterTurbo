@@ -19,7 +19,6 @@ from loguru import logger
 import numpy as np
 from moviepy import (
     AudioFileClip,
-    ColorClip,
     CompositeAudioClip,
     CompositeVideoClip,
     ImageClip,
@@ -963,18 +962,14 @@ def _fit_clip_to_canvas(
     scale_factor = min(width_scale, height_scale)
     resized_width = max(1, min(target_width, int(source_width * scale_factor)))
     resized_height = max(1, min(target_height, int(source_height * scale_factor)))
-    background = ColorClip(
-        size=(target_width, target_height), color=(0, 0, 0)
-    ).with_duration(clip.duration)
     resized_clip = clip.resized(
         new_size=(resized_width, resized_height)
     ).with_position("center")
-    # bg_color keeps the composite opaque, so MoviePy does not build and encode
-    # a full-frame transparency mask for every frame.
-    return CompositeVideoClip(
-        [background, resized_clip],
-        size=(target_width, target_height),
-        bg_color=(0, 0, 0),
+    # The composite's own black background is the letterbox canvas. It is
+    # opaque, so MoviePy does not build and encode a full-frame transparency
+    # mask for every frame.
+    return video_effects.OpaqueCompositeVideoClip(
+        [resized_clip], size=(target_width, target_height)
     ).with_duration(clip.duration)
 
 
@@ -1033,6 +1028,10 @@ def combine_videos(
 
     processed_clips = []
     subclipped_items = []
+    # Sequential mode plays the first slice of every source before the others.
+    # The other slices wait here and fill only the time that the first slices
+    # leave, so footage repeats only after every slice has played.
+    later_items: dict[str, list[SubClippedVideoClip]] = {}
     video_duration = 0
     for video_path in video_paths:
         clip = None
@@ -1058,6 +1057,7 @@ def combine_videos(
             close_clip(clip)
         
         start_time = 0
+        segments = []
 
         while start_time < clip_duration:
             end_time = min(start_time + source_clip_duration, clip_duration)
@@ -1066,7 +1066,7 @@ def combine_videos(
             # 这样既不会丢掉“整段视频本身就短于 max_clip_duration”的素材，
             # 也不会吞掉长视频最后剩下的一小段尾部内容。
             if end_time > start_time:
-                subclipped_items.append(
+                segments.append(
                     SubClippedVideoClip(
                         file_path=video_path,
                         start_time=start_time,
@@ -1078,8 +1078,12 @@ def combine_videos(
                 )
 
             start_time = end_time
-            if video_concat_mode.value == VideoConcatMode.sequential.value:
-                break
+
+        if video_concat_mode.value == VideoConcatMode.sequential.value:
+            subclipped_items.append(segments[0])
+            later_items[video_path] = segments[1:]
+        else:
+            subclipped_items.extend(segments)
 
     subclipped_items = _prioritize_unique_source_clips(
         subclipped_items=subclipped_items,
@@ -1087,6 +1091,14 @@ def combine_videos(
         **({"source_usage": source_usage, "source_groups": source_groups}
            if source_usage is not None else {}),
     )
+    # Sequential mode appends its later slices after this index. They only fill
+    # narration that the first slices leave uncovered.
+    first_item_count = len(subclipped_items)
+    if later_items:
+        # One more slice of each source per round, in the order the first slices play.
+        sources = dict.fromkeys(item.source_file_path for item in subclipped_items)
+        rounds = itertools.zip_longest(*(later_items[source] for source in sources))
+        subclipped_items += [item for row in rounds for item in row if item is not None]
         
     logger.debug(f"total subclipped items: {len(subclipped_items)}")
     
@@ -1162,6 +1174,21 @@ def combine_videos(
             if clip.duration > max_clip_duration:
                 clip = clip.subclipped(0, max_clip_duration)
 
+            # MoviePy writes int(duration * fps) frames, so the file can be up to
+            # one frame shorter than clip.duration: at 1.1x, the 2 second clip
+            # cut from 8.8 to 11.0 seconds of the footage is (11.0 - 8.8) / 1.1 =
+            # 1.9999999999999991 seconds, written as 59 frames. Count the frames
+            # that are written. Over many clips the difference exceeds the
+            # safety margin, and the video ends before the narration.
+            frame_count = int(clip.duration * fps)
+            if not frame_count:
+                # The slice would be an MP4 without frames, and covers nothing.
+                logger.debug(
+                    f"skipping clip {index + 1}: {clip.duration:.3f}s is shorter "
+                    "than one frame"
+                )
+                return None
+
             # Write each candidate clip to a unique temporary file. Threads must not
             # share the same output path.
             # Distinct combinations can share a task/output directory. Reserve
@@ -1178,7 +1205,7 @@ def combine_videos(
                 fps=fps,
             )
 
-            clip_duration_saved = clip.duration
+            clip_duration_saved = frame_count / fps
             processed_clip = SubClippedVideoClip(
                 file_path=clip_file,
                 duration=clip_duration_saved,
@@ -1221,6 +1248,14 @@ def combine_videos(
             batch_duration = 0.0
             candidate_index = next_candidate_index
             while candidate_index < len(subclipped_items) and batch_duration < remaining_duration:
+                if (
+                    candidate_index >= first_item_count
+                    and video_duration + batch_duration >= audio_duration
+                ):
+                    # The narration is covered, so this slice would start where the
+                    # final max_duration cut ends the video. As on main, the loop below
+                    # fills the safety margin with a clip that is already encoded.
+                    break
                 subclipped_item = subclipped_items[candidate_index]
                 source_duration = subclipped_item.end_time - subclipped_item.start_time
                 output_duration = min(
@@ -1905,13 +1940,13 @@ def generate_video(
             for item in sub.subtitles:
                 clip = create_text_clip(subtitle_item=item)
                 text_clips.append(clip)
-            # bg_color makes the composite opaque. Without it MoviePy starts every
-            # frame from a transparent canvas and also builds a full-size mask
+            # An opaque background keeps MoviePy from building a full-size mask
             # composite, which the writer pipes to FFmpeg as an alpha channel
             # that H.264 drops. The video covers the whole canvas, so the
-            # rendered frames are the same.
-            video_clip = CompositeVideoClip(
-                [video_clip, *text_clips], bg_color=(0, 0, 0)
+            # rendered frames are the same. Each subtitle is blended only
+            # inside its own box instead of over the whole frame.
+            video_clip = video_effects.OpaqueCompositeVideoClip(
+                [video_clip, *text_clips]
             )
             clip_stack.callback(video_clip.close)
 

@@ -1,20 +1,18 @@
 """Infistar 异步文生视频：按已验证的模型规格下单，保留付费任务恢复线索。"""
 
-import hashlib
 import math
 import os
-from pathlib import Path
-import tempfile
 import time
 from collections.abc import Mapping
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, urlsplit
 
 import requests
 from loguru import logger
 
 from app.config import config
 from app.models.schema import MaterialInfo, VideoAspect
-from app.services import generation_progress, material_upload
+from app.services import generation_progress
+from app.services.video_task_download import download_content
 from app.utils.request_logging import sanitize_payload, trace_http_call
 
 DEFAULT_BASE_URL = "https://infistar.cc/v1"
@@ -26,7 +24,6 @@ MODELS = {
     "kling-v2-6": {"label": "Kling 2.6", "seconds": 5, "size": "720p"},
 }
 ACTIVE_STATUSES = {"pending", "queued", "in_progress", "running", "processing"}
-MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 
 
 class InfistarVideoError(RuntimeError):
@@ -186,71 +183,17 @@ def _wait(task_id, base, headers, secret):
 
 
 def _download(task_id, base, headers, output_dir):
-    """仅向原始 content 端点发送 Key；重定向到对象存储后不携带凭据。"""
-    generation_progress.downloading()
-    url = f"{base}/videos/{quote(task_id, safe='')}/content"
-    response = None
-    staged = None
     try:
-        for hop in range(6):
-            response = _request(
-                "GET",
-                url,
-                headers=headers if hop == 0 else {},
-                timeout=(30, 120),
-                stream=True,
-            )
-            if response.status_code not in {301, 302, 303, 307, 308}:
-                break
-            next_url = urljoin(url, response.headers.get("Location", ""))
-            response.close()
-            response = None
-            if urlsplit(next_url).scheme != "https" or not urlsplit(next_url).hostname:
-                raise ValueError("Video download redirected to an invalid URL")
-            url = next_url
-        else:
-            raise ValueError("Too many video download redirects")
-        if response.status_code != 200:
-            raise ValueError(f"Video download failed: HTTP {response.status_code}")
-        Path(output_dir).mkdir(parents=True, exist_ok=True)
-        name = hashlib.sha256(task_id.encode()).hexdigest()[:24] + ".mp4"
-        destination = Path(output_dir) / f"infistar-{name}"
-        with tempfile.NamedTemporaryFile(
-            dir=output_dir, suffix=".part", delete=False
-        ) as stream:
-            staged = Path(stream.name)
-            count = 0
-            for chunk in response.iter_content(1024 * 1024):
-                count += len(chunk)
-                if count > MAX_DOWNLOAD_BYTES:
-                    raise ValueError("Video download exceeds 512 MiB")
-                stream.write(chunk)
-                generation_progress.downloading(count)
-            if count == 0:
-                raise ValueError("Video download is empty")
-        # 复用素材验证：拒绝错误页、播放列表和仅有文件头的截断视频，
-        # 完整解码成功后才将原子落盘的文件交给后续素材编排。
-        generation_progress.verifying()
-        material_upload._validate_video(str(staged))
-        from moviepy import VideoFileClip
-
-        with VideoFileClip(str(staged)) as clip:
-            duration = float(clip.duration)
-            width, height = clip.size
-            if not math.isfinite(duration) or duration < 1:
-                raise ValueError("Generated video is shorter than one second")
-        staged.replace(destination)
-        return destination, duration, width, height
+        return download_content(
+            _request, provider="infistar", task_id=task_id,
+            url=f"{base}/videos/{quote(task_id, safe='')}/content",
+            headers=headers, output_dir=output_dir,
+        )
     except Exception as exc:
         raise InfistarVideoError(
             f"Infistar generated a paid video but download/validation failed ({type(exc).__name__}); keep the task ID to recover it",
             task_id,
         ) from exc
-    finally:
-        if response is not None:
-            response.close()
-        if staged is not None:
-            staged.unlink(missing_ok=True)
 
 
 def generate_video(*, search_term, video_aspect, output_dir) -> MaterialInfo:

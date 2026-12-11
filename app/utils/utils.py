@@ -93,7 +93,7 @@ def root_dir():
 
 
 def storage_dir(sub_dir: str = "", create: bool = False):
-    d = os.path.join(root_dir(), "storage")
+    d = str(paths.storage_root())
     if sub_dir:
         d = os.path.join(d, sub_dir)
     if create:
@@ -301,6 +301,81 @@ _THAI_OR_LAO_LETTER = (
 _THAI_OR_LAO_SENTENCE_SPACE = re.compile(
     rf"(?<={_THAI_OR_LAO_LETTER})\s+(?={_THAI_OR_LAO_LETTER})"
 )
+# Titles that stand before a name, as in "Mr. Smith", "Dr. Walker" and "Mt. Everest". "St." and
+# "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
+_TITLE_BEFORE_NAME = re.compile(r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt)$")
+# Brackets that close text before them wherever they stand.
+_CLOSING_BRACKETS = ")]}）］｝」』】》〉"
+# The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
+# and closes with the same character. « and », “ and „ and ‘ and ‚ can each close the other:
+# French opens with « and German with », and English opens with “ and German with „.
+_QUOTE_OPENERS = {
+    '"': '"', "'": "'", "”": "“", "’": "‘", "»": "«", "«": "»", "“": "„", "‘": "‚",
+}
+_BOTH_WAYS_QUOTE_MARKS = "«»“‘"
+_TRACKED_QUOTE_MARKS = frozenset(_QUOTE_OPENERS) | frozenset(_QUOTE_OPENERS.values())
+_SPACES_BEFORE_GUILLEMET = " \u00a0\u202f"
+_SINGLE_CHARACTER_PUNCTUATIONS = frozenset(p for p in const.PUNCTUATIONS if len(p) == 1)
+
+
+def _is_word_character(char):
+    return char.isalnum() or char == "_"
+
+
+def _track_quote(open_quotes, s, index):
+    """
+    Note the quote mark at ``s[index]``: ``open_quotes`` counts the quotations still open.
+
+    An apostrophe inside a word, as in "don't" and "it’s", is no quote mark, and neither is
+    one after a word when no quotation is open, as in "the dogs' toys". A curly closing mark
+    with no quotation open for it opens nothing and closes nothing.
+    """
+    char = s[index]
+    after_word = index > 0 and _is_word_character(s[index - 1])
+    if char in ("'", "’") and after_word:
+        if index < len(s) - 1 and _is_word_character(s[index + 1]):
+            return
+        if char == "'" and not open_quotes.get("'", 0):
+            return
+    opener = _QUOTE_OPENERS.get(char)
+    if opener is None:
+        open_quotes[char] = open_quotes.get(char, 0) + 1
+    elif opener == char:
+        open_quotes[char] = 1 - open_quotes.get(char, 0)
+    elif open_quotes.get(opener, 0):
+        open_quotes[opener] -= 1
+    elif char in _BOTH_WAYS_QUOTE_MARKS:
+        open_quotes[char] = open_quotes.get(char, 0) + 1
+
+
+def _end_of_closing_marks(s, start, open_quotes):
+    """
+    Return the index after the closing brackets and quote marks that start at ``start``.
+
+    A quote mark closes a quotation only when one is open for it, wherever the quotation
+    began: in ``He said:" Go now!" Then left.`` the first quote mark opens the quotation, and
+    the second closes it. The quotations that these marks close are closed in ``open_quotes``.
+    """
+    end = start
+    while end < len(s):
+        char = s[end]
+        if char in _CLOSING_BRACKETS:
+            end += 1
+            continue
+        if (
+            char in _SPACES_BEFORE_GUILLEMET
+            and s[end + 1 : end + 2] == "»"
+            and open_quotes.get("«", 0)
+        ):
+            # French sets a space before the closing guillemet: « Pas de panique. »
+            end += 1
+            continue
+        opener = _QUOTE_OPENERS.get(char)
+        if opener is None or not open_quotes.get(opener, 0):
+            break
+        open_quotes[opener] -= 1
+        end += 1
+    return end
 
 
 def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
@@ -312,11 +387,18 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
 
     previous_char = ""
     next_char = ""
+    skip_until = 0
+    # The quotations still open, so that a quote mark closes the quotation that a comma or a
+    # stop split into several lines. A line break ends them.
+    open_quotes = {}
     for i in range(len(s)):
+        if i < skip_until:
+            continue
         char = s[i]
         if char == "\n":
             result.append(txt.strip())
             txt = ""
+            open_quotes.clear()
             continue
 
         if i > 0:
@@ -352,6 +434,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             txt += char
             continue
 
+        if char == "." and next_char == " " and _TITLE_BEFORE_NAME.search(txt):
+            # "Dr. Smith" and "Mt. Everest" stay in one line: the dot of a title before a name
+            # ends no sentence, and a line break there showed "Dr" or "Mt" alone as a subtitle.
+            txt += char
+            continue
+
         if char in (":", "：") and previous_char.isdigit() and next_char.isdigit():
             # Edge TTS returns a clock time such as "10:30" or "10：30" as one word, so it is no line break.
             txt += char
@@ -367,13 +455,49 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
 
         if char not in const.PUNCTUATIONS:
             txt += char
+            if char in _TRACKED_QUOTE_MARKS:
+                _track_quote(open_quotes, s, i)
         else:
+            # A quotation or bracket that closes right after the full stop, as in
+            # `"Hello." She left` and `(He left.) Then`, stays on the line it closes. The
+            # line keeps its stop, so that it stays a part of the script, in order. The
+            # whole run of stops is read once: the marks after its first stop add nothing.
+            run_end = i + 1
+            while run_end < len(s) and s[run_end] in _SINGLE_CHARACTER_PUNCTUATIONS:
+                run_end += 1
+            closing_end = _end_of_closing_marks(s, run_end, open_quotes)
+            if closing_end > run_end:
+                txt += s[i:closing_end]
             result.append(txt.strip())
             txt = ""
+            skip_until = closing_end
     result.append(txt.strip())
     # filter empty string
     result = list(filter(None, result))
     return result
+
+
+def split_comma_separated_terms(text: str) -> list[str]:
+    terms = [term.strip() for term in re.split(r"[,，]", text)]
+    return [term for term in terms if term]
+
+
+def contains_han(text: str) -> bool:
+    return bool(
+        re.search(
+            r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff"
+            r"\U00020000-\U0002fa1f\U00030000-\U000323af]",
+            text,
+        )
+    )
+
+
+def has_only_latin_letters(text: str) -> bool:
+    """至少含一个拉丁字母，且没有其他文字的字母。"""
+    letters = [char for char in unicodedata.normalize("NFKC", text) if char.isalpha()]
+    return bool(letters) and all(
+        unicodedata.name(char, "").startswith("LATIN ") for char in letters
+    )
 
 
 PAUSE_TAG_KEYWORDS = (
@@ -382,11 +506,13 @@ PAUSE_TAG_KEYWORDS = (
 )
 # 匹配所有包含停顿关键词的标签（方括号或圆括号），无论其参数合法与否均匹配，
 # 以确保非法标签（如 [pause: -2s]、[pause: nope]、[pause: 0s]）在合成前被彻底清除而不会泄漏给 TTS。
+# 中文输入法会把括号打成全角（）、［］或【】；只认半角时，`（停顿：2秒）` 会被原样朗读。
 # 关键词后不能用 `\b`：中日韩文字和数字都属于 `\w`，`[停顿3秒]` 这种不写冒号的
 # 常见写法会因为没有词边界而漏匹配，标签原文被直接朗读。这里只禁止关键词后
 # 紧跟字母（允许数字），`[paused]`、`[暂停一下]` 这类普通文字仍不会被误判。
 PAUSE_TAG_PATTERN = re.compile(
-    rf"[\[\(]\s*(?:{PAUSE_TAG_KEYWORDS})(?![^\W\d])(?:\s*[:：]?\s*([^\]\)]*?))?\s*[\]\)]",
+    rf"[\[\(（［【]\s*(?:{PAUSE_TAG_KEYWORDS})(?![^\W\d])"
+    rf"(?:\s*[:：]?\s*([^\]\)）］】]*?))?\s*[\]\)）］】]",
     re.IGNORECASE,
 )
 
@@ -722,7 +848,8 @@ def load_locales(i18n_dir):
     _locales = {}
     for root, dirs, files in os.walk(i18n_dir):
         for file in files:
-            if file.endswith(".json"):
+            # macOS 归档在其他系统解包后可能留下 AppleDouble 元数据。
+            if file.endswith(".json") and not file.startswith("._"):
                 lang = file.split(".")[0]
                 with open(os.path.join(root, file), "r", encoding="utf-8-sig") as f:
                     _locales[lang] = json.loads(f.read())

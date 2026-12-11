@@ -147,7 +147,9 @@ def _validate_image(file_path: str, extension: str) -> None:
                 image_format = str(image.format or "").upper()
                 if image_format not in _IMAGE_FORMATS_BY_EXTENSION[extension]:
                     raise MaterialUploadError(
-                        "uploaded image content does not match its file extension"
+                        "uploaded image content does not match its file extension: "
+                        f"detected {image_format or 'unknown'} content "
+                        f"in a {extension} file"
                     )
                 image.verify()
             # verify() checks structure but may accept truncated JPEG pixel data.
