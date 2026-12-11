@@ -589,6 +589,14 @@ inference_net_api_key = ""
 inference_net_base_url = ""
 inference_net_model_name = ""
 
+# airub, an OpenAI-compatible API gateway available from Russia (one key for GPT, Claude, Gemini, Grok and more).
+# API key: https://airub.ru/cabinet/keys
+# Model list: https://airub.ru/models
+# Docs: https://airub.ru/docs
+airub_api_key = ""
+airub_base_url = ""
+airub_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
