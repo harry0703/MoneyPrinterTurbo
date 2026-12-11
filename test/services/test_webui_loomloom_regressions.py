@@ -1,69 +1,36 @@
 """胜算云吸收优化的回归：隔离状态、准确试听时长和既有文案路由。"""
 
-import ast
 import hashlib
 import json
-import math
 from contextlib import ExitStack
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
 from app.services import llm, loomloom
+from webui.features.audio import preview as voice_preview
+from webui.features.generation import loomloom_video
 
 MAIN = Path(__file__).parents[2] / "webui" / "Main.py"
 
 
-def helpers(state):
-    """只执行待测 helper，避免为了验证缓存语义启动整页或访问外部服务。"""
-    names = {
-        "_loomloom_video_account_signature",
-        "_load_loomloom_video_capability",
-        "_matching_full_voice_preview_duration",
-    }
-    tree = ast.parse(MAIN.read_text(encoding="utf-8"))
-    module = ast.fix_missing_locations(
-        ast.Module(
-            body=[
-                n
-                for n in tree.body
-                if isinstance(n, ast.FunctionDef) and n.name in names
-            ],
-            type_ignores=[],
-        )
-    )
-    env = {
-        "st": SimpleNamespace(session_state=state),
-        "config": config,
-        "loomloom": loomloom,
-        "hashlib": hashlib,
-        "json": json,
-        "math": math,
-        "localized_widget_key": lambda key: key,
-        "logger": SimpleNamespace(warning=lambda message: None),
-    }
-    exec(compile(module, str(MAIN), "exec"), env)
-    return env
-
-
-def test_capability_cache_isolated_by_endpoint_and_key_and_recovers():
+def test_capability_cache_isolated_by_endpoint_and_key_and_recovers(monkeypatch):
     state = {}
-    env = helpers(state)
+    monkeypatch.setattr(loomloom_video, "st", SimpleNamespace(session_state=state))
     capability = loomloom.LoomLoomVideoCapability(
         (loomloom.LoomLoomVideoModel("m", "Model"),), "m", ("9:16",)
     )
-    from unittest.mock import Mock
 
     backend = Mock()
     backend.resolve_video_capability.return_value = capability
-    env["_create_loomloom_video_backend"] = lambda: backend
+    monkeypatch.setattr(loomloom_video, "create_loomloom_video_backend", lambda: backend)
     values = {"loomloom_base_url": "https://example.test/v1"}
     with patch.object(config, "snapshot_config_with_pending", return_value=values):
-        load = env["_load_loomloom_video_capability"]
+        load = loomloom_video.load_loomloom_video_capability
         assert load("key-a") == capability
         assert load("key-a") == capability
         assert backend.resolve_video_capability.call_count == 1
@@ -90,6 +57,7 @@ def test_capability_cache_isolated_by_endpoint_and_key_and_recovers():
     [
         ("preview_type", "sample"),
         ("content_digest", "old"),
+        ("fingerprint", "stale"),
         ("tts_server", "other"),
         ("voice_name", "other"),
         ("voice_rate", 1.2),
@@ -99,7 +67,7 @@ def test_capability_cache_isolated_by_endpoint_and_key_and_recovers():
         ("duration", float("inf")),
     ],
 )
-def test_old_or_invalid_preview_never_changes_recommendation(field, value):
+def test_old_or_invalid_preview_never_changes_recommendation(field, value, monkeypatch):
     preview = {
         "preview_type": "full",
         "content_digest": hashlib.sha256(b"script").hexdigest(),
@@ -113,7 +81,23 @@ def test_old_or_invalid_preview_never_changes_recommendation(field, value):
         "tts_server_select": "kokoro",
         "speech_synthesis_select_kokoro": "kokoro:af_heart",
     }
-    match = helpers(state)["_matching_full_voice_preview_duration"]
+    monkeypatch.setattr(voice_preview, "st", SimpleNamespace(session_state=state))
+    monkeypatch.setattr(voice_preview, "localized_widget_key", lambda key: key)
+    monkeypatch.setitem(config.kokoro, "model_id", "test-model")
+    state["voice_volume_select"] = 1.0
+    preview["fingerprint"] = voice_preview.voice_preview_fingerprint(
+        preview_type="full", content="script", tts_server="kokoro",
+        voice_name="kokoro:af_heart", voice_rate=1.0, voice_volume=1.0,
+        provider_signature=voice_preview.get_voice_preview_provider_signature("kokoro"),
+    )
+    match = voice_preview.matching_full_voice_preview_duration
+    assert match("script", 1.0) == 12.0
+    state["voice_volume_select"] = 1.5
+    assert match("script", 1.0) is None
+    state["voice_volume_select"] = 1.0
+    monkeypatch.setitem(config.kokoro, "model_id", "different-test-model")
+    assert match("script", 1.0) is None
+    monkeypatch.setitem(config.kokoro, "model_id", "test-model")
     assert match("script", 1.0) == 12.0
     preview[field] = value
     assert match("script", 1.0) is None

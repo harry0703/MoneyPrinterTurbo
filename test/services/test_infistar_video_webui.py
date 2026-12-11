@@ -1,7 +1,6 @@
 """真实渲染新视频源及独立凭据，切换模型不得沿用上一模型的付费确认。"""
 
 from pathlib import Path
-import json
 from unittest.mock import patch
 
 from streamlit.testing.v1 import AppTest
@@ -58,16 +57,17 @@ def test_infistar_video_models_specs_and_billing_confirmation(language):
             app.text_input(key="infistar_video_api_key_input").value == "fake-video-key"
         )
         assert values["infistar_api_key"] == "fake-llm-key"
-        messages = json.loads((WEBUI.parent / "i18n" / f"{language}.json").read_text(encoding="utf-8"))["Translation"]
-        english = json.loads((WEBUI.parent / "i18n" / "en.json").read_text(encoding="utf-8"))["Translation"]
-        providers = app.selectbox(key=f"settings_material_provider_ai_video_select_{language}")
-        assert providers.options == [messages.get(key, english.get(key, key)) for key in (
-            "Metaso MiniMax H3", "OFox AI Video", "Shengsuan Cloud AI Video",
-            "Volcano Engine Seedance", "Infistar AI Video", "Modelflare AI Video",
-            "HiAPI AI Video", "Jalapeno Cloud AI Video", "WaveSpeed AI Video",
-            "MuAPI AI Video", "useapi.net AI Video",
-        )]
-        assert providers.value == "infistar"
+        providers = [
+            item.key.removeprefix("provider_manager_ai_video_item_")
+            for item in app.button
+            if str(item.key).startswith("provider_manager_ai_video_item_")
+        ]
+        assert providers == [
+            "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
+            "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed",
+            "muapi", "useapi",
+        ]
+        assert app.session_state["settings_material_providers"]["ai_video"] == "infistar"
         assert not any(item.key in {
             "volcengine_seedance_base_url_input", "wavespeed_api_keys_input"
         } for item in app.text_input)
@@ -114,3 +114,30 @@ def test_video_credentials_are_editable_with_any_llm(llm_provider):
             assert values["infistar_api_key"] == "new-llm-key"
             assert values["infistar_video_api_key"] == "new-video-key"
             assert values["infistar_video_base_url"] == "https://new-video.example/v1"
+
+
+def test_infistar_billing_confirmation_resets_on_account_and_endpoint_change():
+    values = {
+        "llm_provider": "infistar",
+        "infistar_api_key": "fake-llm-key",
+        "infistar_video_api_key": "fake-video-key",
+        "video_source": "infistar",
+    }
+    with (
+        patch.object(config, "app", values),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = AppTest.from_file(str(WEBUI), default_timeout=60)
+        app.session_state["ui_language"] = "en"
+        app.run()
+        assert not app.exception
+        for key, value in (
+            ("infistar_video_api_key", "new-test-account"),
+            ("infistar_video_base_url", "https://new-gateway.example/v1"),
+        ):
+            app.checkbox(key="infistar_confirm_charge").check().run()
+            assert app.checkbox(key="infistar_confirm_charge").value
+            values[key] = value
+            app.run()
+            assert not app.exception
+            assert not app.checkbox(key="infistar_confirm_charge").value

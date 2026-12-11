@@ -1,56 +1,33 @@
-"""Execute the real WebUI picker expressions without starting the full app."""
+"""Check the material panel's actual uploader contract without starting Streamlit."""
 
-import ast
-from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import Mock
 
 import pytest
 
 from app.services import material_upload
+from webui.features.material import panel
 
 
-def _picker_types():
-    source = Path(__file__).parents[2] / "webui" / "Main.py"
-    tree = ast.parse(source.read_text(encoding="utf-8"))
-    names = {"LOCAL_MATERIAL_EXTENSIONS", "local_file_types"}
-    assignments = [
-        node for node in ast.walk(tree)
-        if isinstance(node, ast.Assign)
-        and any(isinstance(target, ast.Name) and target.id in names for target in node.targets)
-    ]
-    uploader = next(
-        node for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr == "file_uploader"
-        and any(keyword.arg == "key" and isinstance(keyword.value, ast.Constant)
-                and keyword.value.value == "local_video_materials_uploader"
-                for keyword in node.keywords)
-    )
-    namespace = {
-        "material_upload_service": material_upload,
-        "st": SimpleNamespace(file_uploader=MagicMock()),
-        "tr": lambda text: text,
-    }
-    statements = sorted(assignments, key=lambda node: node.lineno)
-    module = ast.fix_missing_locations(ast.Module(
-        body=[*statements, ast.Expr(value=uploader)], type_ignores=[]
-    ))
-    exec(compile(module, str(source), "exec"), namespace)
-    return namespace["st"].file_uploader.call_args.kwargs["type"]
+def _picker_types(monkeypatch):
+    st = Mock()
+    monkeypatch.setattr(panel, "st", st)
+    assert panel.render_local_material_upload(tr=lambda text: text) is st.file_uploader.return_value
+    st.file_uploader.assert_called_once()
+    assert st.file_uploader.call_args.kwargs["key"] == "local_video_materials_uploader"
+    assert st.file_uploader.call_args.kwargs["accept_multiple_files"] is True
+    return st.file_uploader.call_args.kwargs["type"]
 
 
 @pytest.mark.parametrize("extension", [".bmp", ".webm"])
-def test_local_picker_accepts_formats_supported_by_upload_service(extension):
+def test_local_picker_accepts_formats_supported_by_upload_service(extension, monkeypatch):
     assert material_upload.sanitize_material_filename("local" + extension)
-    picker = _picker_types()
+    picker = _picker_types(monkeypatch)
     assert extension[1:] in picker
     assert extension[1:].upper() in picker
 
 
-def test_picker_tracks_service_formats_without_duplicates():
-    picker = _picker_types()
+def test_picker_tracks_service_formats_without_duplicates(monkeypatch):
+    picker = _picker_types(monkeypatch)
     expected = {
         value.removeprefix(".")
         for value in material_upload.SUPPORTED_MATERIAL_EXTENSIONS

@@ -2,8 +2,10 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import pytest
+import requests
 
-from app.services import material
+from app.providers.material import pixabay
+from app.models.schema import VideoAspect
 
 # The files of one Pixabay video, in the order the API lists them. The API
 # documentation gives these as the usual sizes of a 4K video.
@@ -45,19 +47,19 @@ def _search_pixabay_files(videos, aspect):
         json=lambda: {"hits": [{"id": 1, "duration": 12, "videos": videos}]},
     )
     with (
-        patch.object(material, "get_api_key", return_value="fixture-key"),
-        patch.object(material.requests, "get", return_value=response),
+        patch.object(pixabay, "get_api_key", return_value="fixture-key"),
+        patch.object(requests, "get", return_value=response),
     ):
-        return material.search_videos_pixabay("nature", 5, aspect)
+        return pixabay.search_videos_pixabay("nature", 5, aspect)
 
 
 @pytest.mark.parametrize(
     "renditions,aspect,expected",
     [
-        (PORTRAIT_4K, material.VideoAspect.portrait, "medium"),
-        (LANDSCAPE_4K, material.VideoAspect.landscape, "medium"),
-        (LANDSCAPE_4K, material.VideoAspect.square, "medium"),
-        (LANDSCAPE_HD, material.VideoAspect.landscape, "large"),
+        (PORTRAIT_4K, VideoAspect.portrait, "medium"),
+        (LANDSCAPE_4K, VideoAspect.landscape, "medium"),
+        (LANDSCAPE_4K, VideoAspect.square, "medium"),
+        (LANDSCAPE_HD, VideoAspect.landscape, "large"),
     ],
     ids=["portrait-4k", "landscape-4k", "square-4k", "landscape-hd"],
 )
@@ -92,6 +94,6 @@ def test_pixabay_sorts_a_malformed_file_last_without_losing_the_hit(malformed):
     # raise, or the whole search would return no video.
     videos = {"broken": malformed, **_rendition_files(LANDSCAPE_4K)}
 
-    results = _search_pixabay_files(videos, material.VideoAspect.landscape)
+    results = _search_pixabay_files(videos, VideoAspect.landscape)
 
     assert [item.url for item in results] == ["https://cdn.example/1_medium.mp4"]

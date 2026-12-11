@@ -60,31 +60,67 @@ jobs:
       - name: Run unit tests with coverage
         # pytest 兼容现有 unittest.TestCase，同时会收集仓库中的 pytest 风格
         # 测试，避免测试文件已存在但 CI 没有真正执行。
-        run: uv run --no-sync python -X utf8 -m coverage run -m pytest -q test
+        run: uv run --no-sync python -X utf8 -m coverage run -m pytest -q -rs test
 
-      # Keep the legacy suite's portable media backend selection unchanged.
-      # Native project rendering is a separate mandatory pass after installing
-      # system tools; append its coverage before enforcing the shared threshold.
-      - name: Install FFmpeg for native revision-rendering tests
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      # Keep the main pass portable. Exercise the native-only cases after
+      # installing the system tools and append to the same coverage report.
+      - name: Install FFmpeg for native media tests
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg
+          ffmpeg -version
+          ffprobe -version
 
-      - name: Run native revision-rendering tests
+      - name: Run native media tests
         run: >-
-          uv run --no-sync python -X utf8 -m coverage run --append -m pytest -q
-          test/services/test_video_project.py test/services/test_minimax_output_container.py
+          uv run --no-sync python -X utf8 -m coverage run --append -m pytest -q -rs
+          test/services/test_video_project.py
+          test/services/test_minimax_output_container.py
+          test/services/test_azure_file_publication.py
+          test/services/test_bgm_final_fade.py
+          test/services/test_download_complete_decode.py
+          test/services/test_elevenlabs_speech_speed.py
+          test/services/test_image_zoom_pixel_revision_identity.py
+          test/services/test_material_cover_picture.py
+          test/services/test_nullable_narration_volume.py
+          test/services/test_qualified_voice_identity.py
+          test/services/test_remote_speech_complete_decode.py
+          test/services/test_short_clip_transitions.py
+          test/services/test_utils_ffmpeg_check.py
 
-      - name: Report test coverage
-        run: uv run --no-sync python -m coverage report
+      - name: Run offline tests with the locked TwelveLabs SDK
+        run: |
+          uv sync --locked --extra twelvelabs
+          uv run --no-sync python -c "from twelvelabs import TwelveLabs"
+          uv run --no-sync python -X utf8 -m coverage run --append -m pytest -q -rs \
+            test/services/test_twelvelabs_client_lifecycle.py \
+            test/services/test_twelvelabs_invalid_embedding_native.py
+
+      # Keep the global quality gate, but also make the migrated provider
+      # modules visible independently of the much larger application.
+      - name: Report provider coverage
+        shell: bash
+        run: >-
+          uv run --no-sync python -m coverage report
+          --fail-under=0 --no-skip-covered --precision=2
+          --include="app/providers/**,app/models/llm_provider.py,app/services/llm.py,app/services/voice.py,app/services/material.py,app/services/webui_task.py,webui/settings/provider_manager.py,webui/settings/provider_panel.py,webui/settings/provider_readiness.py,webui/settings/tts.py,webui/features/audio/tts_providers.py,webui/features/audio/voice_catalog.py,webui/features/audio/voice_metadata.py,webui/features/audio/voice_select.py,webui/components/**"
+          | tee provider-coverage.txt
 
       - name: Export coverage report
-        run: uv run --no-sync python -m coverage xml
+        # Export evidence before enforcing the global gate so a regression
+        # does not hide the coverage report.
+        run: uv run --no-sync python -m coverage xml --fail-under=0
 
       - name: Upload coverage report
         uses: actions/upload-artifact@v4
         with:
           name: coverage-python-${{ matrix.python-version }}
-          path: coverage.xml
+          path: |
+            coverage.xml
+            provider-coverage.txt
           retention-days: 7
+
+      - name: Enforce global test coverage
+        run: uv run --no-sync python -m coverage report
 
   windows-smoke:
     name: Windows smoke tests
@@ -113,7 +149,7 @@ jobs:
 
       - name: Run core service smoke tests
         run: >-
-          uv run --no-sync python -X utf8 -m pytest -q
+          uv run --no-sync python -X utf8 -m pytest -q -rs
           test/services/test_config.py
           test/services/test_state.py
           test/services/test_task.py
@@ -121,7 +157,68 @@ jobs:
           test/services/test_upload_post.py
           test/services/test_controller_video.py
           test/services/test_webui_task.py
+          test/services/test_webui_launcher.py
           test/services/test_webui_headless_task_actions.py
+          test/services/test_webui_task_action_boundaries.py
           test/services/test_cache_manager.py
           test/services/test_material_cache.py
           test/services/test_subtitle_arabic_shaping.py
+
+  webui-browser:
+    name: WebUI browser and package checks
+    # Playwright 1.57 supports Ubuntu 24.04, not the 26.04 latest runner.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MPT_BROWSER_TESTS: "1"
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install locked WebUI and browser test dependencies
+        run: |
+          uv sync --locked --python 3.11
+          uv run --locked --with playwright==1.57.0 python -m playwright install --with-deps chromium
+          sudo apt-get install -y ffmpeg
+
+      - name: Run full WebUI browser and component regression tests
+        env:
+          MPT_FULL_WEBUI_BROWSER_TESTS: "1"
+        run: |
+          ffmpeg -version
+          ffprobe -version
+          uv run --locked --with playwright==1.57.0 python -m pytest -q -rs test/browser test/test_grouped_select.py test/test_voice_picker_contract.py test/test_voice_picker_adapter.py
+
+      - name: Build distribution packages
+        run: uv build --out-dir storage/package/browser-check
+
+      - name: Verify provider and component assets in distributions
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from tarfile import open as open_tar
+          from zipfile import ZipFile
+
+          directory = Path("storage/package/browser-check")
+          assets = {
+              f"webui/components/{component}/{name}"
+              for component in ("grouped_select", "voice_select")
+              for name in ("__init__.py", "select.html", "select.css", "select.js")
+          }
+          assets.add("webui/components/voice_select/contract.py")
+          assets.add("app/providers/tts/azure_voices.json")
+          with ZipFile(next(directory.glob("*.whl"))) as wheel:
+              assert assets <= set(wheel.namelist())
+          with open_tar(next(directory.glob("*.tar.gz"))) as sdist:
+              assert assets <= {name.partition("/")[2] for name in sdist.getnames()}
+          PY

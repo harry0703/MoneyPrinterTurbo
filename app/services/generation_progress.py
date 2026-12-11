@@ -36,7 +36,10 @@ class _Reporter:
                 if (phase == previous == "downloading"
                         and now - self.activity.get("updated_at", 0) < 1):
                     return
+                pipeline_phase = self.activity.get("pipeline_phase")
                 self.activity = {} if reset else dict(self.activity)
+                if pipeline_phase:
+                    self.activity.setdefault("pipeline_phase", pipeline_phase)
                 self.activity.setdefault("started_at", now)
                 self.activity.update(phase=phase, updated_at=now, **fields)
                 sm.state.patch_task(self.task_id, generation_activity=self.activity)
@@ -64,7 +67,7 @@ def task_scope(task_id):
 def stage(phase):
     reporter = _current.get()
     if reporter:
-        reporter.publish(phase, reset=True)
+        reporter.publish(phase, reset=True, pipeline_phase=phase)
 
 
 def submitting(provider):

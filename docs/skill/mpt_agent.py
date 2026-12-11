@@ -42,7 +42,7 @@ SUPPORTED_SOURCES = {
     "modelflare",
     "hiapi",
     "jalapeno",
-    # Keep this list aligned with ``_CLI_VIDEO_SOURCES`` in cli.py. A source that
+    # Keep aligned with ``CLI_VIDEO_SOURCES`` in app.providers.material.registry. A source that
     # the CLI accepts must not be rejected here as unsupported.
     "openai_image",
     "codex_image",

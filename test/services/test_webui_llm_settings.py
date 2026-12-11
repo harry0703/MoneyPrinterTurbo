@@ -1,5 +1,4 @@
 from pathlib import Path
-import json
 from unittest.mock import patch
 
 import requests
@@ -7,9 +6,10 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
+from app.providers.llm.adapters import openai as openai_adapter
 from app.services import kimi_code_oauth
 from app.services import llm
-from webui import kimi_login
+from webui.accounts import kimi_login
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -44,9 +44,9 @@ def _make_kimi_poll_due(app):
 @pytest.mark.parametrize("provider,base_url,model,tip", [
     ("fluxionai", "https://fluxionai.space/v1", "gpt-5.5", "OpenAI 接口分组"),
     ("apixo", "https://llm.apixo.ai/v1", "gpt-5.4-mini", "OpenAI Responses API"),
-    ("modelflare", "https://modelflare.dev/v1", "gpt-5.6-sol", "Modelflare 配置说明"),
-    ("hiapi", "https://api.hiapi.sh/v1", "deepseek-v4-flash", "HiAPI 配置说明"),
-    ("modelgo", "https://api.modelgo.ai/v1", "deepseek-flash", "ModelGo 配置说明"),
+    ("modelflare", "https://modelflare.dev/v1", "gpt-5.6-sol", "Modelflare 入口"),
+    ("hiapi", "https://api.hiapi.sh/v1", "deepseek-v4-flash", "接入指南"),
+    ("modelgo", "https://api.modelgo.ai/v1", "deepseek-flash", "ModelGo 入口"),
 ])
 def test_gateway_settings_defaults_and_connection_button(provider, base_url, model, tip):
     """真实运行 Streamlit 组件：检查默认值、配置覆盖及连接测试入口，不写用户配置。"""
@@ -69,7 +69,8 @@ def test_gateway_settings_defaults_and_connection_button(provider, base_url, mod
         app.session_state["settings_dialog_target_tab"] = "llm"
         app.run()
         assert not app.exception
-        assert _widget_by_key(app.selectbox, "llm_provider_select").value == provider
+        assert app.session_state["settings_llm_browse"] == provider
+        assert app.button(key=f"provider_manager_llm_item_{provider}")
         assert (
             _widget_by_key(app.text_input, f"{provider}_base_url_custom_input").value
             == base_url
@@ -80,7 +81,15 @@ def test_gateway_settings_defaults_and_connection_button(provider, base_url, mod
         )
         assert app_config[f"{provider}_base_url"] == ""
         assert app_config[f"{provider}_model_name"] == ""
-        assert any(tip in str(item.value) for item in app.info)
+        assert any(tip in str(item.value) for item in app.markdown)
+        assert not any(
+            str(item.value).startswith("##### ") for item in app.markdown
+        )
+        assert not any(item.label == "配置说明" for item in app.expander)
+        assert any(
+            "使用中" in str(item.value) and "未配置" in str(item.value)
+            for item in app.caption
+        )
         _widget_by_key(app.text_input, f"{provider}_api_key_input").set_value(
             "test-ui-key"
         ).run()
@@ -95,6 +104,9 @@ def test_gateway_settings_defaults_and_connection_button(provider, base_url, mod
         assert app_config[f"{provider}_base_url"] == "https://gateway.example.com/v1"
         _widget_by_key(app.button, "test_llm_connection_button").click().run()
         test_connection.assert_called_once()
+        tested = test_connection.call_args.kwargs["app_config"]
+        assert tested["llm_provider"] == provider
+        assert tested[f"{provider}_model_name"] == "custom-model"
         assert not app.exception
 
 
@@ -119,7 +131,8 @@ def test_infistar_settings_defaults_and_custom_configuration():
         app.session_state["settings_dialog_target_tab"] = "llm"
         app.run()
         assert not app.exception
-        assert _widget_by_key(app.selectbox, "llm_provider_select").value == "infistar"
+        assert app.session_state["settings_llm_browse"] == "infistar"
+        assert app.button(key="provider_manager_llm_item_infistar")
         assert (
             _widget_by_key(app.text_input, "infistar_base_url_custom_input").value
             == "https://infistar.cc/v1"
@@ -130,7 +143,7 @@ def test_infistar_settings_defaults_and_custom_configuration():
         )
         assert app_config["infistar_base_url"] == ""
         assert app_config["infistar_model_name"] == ""
-        assert any("项目赞助商" in str(item.value) for item in app.info)
+        assert any("项目赞助商" in str(item.value) for item in app.markdown)
 
         _widget_by_key(app.text_input, "infistar_api_key_input").set_value(
             "test-ui-key"
@@ -189,7 +202,7 @@ def test_kimi_platform_selection_keeps_endpoint_configuration_consistent():
         assert global_base_url.value == "https://api.moonshot.ai/v1"
         assert global_base_url.disabled is True
         assert app_config["moonshot_base_url"] == "https://api.moonshot.ai/v1"
-        global_tips = "\n".join(str(item.value) for item in app.info)
+        global_tips = "\n".join(str(item.value) for item in app.markdown)
         assert (
             "https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b8de718a76&aff=moneyprinterturbo"
             in global_tips
@@ -209,7 +222,7 @@ def test_kimi_platform_selection_keeps_endpoint_configuration_consistent():
         assert china_base_url.disabled is True
         # 中国站是 Registry 的兼容默认值，不应重复写入用户配置。
         assert app_config["moonshot_base_url"] == ""
-        china_tips = "\n".join(str(item.value) for item in app.info)
+        china_tips = "\n".join(str(item.value) for item in app.markdown)
         assert (
             "https://platform.kimi.com?track_id=track-6eec1e56a4494e52adcaebbcbbefce59&aff=moneyprinterturbo"
             in china_tips
@@ -247,20 +260,16 @@ def test_kimi_platform_selection_keeps_endpoint_configuration_consistent():
         )
 
 
-def test_configure_llm_link_opens_settings_on_llm_tab():
-    """视频主题旁的快捷入口应一次点击就打开并定位大模型设置。"""
+def test_configure_llm_target_opens_settings_on_llm_tab():
+    """A stable LLM navigation target is consumed once, including localized tabs."""
     with patch.object(config, "try_save_config", return_value=True):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60)
         app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "llm"
         app.run()
-
-        _widget_by_key(app.button, "open_llm_settings_from_subject").click().run()
-
-        assert [str(item.value) for item in app.exception] == []
-        assert app.session_state["settings_dialog_open"] is True
+        assert not app.exception
         assert app.session_state["settings_dialog_tabs_en"] == "LLM Settings"
-        # 业务目标只用于一次定向打开。渲染后立即消费，避免普通“设置”入口
-        # 在之后被历史目标强制切回大模型标签页。
         assert "settings_dialog_target_tab" not in app.session_state
 
 
@@ -301,15 +310,21 @@ def test_ai_video_settings_prioritize_sponsors_and_own_shengsuan_key():
         app.session_state["settings_material_providers"] = {"ai_video": "loomloom"}
         app.run()
 
-        messages = json.loads((ROOT_DIR / "webui/i18n" / "en.json").read_text(encoding="utf-8"))["Translation"]
-        english = json.loads((ROOT_DIR / "webui/i18n" / "en.json").read_text(encoding="utf-8"))["Translation"]
-        providers = app.selectbox(key="settings_material_provider_ai_video_select_en")
-        assert providers.options == [messages.get(key, english.get(key, key)) for key in (
-            "Metaso MiniMax H3", "OFox AI Video", "Shengsuan Cloud AI Video",
-            "Volcano Engine Seedance", "Infistar AI Video", "Modelflare AI Video",
-            "HiAPI AI Video", "Jalapeno Cloud AI Video", "WaveSpeed AI Video", "MuAPI AI Video", "useapi.net AI Video",
-        )]
-        assert providers.value == "loomloom"
+        keys = [
+            item.key.removeprefix("provider_manager_ai_video_item_")
+            for item in app.button
+            if str(item.key).startswith("provider_manager_ai_video_item_")
+        ]
+        assert keys == [
+            "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
+            "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed",
+            "muapi", "useapi",
+        ]
+        assert app.session_state["settings_material_providers"]["ai_video"] == "loomloom"
+        assert any(
+            "https://console.shengsuanyun.com/user/keys" in str(item.value)
+            for item in app.markdown
+        )
 
         settings_token = _widget_by_key(
             app.text_input,
@@ -609,3 +624,146 @@ def test_kimi_login_does_not_prepare_links_on_other_settings_tabs():
         app.run()
         assert not app.exception
         issue.assert_not_called()
+
+
+def test_provider_browsing_and_connection_test_do_not_switch_active_llm():
+    app_config = dict(
+        config.app,
+        llm_provider="openai",
+        openai_api_key="fake-openai-key",
+        hiapi_api_key="fake-hiapi-key",
+        hiapi_model_name="custom-hiapi-model",
+    )
+    with (
+        patch.object(config, "app", app_config),
+        patch.object(config, "ui", dict(config.ui, language="en")),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(llm, "test_connection", return_value=(True, "", 0.1)) as connection,
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60)
+        app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "llm"
+        app.run()
+        assert not app.exception
+        app.button(key="provider_manager_llm_item_hiapi").click().run()
+        assert not app.exception
+        assert app.session_state["settings_llm_browse"] == "hiapi"
+        assert app_config["llm_provider"] == "openai"
+        app.button(key="test_llm_connection_button").click().run()
+        tested = connection.call_args.kwargs["app_config"]
+        assert tested["llm_provider"] == "hiapi"
+        assert tested["hiapi_model_name"] == "custom-hiapi-model"
+        assert app_config["llm_provider"] == "openai"
+        app.button(key="provider_manager_activate_llm_hiapi").click().run()
+        assert not app.exception
+        assert app_config["llm_provider"] == "hiapi"
+
+
+def test_material_provider_browsing_does_not_change_active_source():
+    app_config = dict(
+        config.app,
+        video_source="pexels",
+        pixabay_api_keys=["fake-stock-key"],
+    )
+    with (
+        patch.object(config, "app", app_config),
+        patch.object(config, "ui", dict(config.ui, language="en")),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60)
+        app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "stock"
+        app.run()
+        assert not app.exception
+        app.button(key="provider_manager_stock_video_item_pixabay").click().run()
+        assert not app.exception
+        assert app_config["video_source"] == "pexels"
+        assert app.session_state["settings_material_providers"]["stock_video"] == "pixabay"
+        app.button(key="provider_manager_activate_stock_video_pixabay").click().run()
+        assert not app.exception
+        assert app_config["video_source"] == "pixabay"
+
+
+def test_browsing_groq_preserves_model_missing_from_remote_catalog():
+    settings = dict(
+        config.app,
+        llm_provider="openai",
+        groq_api_key="synthetic-groq-catalog-key",
+        groq_base_url="https://groq-catalog.example/v1",
+        groq_model_name="custom-existing-model",
+    )
+    with (
+        patch.object(config, "app", settings),
+        patch.object(config, "ui", dict(config.ui, language="en")),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(requests, "get") as get,
+    ):
+        get.return_value.json.return_value = {
+            "data": [{"id": "catalog-model"}],
+        }
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60)
+        app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "llm"
+        app.run()
+        app.button(key="provider_manager_llm_item_groq").click().run()
+        assert not app.exception
+        model = app.selectbox(key="groq_model_name_select")
+        assert model.value == "custom-existing-model"
+        assert "catalog-model" in model.options
+        assert settings["groq_model_name"] == "custom-existing-model"
+        assert settings["llm_provider"] == "openai"
+        model.select("catalog-model").run()
+        assert not app.exception
+        assert settings["groq_model_name"] == "catalog-model"
+        assert settings["llm_provider"] == "openai"
+
+
+def test_malformed_active_provider_model_does_not_break_main_page():
+    app_config = dict(config.app, llm_provider="openai", openai_model_name=123)
+    with (
+        patch.object(config, "app", app_config),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60).run()
+        assert not app.exception
+        assert app.text_area(key="video_subject").value == ""
+        assert app_config["openai_model_name"] == 123
+
+
+def test_opening_provider_settings_does_not_rewrite_malformed_configuration():
+    invalid = {
+        "openai_api_key": ["legacy-key"],
+        "openai_base_url": {"host": "invalid"},
+        "openai_model_name": 123,
+    }
+    app_config = dict(config.app, llm_provider="openai", **invalid)
+    with (
+        patch.object(config, "app", app_config),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(openai_adapter, "OpenAI") as sdk,
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60)
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "llm"
+        app.run()
+        assert not app.exception
+        assert {key: app_config[key] for key in invalid} == invalid
+        _widget_by_key(app.button, "test_llm_connection_button").click().run()
+        sdk.assert_not_called()
+        assert any("openai_api_key" in str(item.value) for item in app.error)
+        assert {key: app_config[key] for key in invalid} == invalid
+
+        values = {
+            "openai_api_key_input": "synthetic-key",
+            "openai_base_url_custom_input": "https://gateway.example.invalid/v1",
+            "openai_model_name_input": "synthetic-model",
+        }
+        for key, value in values.items():
+            _widget_by_key(app.text_input, key).set_value(value).run()
+            assert not app.exception
+        assert app_config["openai_api_key"] == "synthetic-key"
+        assert app_config["openai_base_url"] == "https://gateway.example.invalid/v1"
+        assert app_config["openai_model_name"] == "synthetic-model"

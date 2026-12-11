@@ -2,10 +2,8 @@ import ast
 import errno
 import os
 import re
-import shutil
 import threading
 import time
-from collections.abc import Mapping
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -19,6 +17,9 @@ from app.models.schema import VideoParams
 from app.services import task as task_service
 from app.services import webui_task
 from app.utils import logging_utils
+from webui.features.tasks import actions, restore_state
+from webui.features.tasks import history as task_history
+from webui.features.generation import controls, run_view, submission
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -51,12 +52,12 @@ def test_generation_controls_submit_background_task_instead_of_blocking_page():
     这是 Issue #1120 白屏的核心回归保护：只要完整页面脚本再次阻塞在
     ``tm.start``，用户在生成期间刷新时仍可能收到指向旧渲染树的 delta。
     """
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
+    tree = ast.parse(Path(submission.__file__).read_text(encoding="utf-8"))
     function = next(
         node
         for node in tree.body
         if isinstance(node, ast.FunctionDef)
-        and node.name == "_render_generation_controls"
+        and node.name == "submit_generation_from_webui"
     )
     calls = {
         _attribute_name(node.func)
@@ -75,7 +76,11 @@ def test_webui_runtime_config_updates_do_not_use_blocking_writes():
     所有 WebUI 配置写入都必须经过非阻塞 helper；LLM 连接测试和语音试听可
     使用 try lock 快速返回，但页面代码不能直接调用阻塞锁或阻塞保存函数。
     """
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
+    tree = ast.Module(body=[
+        node
+        for source in sorted(WEBUI_MAIN.parent.rglob("*.py"))
+        for node in ast.parse(source.read_text(encoding="utf-8")).body
+    ], type_ignores=[])
     calls = {
         _attribute_name(node.func)
         for node in ast.walk(tree)
@@ -143,14 +148,8 @@ def test_webui_runtime_config_updates_do_not_use_blocking_writes():
     assert direct_writes == []
 
 
-def test_webui_delete_keeps_task_state_when_file_removal_fails(tmp_path):
+def test_webui_delete_keeps_task_state_when_file_removal_fails(tmp_path, monkeypatch):
     """A failed directory removal must leave the task available for retry."""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    function = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "_delete_task"
-    )
     task_path = tmp_path / "tasks" / "completed-task"
     task_path.mkdir(parents=True)
     state = SimpleNamespace(
@@ -160,23 +159,14 @@ def test_webui_delete_keeps_task_state_when_file_removal_fails(tmp_path):
         delete_task=MagicMock(),
     )
     remove_directory = MagicMock(side_effect=OSError("video file is locked"))
-    namespace = {
-        "_active_generation_tasks": lambda: {},
-        "sm": SimpleNamespace(state=state),
-        "tm": SimpleNamespace(
-            is_task_busy=lambda _task: False,
-            is_task_directory_held=lambda _task_id: False,
-        ),
-        "utils": SimpleNamespace(task_dir=lambda: str(tmp_path / "tasks")),
-        "shutil": SimpleNamespace(rmtree=remove_directory),
-        "logger": MagicMock(),
-        "os": os,
-        "const": const,
-    }
-    module = ast.fix_missing_locations(ast.Module(body=[function], type_ignores=[]))
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
+    monkeypatch.setattr(actions, "_active_generation_tasks", lambda: {})
+    monkeypatch.setattr(actions.sm, "state", state)
+    monkeypatch.setattr(actions.utils, "task_dir", lambda: str(tmp_path / "tasks"))
+    monkeypatch.setattr(actions.shutil, "rmtree", remove_directory)
+    monkeypatch.setattr(actions.tm, "is_task_busy", lambda _: False)
+    monkeypatch.setattr(actions.tm, "is_task_directory_held", lambda _: False)
 
-    assert namespace["_delete_task"](
+    assert actions.delete_task(
         "completed-task", str(task_path), const.TASK_STATE_COMPLETE
     ) is False
     remove_directory.assert_called_once_with(str(task_path))
@@ -185,22 +175,16 @@ def test_webui_delete_keeps_task_state_when_file_removal_fails(tmp_path):
     # A worker process that was declared gone but is only paused still holds
     # the directory: nothing is removed until it lets go.
     remove_directory.reset_mock()
-    namespace["tm"].is_task_directory_held = lambda _task_id: True
-    assert namespace["_delete_task"](
+    monkeypatch.setattr(actions.tm, "is_task_directory_held", lambda _: True)
+    assert actions.delete_task(
         "completed-task", str(task_path), const.TASK_STATE_COMPLETE
     ) is False
     remove_directory.assert_not_called()
     state.delete_task.assert_not_called()
 
 
-def test_webui_delete_succeeds_when_the_lock_directory_cannot_be_created(tmp_path):
+def test_webui_delete_succeeds_when_the_lock_directory_cannot_be_created(tmp_path, monkeypatch):
     """A storage root that is not writable must not make a task undeletable."""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    function = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "_delete_task"
-    )
     task_path = tmp_path / "tasks" / "unlockable-task"
     task_path.mkdir(parents=True)
     (task_path / "script.json").write_text("{}", encoding="utf-8")
@@ -215,18 +199,9 @@ def test_webui_delete_succeeds_when_the_lock_directory_cannot_be_created(tmp_pat
         ),
         delete_task=MagicMock(),
     )
-    namespace = {
-        "_active_generation_tasks": lambda: {},
-        "sm": SimpleNamespace(state=state),
-        "tm": task_service,
-        "utils": SimpleNamespace(task_dir=lambda: str(tmp_path / "tasks")),
-        "shutil": shutil,
-        "logger": MagicMock(),
-        "os": os,
-        "const": const,
-    }
-    module = ast.fix_missing_locations(ast.Module(body=[function], type_ignores=[]))
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
+    monkeypatch.setattr(actions, "_active_generation_tasks", lambda: {})
+    monkeypatch.setattr(actions.sm, "state", state)
+    monkeypatch.setattr(actions.utils, "task_dir", lambda *_args, **_kwargs: str(tmp_path / "tasks"))
     lock_directory = task_service.task_lock_directory()
     makedirs = os.makedirs
 
@@ -237,7 +212,7 @@ def test_webui_delete_succeeds_when_the_lock_directory_cannot_be_created(tmp_pat
         return makedirs(name, *args, **kwargs)
 
     with patch.object(os, "makedirs", refusing_makedirs):
-        deleted = namespace["_delete_task"](
+        deleted = actions.delete_task(
             "unlockable-task", str(task_path), const.TASK_STATE_FAILED
         )
 
@@ -246,15 +221,8 @@ def test_webui_delete_succeeds_when_the_lock_directory_cannot_be_created(tmp_pat
     state.delete_task.assert_called_once_with("unlockable-task")
 
 
-def test_active_task_uses_terminal_state_when_outside_runtime_page(tmp_path):
+def test_active_task_uses_terminal_state_when_outside_runtime_page(tmp_path, monkeypatch):
     """An active session marker must not hide a finished task past page one."""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    function = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_collect_task_summaries"
-    )
     namespace = {
         "_scan_history_tasks": lambda limit: [],
         "_active_generation_tasks": lambda: {
@@ -289,10 +257,10 @@ def test_active_task_uses_terminal_state_when_outside_runtime_page(tmp_path):
         "const": const,
         "logger": MagicMock(),
     }
-    module = ast.fix_missing_locations(ast.Module(body=[function], type_ignores=[]))
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
+    for key, value in namespace.items():
+        monkeypatch.setattr(task_history, key, value)
 
-    tasks = namespace["_collect_task_summaries"](limit=20)
+    tasks = task_history._collect_task_summaries(limit=20)
 
     latest = next(task for task in tasks if task["task_id"] == "new-task")
     assert latest["state"] == const.TASK_STATE_FAILED
@@ -301,15 +269,8 @@ def test_active_task_uses_terminal_state_when_outside_runtime_page(tmp_path):
     namespace["sm"].state.get_task.assert_called_once_with("new-task")
 
 
-def test_task_summary_tolerates_directory_removed_during_scan():
+def test_task_summary_tolerates_directory_removed_during_scan(monkeypatch):
     """A concurrent deletion between isdir and stat must not crash the panel."""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    function = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_collect_task_summaries"
-    )
     getmtime = MagicMock(side_effect=FileNotFoundError("task directory removed"))
     namespace = {
         "_scan_history_tasks": lambda limit: [],
@@ -326,27 +287,31 @@ def test_task_summary_tolerates_directory_removed_during_scan():
         "os": SimpleNamespace(
             path=SimpleNamespace(
                 join=os.path.join,
+                abspath=os.path.abspath,
+                normcase=os.path.normcase,
+                realpath=os.path.realpath,
+                islink=os.path.islink,
                 isdir=lambda _path: True,
                 getmtime=getmtime,
             )
         ),
         "logger": MagicMock(),
     }
-    module = ast.fix_missing_locations(ast.Module(body=[function], type_ignores=[]))
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
+    for key, value in namespace.items():
+        monkeypatch.setattr(task_history, key, value)
 
-    tasks = namespace["_collect_task_summaries"]()
+    tasks = task_history._collect_task_summaries()
 
     assert tasks[0]["task_id"] == "removed-task"
     assert tasks[0]["mtime"] == 0
-    getmtime.assert_called_once_with(os.path.join("/tasks", "removed-task"))
+    getmtime.assert_called_once_with(os.path.abspath(os.path.join("/tasks", "removed-task")))
     getmtime.reset_mock()
     scan_history = MagicMock(side_effect=AssertionError("history must stay deferred"))
     task_dir = MagicMock(side_effect=AssertionError("storage must stay untouched"))
-    namespace["_scan_history_tasks"] = scan_history
+    monkeypatch.setattr(task_history, "_scan_history_tasks", scan_history)
     namespace["utils"].task_dir = task_dir
 
-    tasks = namespace["_collect_task_summaries"](include_history=False)
+    tasks = task_history._collect_task_summaries(include_history=False)
 
     assert tasks[0]["task_id"] == "removed-task"
     scan_history.assert_not_called()
@@ -363,35 +328,18 @@ def test_task_summary_tolerates_directory_removed_during_scan():
     ],
 )
 @pytest.mark.parametrize(
-    ("task_state", "has_video"),
+    ("task_state", "video_count"),
     [
-        (const.TASK_STATE_COMPLETE, True),
-        (const.TASK_STATE_FAILED, True),
-        (const.TASK_STATE_FAILED, False),
+        (const.TASK_STATE_COMPLETE, 1),
+        (const.TASK_STATE_COMPLETE, 2),
+        (const.TASK_STATE_FAILED, 1),
+        (const.TASK_STATE_FAILED, 0),
     ],
 )
 def test_terminal_task_renders_subject_named_video_download(
-    tmp_path, ui_config, expected_open_count, task_state, has_video
+    tmp_path, ui_config, expected_open_count, task_state, video_count, monkeypatch,
 ):
-    """完成任务应提供成片下载，并按 WebUI 配置决定是否自动打开目录。"""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    selected_nodes = []
-    target_names = {
-        "_DOWNLOAD_FILENAME_INVALID_PATTERN",
-        "_WINDOWS_RESERVED_FILENAMES",
-        "_build_video_download_name",
-        "_normalize_task_state",
-        "_render_generation_task_snapshot",
-    }
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id in target_names
-            for target in node.targets
-        ):
-            selected_nodes.append(node)
-        elif isinstance(node, ast.FunctionDef) and node.name in target_names:
-            selected_nodes.append(node)
-
+    """The real terminal panel shows downloads with subject-based names."""
     class FakeColumn:
         def __enter__(self):
             return self
@@ -406,7 +354,9 @@ def test_terminal_task_renders_subject_named_video_download(
             self.videos = []
             self.warnings = []
             self.errors = []
-            self.successes = []
+
+        def container(self, **kwargs):
+            return FakeColumn()
 
         def columns(self, count):
             return [FakeColumn() for _ in range(count)]
@@ -415,10 +365,8 @@ def test_terminal_task_renders_subject_named_video_download(
             self.videos.append(video_path)
 
         def download_button(self, label, data, **kwargs):
-            self.downloads.append((label, data.read(), kwargs))
-
-        def success(self, message):
-            self.successes.append(message)
+            assert callable(data)
+            self.downloads.append((label, data, kwargs))
 
         def warning(self, message):
             self.warnings.append(message)
@@ -426,72 +374,93 @@ def test_terminal_task_renders_subject_named_video_download(
         def error(self, message):
             self.errors.append(message)
 
-    video_path = tmp_path / "final-1.mp4"
-    video_path.write_bytes(b"video-content")
+    task_dir = tmp_path / "download-test"
+    task_dir.mkdir()
+    video_paths = [task_dir / f"final-{index + 1}.mp4" for index in range(video_count)]
+    for index, video_path in enumerate(video_paths):
+        video_path.write_bytes(f"video-content-{index + 1}".encode())
     fake_st = FakeStreamlit()
     open_task_folder = MagicMock()
-    namespace = {
-        "Mapping": Mapping,
-        "config": SimpleNamespace(ui=ui_config),
-        "const": const,
-        "logger": MagicMock(),
-        "mimetypes": __import__("mimetypes"),
-        "open_task_folder": open_task_folder,
-        "os": os,
-        "re": re,
-        "st": fake_st,
-        "tr": lambda key: (
-            "Video {index} reused {count} source clips."
-            if key == "Batch Material Reuse Warning" else key
-        ),
-        "_render_generation_logs": lambda _task_id: None,
-    }
-    module = ast.fix_missing_locations(ast.Module(body=selected_nodes, type_ignores=[]))
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
+    monkeypatch.setattr(actions.utils, "task_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(run_view, "st", fake_st)
+    monkeypatch.setattr(run_view, "config", SimpleNamespace(ui=ui_config))
+    monkeypatch.setattr(run_view, "open_task_folder", open_task_folder)
+    monkeypatch.setattr(run_view, "stable_selectbox", lambda label, options, **kwargs: options[-1])
+    monkeypatch.setattr(run_view, "_render_generation_logs", lambda *_args, **kwargs: None)
+    summary = MagicMock()
+    monkeypatch.setattr(run_view, "_render_generation_summary", summary)
 
-    namespace["_render_generation_task_snapshot"](
+    def tr(key):
+        return "Video {index} reused {count} source clips." if key == "Batch Material Reuse Warning" else key
+
+    run_view.render_generation_task_snapshot(
         "download-test",
         {
             "state": task_state,
             "progress": 100,
-            "videos": [str(video_path)] if has_video else [],
+            "videos": [str(path) for path in video_paths],
             "error": "OSError: second encoder failed",
             "warnings": [
                 {"code": "batch_materials_reused", "video_index": 2, "count": 3}
             ],
             "video_subject": "A day: in / Shanghai?",
         },
+        tr=tr, provider_labels=lambda: {},
     )
 
     if task_state == const.TASK_STATE_FAILED:
         expected_open_count = 0
-        assert fake_st.errors == ["Video Generation Failed: OSError: second encoder failed"]
-        assert fake_st.successes == []
+        assert fake_st.errors == ["OSError: second encoder failed"]
+        assert summary.call_args.kwargs["title"] == "Video Generation Failed"
     else:
         assert fake_st.errors == []
-        assert fake_st.successes == ["Video Generation Completed"]
-    if not has_video:
+        assert summary.call_args.kwargs["title"] == "Video Generation Completed"
+    summary.assert_called_once()
+    if not video_count:
         assert fake_st.downloads == []
         assert fake_st.videos == []
         open_task_folder.assert_not_called()
         return
-    assert fake_st.videos == [str(video_path)]
+    # Even a multi-video result registers just one preview; all outputs remain
+    # independently downloadable with their original index and filename.
+    assert fake_st.videos == [str(video_paths[-1])]
     assert fake_st.warnings == ["Video 2 reused 3 source clips."]
-    assert fake_st.downloads == [
+    downloads = [(label, data(), kwargs) for label, data, kwargs in fake_st.downloads]
+    assert downloads == [
         (
-            "Download Video",
-            b"video-content",
+            "Download Video" if video_count == 1 else f"Download Video {index + 1}",
+            f"video-content-{index + 1}".encode(),
             {
-                "file_name": "A day in Shanghai.mp4",
+                "file_name": (
+                    "A day in Shanghai.mp4" if video_count == 1
+                    else f"A day in Shanghai-{index + 1}.mp4"
+                ),
                 "mime": "video/mp4",
-                "key": "download_generated_video_download-test_0",
+                "key": f"download_generated_video_download-test_{index}",
                 "icon": ":material/download:",
                 "on_click": "ignore",
                 "use_container_width": True,
             },
         )
+        for index in range(video_count)
     ]
     assert open_task_folder.call_count == expected_open_count
+
+    # A lazy download still validates its original owner at the time of read.
+    sibling = tmp_path / "other-task" / video_paths[0].name
+    sibling.parent.mkdir()
+    sibling.write_bytes(b"other task result")
+    realpath = os.path.realpath
+    monkeypatch.setattr(
+        os.path,
+        "realpath",
+        lambda path, *args, **kwargs: (
+            str(sibling) if os.fspath(path) == str(video_paths[0])
+            else realpath(path, *args, **kwargs)
+        ),
+    )
+    with pytest.raises(FileNotFoundError, match="task video is unavailable"):
+        fake_st.downloads[0][1]()
     if expected_open_count:
         open_task_folder.assert_called_once_with("download-test")
 
@@ -822,12 +791,12 @@ def test_generation_log_fragment_refreshes_within_half_a_second():
     """日志轮询间隔不能退回到明显落后于终端输出的秒级刷新。"""
     assert webui_task.TASK_LOG_REFRESH_INTERVAL_SECONDS <= 0.5
 
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
+    tree = ast.parse(Path(run_view.__file__).read_text(encoding="utf-8"))
     function = next(
         node
         for node in tree.body
         if isinstance(node, ast.FunctionDef)
-        and node.name == "_render_running_generation_task"
+        and node.name == "render_running_generation_task"
     )
     decorator = function.decorator_list[0]
     assert isinstance(decorator, ast.Call)
@@ -847,11 +816,12 @@ def test_generation_submit_skips_duplicate_config_save():
     保存，不能重新退回 config.save_config。
     """
     tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    controls = next(
+    controls_tree = ast.parse(Path(controls.__file__).read_text(encoding="utf-8"))
+    controls_function = next(
         node
-        for node in tree.body
+        for node in controls_tree.body
         if isinstance(node, ast.FunctionDef)
-        and node.name == "_render_generation_controls"
+        and node.name == "render_generation_controls"
     )
     application = next(
         node
@@ -859,8 +829,8 @@ def test_generation_submit_skips_duplicate_config_save():
         if isinstance(node, ast.FunctionDef) and node.name == "_render_application"
     )
 
-    assert isinstance(controls.body[-1], ast.Return)
-    assert ast.unparse(controls.body[-1].value) == "start_button"
+    assert isinstance(controls_function.body[-1], ast.Return)
+    assert ast.unparse(controls_function.body[-1].value) == "start_button"
 
     submitted_assignment = next(
         node
@@ -873,7 +843,7 @@ def test_generation_submit_skips_duplicate_config_save():
     )
     assert isinstance(submitted_assignment.value, ast.Call)
     assert _attribute_name(submitted_assignment.value.func) == (
-        "_render_generation_controls"
+        "render_generation_controls"
     )
 
     guarded_save = next(
@@ -936,3 +906,124 @@ def test_worker_wrapper_failure_is_saved_instead_of_leaving_processing_state():
     assert task["state"] == const.TASK_STATE_FAILED
     assert task["error"] == "RuntimeError: lock failed"
     webui_task.sm.state.delete_task(task_id)
+
+
+
+def test_uncapped_task_summary_includes_older_runtime_and_history_records(monkeypatch):
+    records = [
+        {"task_id": f"runtime-{i}", "state": const.TASK_STATE_COMPLETE}
+        for i in range(55)
+    ]
+    records[-1]["state"] = const.TASK_STATE_PROCESSING
+    state = SimpleNamespace(
+        get_all_tasks=lambda page, size: (records[:size], len(records)),
+        list_task_ids=lambda: [item["task_id"] for item in records],
+        get_task=lambda task_id: next(item for item in records if item["task_id"] == task_id),
+    )
+    scan_history = MagicMock(side_effect=AssertionError("cached history must be reused"))
+    namespace = {
+        "_scan_history_tasks": scan_history,
+        "_active_generation_tasks": lambda: {},
+        "sm": SimpleNamespace(state=state),
+        "utils": SimpleNamespace(task_dir=lambda: "/tasks"),
+        "os": os,
+        "logger": MagicMock(),
+    }
+    for key, value in namespace.items():
+        monkeypatch.setattr(task_history, key, value)
+    history = [{"task_id": f"history-{i}", "mtime": i} for i in range(65)]
+    tasks = task_history._collect_task_summaries(limit=None, history_snapshot=history)
+    assert len(tasks) == 120
+    assert next(item for item in tasks if item["task_id"] == "runtime-54")["state"] == const.TASK_STATE_PROCESSING
+    closed = task_history._collect_task_summaries(limit=None, include_history=False)
+    assert len(closed) == 55
+    scan_history.assert_not_called()
+
+
+@pytest.mark.parametrize("section", ["kokoro", "minimax_tts", "fish_audio", "voxcpm"])
+def test_submission_signature_includes_registered_tts_sections(section):
+    settings = getattr(webui_task.config, section)
+    params = VideoParams(video_subject="fixture")
+    with patch.dict(settings, {"api_key": "fixture-a"}):
+        before = webui_task._submission_signature(params, (), None, None, None)
+    with patch.dict(settings, {"api_key": "fixture-b"}):
+        after = webui_task._submission_signature(params, (), None, None, None)
+    assert before != after
+
+
+def test_worker_rejects_stale_infistar_billing_confirmation():
+    params = VideoParams(video_subject="fixture", video_source="infistar")
+    with (
+        patch.object(webui_task.config, "runtime_config_lock", return_value=nullcontext()),
+        patch.object(webui_task.infistar_video, "charge_signature", return_value="new-signature"),
+        patch.object(webui_task.tm, "start") as start,
+        patch.object(webui_task.tm, "_mark_task_failed", return_value={"failed_stage": "preflight"}) as fail,
+    ):
+        result = webui_task._run_generation(
+            "fixture", params, capture_logs=False,
+            infistar_charge_signature="confirmed-signature",
+        )
+    start.assert_not_called()
+    assert result["failed_stage"] == "preflight"
+    assert "confirm" in fail.call_args.args[2]
+
+
+@pytest.mark.parametrize(("source", "settings", "changed_settings"), [
+    ("wavespeed", {"wavespeed_api_keys": ["test-only"]}, {}),
+    ("wavespeed", {"wavespeed_api_keys": ["test-only"]},
+     {"wavespeed_text_to_video_model": "changed/model"}),
+    ("useapi_image", {"useapi_api_token": "test-only", "useapi_image_model": "nano-banana-2-lite"},
+     {"useapi_image_model": "kling-kolors-v3-0"}),
+])
+def test_queued_material_confirmation_applies_to_the_same_model(source, settings, changed_settings):
+    params = VideoParams(video_subject="fixture", video_source=source)
+    signature = webui_task.material_billing.charge_signature(source, settings)
+    with (
+        patch.object(webui_task.config, "app", settings | changed_settings),
+        patch.object(webui_task.config, "runtime_config_lock", return_value=nullcontext()),
+        patch.object(webui_task.tm, "start", return_value={"started": True}) as start,
+        patch.object(webui_task.tm, "_mark_task_failed", return_value={"failed_stage": "preflight"}) as fail,
+    ):
+        result = webui_task._run_generation(
+            "fixture", params, capture_logs=False, material_charge_signature=signature,
+        )
+    if changed_settings:
+        start.assert_not_called()
+        assert result == {"failed_stage": "preflight"}
+        assert "settings changed" in fail.call_args.args[2]
+    else:
+        fail.assert_not_called()
+        assert result == {"started": True}
+        start.assert_called_once()
+
+
+@pytest.mark.parametrize("entry,payload_key", [
+    ("apply_pending_task_restore", "task_restore_payload"),
+    ("apply_pending_settings_preset", "settings_preset_payload"),
+])
+@pytest.mark.parametrize("params,error_key", [
+    ({"video_source": "removed-provider"}, "Restore Material Provider Unavailable"),
+    ({"video_source": ["pexels"]}, "Restore Material Provider Unavailable"),
+    ({"voice_name": "removed-provider:opaque"}, "Restore TTS Provider Unavailable"),
+])
+def test_restore_entry_rejects_unknown_provider_before_mutating_settings(
+    entry, payload_key, params, error_key, monkeypatch
+):
+    existing = {
+        "video_subject": "current subject",
+        "tts_voice_by_provider": {"kokoro": "kokoro:af_heart"},
+        "video_source_select": "pexels",
+    }
+    payload = {"task_id": "historic", "params": params} if entry == "apply_pending_task_restore" else params
+    st = SimpleNamespace(session_state={**existing, payload_key: payload}, error=MagicMock())
+    logger_mock = MagicMock()
+    monkeypatch.setattr(restore_state, "st", st)
+    monkeypatch.setattr(restore_state, "logger", logger_mock)
+    apply = getattr(restore_state, entry)
+
+    assert apply(tr=lambda value: value) is False
+    assert st.session_state == existing
+    st.error.assert_called_once_with(error_key)
+    logger_mock.info.assert_not_called()
+    assert apply(tr=lambda value: value) is False
+    st.error.assert_called_once()

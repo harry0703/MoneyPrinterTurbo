@@ -6,6 +6,7 @@ import pytest
 import requests
 from PIL import Image
 
+from app.providers.material import image as image_provider
 from app.config import config
 from app.models.schema import VideoAspect
 from app.services import material, useapi
@@ -212,7 +213,7 @@ def test_kling_image_download_failure_stops_the_material_loop():
         patch.object(useapi.time, "sleep"),
         patch.object(material, "_persist_material_sources"),
     ):
-        with pytest.raises(material.UseAPIImageMaterialError) as raised:
+        with pytest.raises(image_provider.UseAPIImageMaterialError) as raised:
             material.download_videos(
                 "kling-image-task",
                 ["harbor", "second"],

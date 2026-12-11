@@ -47,7 +47,7 @@ def test_refresh_commit_respects_disconnect_or_new_login(isolated_credentials, r
 
     def worker():
         try:
-            oauth.get_valid_access_token()
+            oauth.get_valid_credentials()
         except Exception as error:
             errors.append(error)
 
@@ -92,7 +92,7 @@ def test_device_authorization_does_not_restore_or_replace_newer_login(
     isolated_credentials, replace
 ):
     """真实 Streamlit 登录面板：轮询响应返回前另一个页面断开／重新登录。"""
-    from webui import kimi_login
+    from webui.accounts import kimi_login
 
     new_payload = {
         "access_token": "review-new-login",
@@ -124,7 +124,7 @@ def test_device_authorization_does_not_restore_or_replace_newer_login(
         patch.object(oauth, "poll_token", side_effect=response_after_account_change),
     ):
         app = AppTest.from_string(
-            "from webui.kimi_login import render_kimi_login\n"
+            "from webui.accounts.kimi_login import render_kimi_login\n"
             'render_kimi_login("global", lambda key: key)\n'
         )
         app.run()
@@ -142,7 +142,7 @@ def test_device_authorization_does_not_restore_or_replace_newer_login(
 
 def test_idle_authorization_link_renews_before_expiry():
     """控制时钟验证未点击链接会更新，但不会提前轮询 token。"""
-    from webui import kimi_login
+    from webui.accounts import kimi_login
 
     now = time.time()
 
@@ -163,7 +163,7 @@ def test_idle_authorization_link_renews_before_expiry():
         patch.object(kimi_login.time, "time", return_value=now) as clock,
     ):
         app = AppTest.from_string(
-            'from webui.kimi_login import render_kimi_login\nrender_kimi_login("china", lambda key: key)'
+            'from webui.accounts.kimi_login import render_kimi_login\nrender_kimi_login("china", lambda key: key)'
         )
         app.run()
         assert issuer.call_count == 1
@@ -195,7 +195,7 @@ def test_credentials_remain_nonblocking_with_video_config_lock(isolated_credenti
             "china",
             {"access_token": "review-live", "refresh_token": "review-live-refresh"},
         )
-        assert oauth.get_valid_access_token() == "review-live"
+        assert oauth.get_valid_credentials() == ("review-live", "china")
         oauth.clear_credentials()
         assert not oauth.is_authorized()
         assert thread.is_alive()
