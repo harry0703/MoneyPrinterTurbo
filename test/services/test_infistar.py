@@ -8,6 +8,7 @@ from openai import OpenAI
 import pytest
 
 from app.config import config
+from app.providers.llm.adapters import openai as openai_adapter
 from app.services import llm
 
 
@@ -62,7 +63,7 @@ def test_infistar_chat_completion_request(
     )
     with (
         patch.object(config, "app", app_config),
-        patch.object(llm, "OpenAI", make_client),
+        patch.object(openai_adapter, "OpenAI", make_client),
     ):
         assert llm._generate_response("生成视频文案") == "测试成功"
 
@@ -84,6 +85,6 @@ def test_infistar_missing_key_does_not_send_request():
         infistar_api_key="",
         openai_api_key="other-key",
     )
-    with patch.object(config, "app", app_config), patch.object(llm, "OpenAI") as client:
+    with patch.object(config, "app", app_config), patch.object(openai_adapter, "OpenAI") as client:
         assert "infistar: api_key is not set" in llm._generate_response("test")
     client.assert_not_called()

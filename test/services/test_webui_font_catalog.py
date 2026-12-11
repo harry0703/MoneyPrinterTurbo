@@ -1,7 +1,5 @@
 """Font choices must resolve to the file the recursive UI catalog discovered."""
 
-import ast
-import os
 from pathlib import Path
 import shutil
 
@@ -14,19 +12,9 @@ ROOT = Path(__file__).parents[2]
 
 
 def _catalog(font_dir):
-    # Follow the existing headless WebUI tests: execute the actual helper body
-    # without running the full page or retaining the 30-second UI cache.
-    source = ROOT / "webui" / "Main.py"
-    tree = ast.parse(source.read_text(encoding="utf-8"))
-    function = next(
-        node for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name == "get_all_fonts"
-    )
-    function.decorator_list = []
-    module = ast.fix_missing_locations(ast.Module(body=[function], type_ignores=[]))
-    namespace = {"os": os, "font_dir": str(font_dir)}
-    exec(compile(module, str(source), "exec"), namespace)
-    return namespace["get_all_fonts"]()
+    from webui.features.subtitle.font_catalog import discover_fonts
+
+    return discover_fonts(str(font_dir))
 
 
 def _copy_font(destination, style):
@@ -77,3 +65,106 @@ def test_nested_catalog_choice_keeps_renderer_containment(tmp_path):
     assert len(options) == 1
     with pytest.raises(ValueError):
         resolve_path_within_directory(str(font_dir), options[0])
+    from webui.features.subtitle.font_catalog import font_choices
+
+    assert font_choices(str(font_dir), options, "en") == ([], {})
+
+
+def test_localized_names_and_style_order(tmp_path, monkeypatch):
+    from webui.features.subtitle import font_catalog
+
+    for font_id in ("b.ttf", "r.ttf"):
+        (tmp_path / font_id).touch()
+
+    def metadata(path, *args):
+        style = "Bold" if Path(path).name == "b.ttf" else "Regular"
+        return (
+            ((16, 3, 0x409, "Example"), (16, 3, 0x404, "範例"),
+             (16, 3, 0x804, "示例"), (17, 3, 0x409, style)),
+            "Example", style,
+        )
+
+    monkeypatch.setattr(font_catalog, "_font_metadata", metadata)
+    ids, labels = font_catalog.font_choices(str(tmp_path), ["b.ttf", "r.ttf"], "zh")
+    assert ids == ["r.ttf", "b.ttf"]
+    assert labels == {"r.ttf": "示例 · 常规", "b.ttf": "示例 · 粗体"}
+    assert font_catalog.font_choices(str(tmp_path), ids, "fr")[1] == {
+        "r.ttf": "Example · Regular", "b.ttf": "Example · Bold"
+    }
+
+
+def test_duplicate_and_invalid_labels(tmp_path, monkeypatch):
+    from webui.features.subtitle import font_catalog
+
+    for font_id in ("a.ttf", "b.ttf", "bad.ttf"):
+        (tmp_path / font_id).touch()
+
+    def metadata(path, *args):
+        if Path(path).name == "bad.ttf":
+            raise ValueError("invalid font")
+        return (), "Same", "Italic"
+
+    monkeypatch.setattr(font_catalog, "_font_metadata", metadata)
+    ids, labels = font_catalog.font_choices(
+        str(tmp_path), ["a.ttf", "b.ttf", "bad.ttf", "missing.ttf"], "en"
+    )
+    assert set(ids) == {"a.ttf", "b.ttf", "bad.ttf"}
+    assert labels["a.ttf"] == "Same · Italic [a.ttf]"
+    assert labels["b.ttf"] == "Same · Italic [b.ttf]"
+    assert labels["bad.ttf"] == "bad.ttf"
+
+
+def test_real_font_metadata_and_cache_refresh(tmp_path):
+    from webui.features.subtitle import font_catalog
+
+    target = tmp_path / "rename.ttf"
+    _copy_font(target, "Bold")
+    ids, labels = font_catalog.font_choices(str(tmp_path), [target.name], "en")
+    assert ids == [target.name]
+    assert labels[target.name] == "Charm · Bold"
+    _copy_font(target, "Regular")
+    assert font_catalog.font_choices(str(tmp_path), ids, "en")[1][target.name] == "Charm · Regular"
+    target.write_bytes(b"not a font")
+    assert font_catalog.font_choices(str(tmp_path), ids, "en")[1][target.name] == target.name
+
+
+def test_ttc_metadata_uses_renderer_face(tmp_path):
+    from webui.features.subtitle import font_catalog
+
+    target = tmp_path / "renamed.ttc"
+    shutil.copyfile(ROOT / "resource" / "fonts" / "STHeitiMedium.ttc", target)
+    stat = target.stat()
+    _, family, style = font_catalog._font_metadata(
+        str(target), stat.st_mtime_ns, stat.st_size, stat.st_ctime_ns
+    )
+    assert (family, style) == ImageFont.truetype(str(target), 30, index=0).getname()
+    ids, labels = font_catalog.font_choices(str(tmp_path), [target.name], "en")
+    assert ids == [target.name]
+    assert labels[target.name] != target.name
+
+
+def test_catalog_accepts_uppercase_and_otf_extensions(tmp_path):
+    (tmp_path / "A.TTF").touch()
+    (tmp_path / "B.otf").touch()
+    (tmp_path / "C.TTC").touch()
+    (tmp_path / "D.txt").touch()
+    assert _catalog(tmp_path) == ["A.TTF", "B.otf", "C.TTC"]
+
+
+def test_empty_catalog(tmp_path):
+    from webui.features.subtitle.font_catalog import font_choices
+
+    assert font_choices(str(tmp_path), _catalog(tmp_path), "en") == ([], {})
+
+
+def test_rich_labels_leave_disambiguation_to_file_description(tmp_path, monkeypatch):
+    from webui.features.subtitle import font_catalog
+
+    (tmp_path / "a.ttf").touch()
+    (tmp_path / "b.ttf").touch()
+    monkeypatch.setattr(font_catalog, "_font_metadata", lambda *args: ((), "Same", "Regular"))
+    ids, labels = font_catalog.font_choices(
+        str(tmp_path), ["b.ttf", "a.ttf"], "en", disambiguate=False
+    )
+    assert ids == ["a.ttf", "b.ttf"]
+    assert labels == {"a.ttf": "Same · Regular", "b.ttf": "Same · Regular"}

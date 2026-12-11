@@ -1,11 +1,11 @@
-import ast
 import hashlib
-import re
 import shutil
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+
+import pytest
 
 from streamlit.testing.v1 import AppTest
 
@@ -15,115 +15,22 @@ from app.services import task as tm
 from app.services import voice
 from app.services import webui_task
 from app.utils import utils
+from webui.features.audio import preview, voxcpm_panel
+from webui.features.audio.duration import estimate_voiceover_duration_range
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
 WEBUI_MAIN = ROOT_DIR / "webui" / "Main.py"
 
 
-def _load_duration_estimator():
-    """只加载纯估算函数，避免单元测试导入并执行完整 Streamlit 页面。"""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    function = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_estimate_voiceover_duration_range"
+def _bind_voxcpm_state(monkeypatch, state):
+    streamlit = SimpleNamespace(session_state=state, spinner=lambda _: nullcontext())
+    monkeypatch.setattr(voxcpm_panel, "st", streamlit)
+    monkeypatch.setattr(preview, "st", streamlit)
+    monkeypatch.setattr(
+        voxcpm_panel.voxcpm, "prepare_voxcpm_reference_audio", lambda audio, _: audio
     )
-    module = ast.Module(body=[function], type_ignores=[])
-    namespace = {"re": re}
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
-    return namespace["_estimate_voiceover_duration_range"]
-
-
-def _load_provider_signature(test_config, session_state=None):
-    """加载凭证摘要和 Provider 指纹函数，独立验证缓存失效规则。"""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    functions = [
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name
-        in {
-            "_credential_signature",
-            "_get_voxcpm_reference_audio_digest",
-            "_get_voxcpm_prompt_audio_digest",
-            "_get_voxcpm_prompt_text",
-            "_get_voxcpm_effective_prompt_audio_digest",
-            "_get_voice_preview_provider_signature",
-        }
-    ]
-    module = ast.Module(body=functions, type_ignores=[])
-    namespace = {
-        "hashlib": hashlib,
-        "config": test_config,
-        "st": SimpleNamespace(
-            session_state={} if session_state is None else session_state
-        ),
-        "VOXCPM_REFERENCE_AUDIO_SESSION_KEY": "voxcpm_reference_audio",
-        "VOXCPM_PROMPT_AUDIO_SESSION_KEY": "voxcpm_prompt_audio",
-        "VOXCPM_PROMPT_TEXT_SESSION_KEY": "voxcpm_prompt_text_input",
-        "VOXCPM_HIGH_FIDELITY_SESSION_KEY": "voxcpm_high_fidelity_enabled",
-        "VOXCPM_SEPARATE_PROMPT_AUDIO_SESSION_KEY": (
-            "voxcpm_separate_prompt_audio_enabled"
-        ),
-    }
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
-    return namespace["_get_voice_preview_provider_signature"]
-
-
-def _load_voxcpm_state_helpers(session_state):
-    """Load upload-state helpers without executing the full Streamlit app."""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    function_names = {
-        "_get_voxcpm_reference_audio",
-        "_get_voxcpm_reference_audio_digest",
-        "_get_voxcpm_prompt_audio",
-        "_get_voxcpm_prompt_audio_digest",
-        "_get_voxcpm_prompt_text",
-        "_clear_voxcpm_separate_prompt_audio",
-        "_clear_voxcpm_prompt_state",
-        "_clear_voxcpm_prompt_transcript",
-        "_sync_voxcpm_prompt_example_mode",
-        "_get_voxcpm_effective_prompt_audio",
-        "_get_voxcpm_effective_prompt_audio_digest",
-        "_get_voxcpm_prompt_validation_error",
-        "_get_voxcpm_preview_validation_error",
-        "_sync_voxcpm_reference_audio",
-        "_sync_voxcpm_prompt_audio",
-    }
-    functions = [
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef) and node.name in function_names
-    ]
-    module = ast.Module(body=functions, type_ignores=[])
-    namespace = {
-        "Path": Path,
-        "hashlib": hashlib,
-        "st": SimpleNamespace(
-            session_state=session_state,
-            spinner=lambda _label: nullcontext(),
-        ),
-        "tr": lambda key: key,
-        "voice": SimpleNamespace(
-            VOXCPM_REFERENCE_AUDIO_MAX_UPLOAD_BYTES=1024,
-            prepare_voxcpm_reference_audio=lambda audio, _suffix: audio,
-            is_voxcpm_voice=lambda name: str(name or "").startswith("voxcpm:"),
-        ),
-        "VOXCPM_REFERENCE_AUDIO_SESSION_KEY": "voxcpm_reference_audio",
-        "VOXCPM_REFERENCE_AUDIO_ERROR_SESSION_KEY": "voxcpm_reference_audio_error",
-        "VOXCPM_PROMPT_AUDIO_SESSION_KEY": "voxcpm_prompt_audio",
-        "VOXCPM_PROMPT_AUDIO_ERROR_SESSION_KEY": "voxcpm_prompt_audio_error",
-        "VOXCPM_PROMPT_TEXT_SESSION_KEY": "voxcpm_prompt_text_input",
-        "VOXCPM_HIGH_FIDELITY_SESSION_KEY": "voxcpm_high_fidelity_enabled",
-        "VOXCPM_SEPARATE_PROMPT_AUDIO_SESSION_KEY": (
-            "voxcpm_separate_prompt_audio_enabled"
-        ),
-        "VOXCPM_PROMPT_EXAMPLE_MODE_SESSION_KEY": "voxcpm_prompt_example_mode",
-    }
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
-    return namespace
+    monkeypatch.setattr(voxcpm_panel.voxcpm, "VOXCPM_REFERENCE_AUDIO_MAX_UPLOAD_BYTES", 1024)
 
 
 class _FakeAudioUpload:
@@ -154,7 +61,7 @@ def _button_by_key(app, key):
 
 def test_duration_estimator_is_local_and_respects_voice_rate():
     """本地估算应覆盖中英文，并随用户选择的语速合理缩短。"""
-    estimate = _load_duration_estimator()
+    estimate = estimate_voiceover_duration_range
     script = "人工智能正在改变日常生活。它可以帮助我们整理信息，也能提高效率。"
 
     normal_range = estimate(script, 1.0)
@@ -168,7 +75,7 @@ def test_duration_estimator_is_local_and_respects_voice_rate():
     assert estimate("AI tools can simplify repetitive work.", 1.0) is not None
 
 
-def test_provider_signature_changes_when_api_key_changes():
+def test_provider_signature_changes_when_api_key_changes(monkeypatch):
     """只修改 API Key 也必须让试听缓存失效，不能伪装成新凭证验证成功。"""
     test_config = SimpleNamespace(
         app={"gemini_api_key": "old-gemini", "mimo_api_key": "old-mimo"},
@@ -187,7 +94,8 @@ def test_provider_signature_changes_when_api_key_changes():
             "voice_id": "default",
         },
     )
-    provider_signature = _load_provider_signature(test_config)
+    monkeypatch.setattr(preview, "config", test_config)
+    provider_signature = preview.get_voice_preview_provider_signature
 
     old_signature = provider_signature("elevenlabs")
     test_config.elevenlabs["api_key"] = "new-elevenlabs"
@@ -198,7 +106,55 @@ def test_provider_signature_changes_when_api_key_changes():
     assert "new-elevenlabs" not in str(new_signature)
 
 
-def test_voxcpm_preview_signature_tracks_endpoint_model_and_credentials():
+@pytest.mark.parametrize(
+    ("provider", "section", "field", "new_value"),
+    [
+        ("fish_audio", "fish_audio", "model", "s2-pro"),
+        ("fish_audio", "fish_audio", "api_key", "new-fish-test-token"),
+        ("fish_audio", None, "FISH_API_KEY", "new-fish-env-test-token"),
+        ("mimo-tts", "app", "mimo_api_key", "new-mimo-test-token"),
+        ("mimo-tts", "app", "mimo_base_url", "https://second.example.test/v1"),
+        ("mimo-tts", "app", "mimo_tts_model_name", "second-model"),
+        ("mimo-tts", "app", "mimo_tts_style_prompt", "a different test style"),
+    ],
+)
+def test_changed_fish_and_mimo_settings_invalidate_cached_full_preview(
+    provider, section, field, new_value, monkeypatch
+):
+    monkeypatch.setattr(config, "ui", {"tts_server": provider})
+    monkeypatch.setattr(config, "fish_audio", {"api_key": "", "model": "s3-pro"})
+    monkeypatch.setattr(config, "app", {"mimo_api_key": "old-mimo-test-token"})
+    monkeypatch.setenv("FISH_API_KEY", "old-fish-test-token")
+    if provider == "fish_audio" and section is not None:
+        config.fish_audio["api_key"] = "configured-fish-test-token"
+
+    voice_name = "fish_audio:default:Default Voice" if provider == "fish_audio" else "mimo:Mia-Female"
+    params = VideoParams(video_subject="Test", video_script="Test narration", voice_name=voice_name)
+    signature = preview.get_voice_preview_provider_signature(provider)
+    fingerprint = preview.voice_preview_fingerprint(
+        preview_type="full", content=params.video_script, tts_server=provider,
+        voice_name=voice_name, voice_rate=params.voice_rate, voice_volume=params.voice_volume,
+        provider_signature=signature,
+    )
+    monkeypatch.setattr(preview, "st", SimpleNamespace(session_state={
+        "voice_preview_audio": {
+            "fingerprint": fingerprint, "preview_type": "full", "audio_bytes": b"test audio",
+            "duration": 1.0, "sub_maker": object(),
+        }
+    }))
+    assert preview.get_reusable_full_voice_preview(params, "tts") is not None
+
+    if section is None:
+        monkeypatch.setenv(field, new_value)
+    else:
+        monkeypatch.setitem(getattr(config, section), field, new_value)
+    updated_signature = preview.get_voice_preview_provider_signature(provider)
+    assert updated_signature != signature
+    assert "test-token" not in repr(updated_signature)
+    assert preview.get_reusable_full_voice_preview(params, "tts") is None
+
+
+def test_voxcpm_preview_signature_tracks_endpoint_model_and_credentials(monkeypatch):
     session_state = {}
     test_config = SimpleNamespace(
         app={}, azure={}, siliconflow={}, elevenlabs={}, chatterbox={}, kokoro={},
@@ -209,7 +165,9 @@ def test_voxcpm_preview_signature_tracks_endpoint_model_and_credentials():
             "voice_id": "default",
         },
     )
-    provider_signature = _load_provider_signature(test_config, session_state)
+    _bind_voxcpm_state(monkeypatch, session_state)
+    monkeypatch.setattr(preview, "config", test_config)
+    provider_signature = preview.get_voice_preview_provider_signature
 
     original = provider_signature("voxcpm")
     test_config.voxcpm["model_id"] = "speech-model-b"
@@ -231,23 +189,23 @@ def test_voxcpm_preview_signature_tracks_endpoint_model_and_credentials():
     assert "new-key" not in str(changed_key)
 
 
-def test_replacing_shared_reference_clears_its_transcript():
+def test_replacing_shared_reference_clears_its_transcript(monkeypatch):
     session_state = {
         "voxcpm_reference_audio": _session_audio(b"clip-a"),
         "voxcpm_high_fidelity_enabled": True,
         "voxcpm_separate_prompt_audio_enabled": False,
         "voxcpm_prompt_text_input": "clip A transcript",
     }
-    helpers = _load_voxcpm_state_helpers(session_state)
+    _bind_voxcpm_state(monkeypatch, session_state)
 
-    helpers["_sync_voxcpm_reference_audio"](
-        _FakeAudioUpload("clip-b.wav", b"clip-b")
+    voxcpm_panel.sync_voxcpm_reference_audio(
+        _FakeAudioUpload("clip-b.wav", b"clip-b"), tr=lambda key: key
     )
 
     assert "voxcpm_prompt_text_input" not in session_state
 
 
-def test_replacing_separate_delivery_audio_clears_transcript_but_not_identity_change():
+def test_replacing_separate_delivery_audio_clears_transcript_but_not_identity_change(monkeypatch):
     session_state = {
         "voxcpm_reference_audio": _session_audio(b"identity-a"),
         "voxcpm_prompt_audio": _session_audio(b"delivery-a"),
@@ -255,47 +213,83 @@ def test_replacing_separate_delivery_audio_clears_transcript_but_not_identity_ch
         "voxcpm_separate_prompt_audio_enabled": True,
         "voxcpm_prompt_text_input": "delivery A transcript",
     }
-    helpers = _load_voxcpm_state_helpers(session_state)
+    _bind_voxcpm_state(monkeypatch, session_state)
 
-    helpers["_sync_voxcpm_reference_audio"](
-        _FakeAudioUpload("identity-b.wav", b"identity-b")
+    voxcpm_panel.sync_voxcpm_reference_audio(
+        _FakeAudioUpload("identity-b.wav", b"identity-b"), tr=lambda key: key
     )
     assert session_state["voxcpm_prompt_text_input"] == "delivery A transcript"
 
-    helpers["_sync_voxcpm_prompt_audio"](
-        _FakeAudioUpload("delivery-b.wav", b"delivery-b")
+    voxcpm_panel.sync_voxcpm_prompt_audio(
+        _FakeAudioUpload("delivery-b.wav", b"delivery-b"), tr=lambda key: key
     )
     assert "voxcpm_prompt_text_input" not in session_state
 
 
-def test_switching_prompt_example_modes_clears_transcript():
+def test_switching_prompt_example_modes_clears_transcript(monkeypatch):
     session_state = {
         "voxcpm_prompt_example_mode": False,
         "voxcpm_prompt_text_input": "shared transcript",
     }
-    helpers = _load_voxcpm_state_helpers(session_state)
+    _bind_voxcpm_state(monkeypatch, session_state)
 
-    helpers["_sync_voxcpm_prompt_example_mode"](True)
+    voxcpm_panel.sync_voxcpm_prompt_example_mode(True)
 
     assert "voxcpm_prompt_text_input" not in session_state
 
 
-def test_invalid_reference_upload_blocks_voxcpm_preview_only():
+def test_invalid_reference_upload_blocks_voxcpm_preview_only(monkeypatch):
     session_state = {"voxcpm_reference_audio_error": "invalid WAV"}
-    helpers = _load_voxcpm_state_helpers(session_state)
+    _bind_voxcpm_state(monkeypatch, session_state)
 
     assert (
-        helpers["_get_voxcpm_preview_validation_error"](
-            "voxcpm", "voxcpm:default"
+        voxcpm_panel.get_voxcpm_preview_validation_error(
+            "voxcpm", "voxcpm:default", tr=lambda key: key
         )
         == "invalid WAV"
     )
     assert (
-        helpers["_get_voxcpm_preview_validation_error"](
-            "azure-tts-v1", "zh-CN-XiaoxiaoNeural-Female"
+        voxcpm_panel.get_voxcpm_preview_validation_error(
+            "azure-tts-v1", "zh-CN-XiaoxiaoNeural-Female", tr=lambda key: key
         )
         == ""
     )
+
+
+@pytest.mark.parametrize("outcome", ["success", "empty", "raises", "busy"])
+def test_preview_does_not_keep_temporary_audio(tmp_path, monkeypatch, outcome):
+    published = []
+    monkeypatch.setattr(preview.utils, "storage_dir", lambda *_, **__: str(tmp_path))
+    monkeypatch.setattr(
+        preview.config, "try_runtime_config_lock", lambda: nullcontext(outcome != "busy")
+    )
+    monkeypatch.setattr(preview.voice, "get_audio_duration", lambda _: 1.25)
+
+    def generate(**kwargs):
+        target = Path(kwargs["voice_file"])
+        published.append(target)
+        target.write_bytes(b"" if outcome == "empty" else b"RIFF0123WAVE")
+        if outcome == "raises":
+            raise ValueError("test synth failure")
+        return object()
+
+    monkeypatch.setattr(preview.voice, "tts", generate)
+    arguments = dict(content="Synthetic", preview_type="test", selected_tts_server="kokoro",
+                     voice_name="kokoro:af_heart", voice_rate=1.0, voice_volume=1.0)
+    if outcome == "raises":
+        with pytest.raises(ValueError, match="test synth failure"):
+            preview.synthesize_voice_preview(**arguments)
+    else:
+        result = preview.synthesize_voice_preview(**arguments)
+        if outcome == "busy":
+            assert result == {"busy": True}
+        elif outcome == "empty":
+            assert result is None
+        else:
+            assert result["mime_type"] == "audio/wav"
+            assert result["duration"] == 1.25
+    assert len(published) == (0 if outcome == "busy" else 1)
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_full_voiceover_preview_is_disabled_until_script_exists():

@@ -2,11 +2,13 @@ import json
 from pathlib import Path
 import time
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from app.services import codex_models, codex_oauth
+from app.models import const
+from app.services import codex_models, codex_oauth, state as sm, version_checker
 from app.config import config
 
 
@@ -14,8 +16,8 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = f"""
 import json
 from pathlib import Path
-from webui.codex_login import render_codex_login
-from webui.codex_models import render_codex_model_selector
+from webui.accounts.codex_login import render_codex_login
+from webui.accounts.codex_models import render_codex_model_selector
 tr = json.loads(Path({str(ROOT / "webui/i18n/en.json")!r}).read_text(encoding='utf-8'))['Translation'].__getitem__
 render_codex_model_selector('text-model', tr)
 render_codex_model_selector('image-model', tr, prefix='codex_image')
@@ -163,28 +165,25 @@ def test_failed_image_snapshot_renders_localized_error_and_parameters(
     translations = json.loads(
         (ROOT / "webui/i18n/es.json").read_text(encoding="utf-8")
     )["Translation"]
-    script = f"""
-import ast
-import json
-from collections.abc import Mapping
-from pathlib import Path
-import streamlit as st
-from app.models import const
-tr = json.loads(Path({str(ROOT / "webui/i18n/es.json")!r}).read_text(encoding='utf-8'))['Translation'].__getitem__
-_normalize_task_state = lambda value: value
-_render_generation_logs = lambda task_id: None
-entry = Path({str(ROOT / "webui/Main.py")!r})
-nodes = [node for node in ast.parse(entry.read_text(encoding='utf-8')).body
-         if isinstance(node, ast.FunctionDef) and node.name == '_render_generation_task_snapshot']
-exec(compile(ast.fix_missing_locations(ast.Module(body=nodes, type_ignores=[])), str(entry), 'exec'))
-_render_generation_task_snapshot('image-task', {{
-    'state': const.TASK_STATE_FAILED,
-    'error': 'Original English diagnostic must stay out of the translated UI',
-    'error_key': {error_key!r},
-    'error_params': {error_params!r},
-}})
-"""
-    app = AppTest.from_string(script, default_timeout=30).run()
+    task_id = str(uuid4())
+    snapshot = {
+        "state": const.TASK_STATE_FAILED,
+        "error": "Original English diagnostic must stay out of the translated UI",
+        "error_key": error_key,
+        "error_params": error_params,
+    }
+    with (
+        patch.object(config, "app", {"llm_provider": "openai", "video_source": "local"}),
+        patch.object(config, "ui", {"language": "es"}),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(sm.state, "get_all_tasks", return_value=([], 0)),
+        patch.object(sm.state, "get_task", side_effect=lambda key: snapshot if key == task_id else None),
+        patch.object(version_checker, "poll_available_update",
+                     return_value=version_checker.UpdateCheckSnapshot(complete=True)),
+    ):
+        app = AppTest.from_file(str(ROOT / "webui/Main.py"), default_timeout=30)
+        app.query_params["generation_task"] = task_id
+        app.run()
     assert not app.exception
     expected = translations[error_key].format(**error_params)
     assert [item.value for item in app.error] == [

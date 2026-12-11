@@ -96,7 +96,8 @@ def test_progress_never_publishes_url_or_arbitrary_remote_status(isolated_jobs):
 @pytest.mark.parametrize("provider", ["jalapeno", "volcengine_seedance", "ofox", "muapi", "metaso_minimax", "infistar", "wavespeed", "useapi", "hiapi"])
 def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, monkeypatch, provider):
     """真实本地 HTTP 查询验证协议接入；与外部服务实测分开计数。"""
-    from app.services import volcengine_seedance, ofox, muapi, metaso_minimax, hiapi_video, infistar_video, material, useapi
+    from app.providers.material import wavespeed
+    from app.services import volcengine_seedance, ofox, muapi, metaso_minimax, hiapi_video, infistar_video, useapi
 
     states = ["pending" if provider == "ofox" else "queued", "in_progress" if provider == "ofox" else "processing" if provider == "muapi" else "running", None,
               "in_progress" if provider == "ofox" else "processing" if provider == "muapi" else "running",
@@ -158,8 +159,8 @@ def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, 
                 settings = hiapi_video.video_settings({"hiapi_video_api_key": "test-key"})
                 hiapi_video._wait("paid-123", f"{base}/paid-123", {}, settings)
             else:
-                monkeypatch.setattr(material, "WAVESPEED_API_BASE_URL", base)
-                material._wait_for_wavespeed_prediction(prediction_id="paid-123",headers={},api_key="test-key")
+                monkeypatch.setattr(wavespeed, "WAVESPEED_API_BASE_URL", base)
+                wavespeed._wait_for_wavespeed_prediction(prediction_id="paid-123",headers={},api_key="test-key")
     finally:
         server.shutdown()
         server.server_close()
@@ -331,32 +332,17 @@ def test_parallel_real_downloads_publish_activity_from_worker_threads(isolated_j
 
 def test_first_status_read_failure_still_registers_automatic_refresh():
     """真实 Streamlit 运行时必须在首次状态读取失败后仍登记定时 Fragment。"""
-    from pathlib import Path
-
-    entry = Path(__file__).resolve().parents[2]/"webui"/"Main.py"
-    script = f'''
-import ast
-from pathlib import Path
-from types import SimpleNamespace
+    script = """
+from unittest.mock import patch
 import streamlit as st
-from loguru import logger
-from app.models import const
 from streamlit.runtime.scriptrunner import get_script_run_ctx
-def unavailable(_task_id):
-    raise OSError("state store temporarily unavailable")
-sm = SimpleNamespace(state=SimpleNamespace(get_task=unavailable))
-webui_task = SimpleNamespace(TASK_LOG_REFRESH_INTERVAL_SECONDS=.5, is_generation_active=lambda _id: True)
-tr = lambda key: key
-_current_generation_task_id = lambda: "recovering"
-_normalize_task_state = lambda value: value
-_remove_active_generation_task = lambda _id: None
-_render_generation_task_snapshot = lambda *_args: st.info("running")
-nodes = [n for n in ast.parse(Path({str(entry)!r}).read_text()).body
-    if isinstance(n, ast.FunctionDef) and n.name in {{"_render_current_generation_task", "_render_running_generation_task"}}]
-exec(compile(ast.fix_missing_locations(ast.Module(body=nodes, type_ignores=[])), {str(entry)!r}, "exec"))
-_render_current_generation_task()
+from webui.features.generation import run_view
+
+st.session_state["current_generation_task_id"] = "recovering"
+with patch.object(run_view.sm.state, "get_task", side_effect=OSError("temporarily unavailable")):
+    run_view.render_current_generation_task(tr=lambda key: key, provider_labels=lambda: {})
 st.session_state["refresh_fragment_count"] = len(get_script_run_ctx().fragment_storage._fragments)
-'''
+"""
     app = AppTest.from_string(script, default_timeout=30).run()
     assert not app.exception
     assert app.session_state["refresh_fragment_count"] == 1
@@ -434,3 +420,20 @@ def test_persisted_processing_job_can_be_untracked_after_service_restart(isolate
         assert "generation_task" not in app.query_params
     assert isolated_jobs.get_task(job)["state"] == const.TASK_STATE_PROCESSING
     assert isolated_jobs.get_task(job)["generation_activity"]["remote_id"] == "existing-paid-task"
+
+
+def test_remote_activity_keeps_pipeline_phase_across_submissions(isolated_jobs):
+    isolated_jobs.update_task("job")
+    with progress.task_scope("job"):
+        progress.stage("materials")
+        progress.submitting("ofox")
+        progress.remote("ofox", "paid-123", "running")
+        activity = isolated_jobs.get_task("job")["generation_activity"]
+        assert activity["pipeline_phase"] == "materials"
+        assert activity["phase"] == "generating"
+        progress.stage("rendering")
+        progress.submitting("music-provider")
+        activity = isolated_jobs.get_task("job")["generation_activity"]
+        assert activity["pipeline_phase"] == "rendering"
+        assert activity["phase"] == "submitting"
+        assert "remote_id" not in activity

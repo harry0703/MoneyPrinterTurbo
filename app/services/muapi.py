@@ -268,7 +268,7 @@ def generate_videos(
             "state is unknown: "
             f"HTTP {status_code}, location={_redact_secret(location, api_key)}"
         )
-    if status_code >= 500:
+    if status_code >= 500 or status_code == 408:
         raise MuAPIUnconfirmedTaskError(
             f"MuAPI submission failed with HTTP {status_code}; a paid task may "
             "already exist remotely"

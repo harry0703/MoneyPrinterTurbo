@@ -1,0 +1,30 @@
+<div class="mpt-voice-select">
+    <!-- The visible label and help tooltip are rendered by Streamlit.
+         Keep local accessible references inside the component's shadow root. -->
+    <span class="voice-label" hidden></span>
+    <span class="voice-help-text" hidden></span>
+    <button type="button" class="voice-trigger" aria-haspopup="dialog" aria-expanded="false">
+        <span class="voice-trigger-text"><span class="voice-name"></span><span class="voice-detail"></span></span>
+        <span class="voice-chevron" aria-hidden="true"></span>
+    </button>
+    <div class="voice-panel" popover="auto" role="dialog" hidden>
+        <div class="voice-filters">
+            <input type="search" class="voice-search" autocomplete="off">
+            <div class="voice-facets">
+                <select class="voice-group-filter"></select>
+                <select class="voice-gender-filter"></select>
+            </div>
+        </div>
+        <div class="voice-options" role="listbox" tabindex="0"></div>
+        <div class="voice-empty" role="status" hidden></div>
+        <div class="voice-custom" hidden>
+            <input type="text" class="voice-custom-input" autocomplete="off">
+            <button type="button" class="voice-custom-submit"></button>
+        </div>
+        <div class="voice-footer">
+            <span class="voice-count" role="status"></span>
+            <button type="button" class="voice-reset"></button>
+            <button type="button" class="voice-native"></button>
+        </div>
+    </div>
+</div>

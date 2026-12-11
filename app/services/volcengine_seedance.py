@@ -329,7 +329,7 @@ def generate_videos(
             "Seedance submission returned a redirect; the paid task state is "
             "unknown and the request was not replayed"
         )
-    if status_code >= 500:
+    if status_code >= 500 or status_code == 408:
         raise VolcEngineSeedanceUnconfirmedTaskError(
             f"Seedance submission failed with HTTP {status_code}; a paid task may "
             "already exist remotely"

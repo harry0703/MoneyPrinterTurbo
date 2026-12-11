@@ -41,13 +41,13 @@ ERROR_MESSAGES = {
     "login_failed": "OpenAI sign-in failed. Check that device-code sign-in is enabled for your account.",
     "expired": "The authorization code expired. Start sign-in again.",
     "changed": "The account changed or sign-in was cancelled. Start again.",
-    "not_connected": "Connect your ChatGPT account in the OpenAI - Codex settings first.",
+    "not_connected": "Connect your ChatGPT account in the OpenAI Codex settings first.",
     "reconnect": "Your Codex session is no longer valid. Disconnect and sign in again.",
     "incomplete": "OpenAI did not finish the response. No partial text was accepted.",
-    "timeout": "The OpenAI - Codex request timed out.",
+    "timeout": "The OpenAI Codex request timed out.",
     "empty": "OpenAI returned no text.",
     "rate_limit": "Your Codex usage limit was reached. Wait before trying again.",
-    "http_error": "OpenAI - Codex returned HTTP {status}. Check the selected model and your account access.",
+    "http_error": "OpenAI Codex returned HTTP {status}. Check the selected model and your account access.",
 }
 
 

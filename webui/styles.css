@@ -25,51 +25,6 @@ label[data-testid="stWidgetLabel"] > div {
     margin-left: 0.35rem !important;
 }
 
-/* 视频主题与大模型存在直接依赖，把配置入口放在字段标签旁。这里将 tertiary
-   button 收敛为普通文字链接，避免它与下方“生成文案”主操作争夺视觉层级；
-   text_area 仍保留折叠 label，因此屏幕阅读器可以继续读取字段名称。 */
-div[class*="st-key-video_subject_label_row"] {
-    align-items: baseline !important;
-    gap: 0.45rem !important;
-}
-
-/* 自定义标签行和 text_area 是同一字段的两个子元素。覆盖 Streamlit 容器默认
-   的纵向大间距，使它与原生“标签 + 输入框”控件保持相同的视觉节奏。 */
-div[class*="st-key-video_subject_field"] {
-    gap: 0.35rem !important;
-}
-
-div[class*="st-key-video_subject_label_row"]
-    [data-testid="stMarkdownContainer"] p {
-    margin: 0 !important;
-    font-size: 0.875rem !important;
-    line-height: 1.25rem !important;
-}
-
-div[class*="st-key-video_subject_label_row"] button {
-    min-height: 0 !important;
-    height: auto !important;
-    padding: 0 !important;
-    border: 0 !important;
-    background: transparent !important;
-    color: var(--st-link-color, #0068c9) !important;
-    font-size: 0.8rem !important;
-    line-height: 1.25rem !important;
-}
-
-div[class*="st-key-video_subject_label_row"] button p {
-    margin: 0 !important;
-    color: var(--st-link-color, #0068c9) !important;
-    font-size: 0.8rem !important;
-    line-height: 1.25rem !important;
-}
-
-div[class*="st-key-video_subject_label_row"] button:hover {
-    background: transparent !important;
-    text-decoration: underline !important;
-    text-underline-offset: 0.15rem;
-}
-
 /* 配音方式位于四列布局中的窄面板。Streamlit 的 stretch 模式默认让单个分段
    按钮接近半行宽，三个选项会换成两行；这里仅对该控件改为三等分，并压缩
    水平内边距，保持其它 segmented control 的原生尺寸不变。 */
@@ -182,23 +137,6 @@ div[class*="st-key-voice_mode_control"] [role="radiogroup"] > button p {
 }
 
 @media (max-width: 700px) {
-    /* Use the available mobile viewport for Settings without changing other dialogs. */
-    [data-testid="stDialog"]:has(.stTabs[class*="st-key-settings_dialog_tabs_"]) {
-        padding: 0 !important;
-    }
-
-    [data-testid="stDialog"]:has(.stTabs[class*="st-key-settings_dialog_tabs_"]) > div {
-        width: 100% !important;
-        min-width: 0 !important;
-        max-width: 100% !important;
-        min-height: 100vh;
-        min-height: 100dvh;
-        margin: 0 !important;
-        border: 0 !important;
-        border-radius: 0 !important;
-        box-shadow: none !important;
-    }
-
     .mpt-brand > span:first-child {
         gap: 0.45rem;
     }
@@ -500,4 +438,566 @@ div[class*="st-key-task_row_"] button[kind="secondary"] p {
         width: auto !important;
         min-width: 1.75rem !important;
     }
+}
+
+/* Shared settings typography and spacing. All values scale with the
+   browser's root font size; keep Streamlit's theme font and colors. */
+:root {
+    --mpt-font-caption: 0.75rem;
+    --mpt-font-secondary: 0.8125rem;
+    --mpt-font-body: 0.875rem;
+    --mpt-font-heading: 1rem;
+    --mpt-font-dialog-title: 1.375rem;
+    --mpt-font-metric: var(--mpt-font-dialog-title);
+    --mpt-weight-regular: 400;
+    --mpt-weight-medium: 500;
+    --mpt-weight-semibold: 600;
+    --mpt-leading-body: 1.5;
+    --mpt-leading-heading: 1.4;
+    --mpt-leading-description: 1.65;
+    --mpt-space-xs: 0.25rem;
+    --mpt-space-sm: 0.5rem;
+    --mpt-space-md: 0.75rem;
+    --mpt-space-lg: 1rem;
+    --mpt-control-min-height: 2.25rem;
+    --mpt-radius-control: 0.4rem;
+}
+
+/* Scope to settings: no blanket font-size on every descendant (which
+   would also resize icon glyphs, native menus and code blocks). */
+.st-key-settings_dialog_content {
+    font-size: var(--mpt-font-body);
+    line-height: var(--mpt-leading-body);
+}
+[data-testid="stDialog"]:has(.st-key-settings_dialog_content)
+    > div > [role="dialog"] > [slot="title"] {
+    font-size: var(--mpt-font-dialog-title) !important;
+    font-weight: var(--mpt-weight-semibold) !important;
+    line-height: var(--mpt-leading-heading) !important;
+}
+.st-key-settings_dialog_content [data-testid="stMarkdownContainer"] :is(p, li),
+.st-key-settings_dialog_content [data-testid="stText"],
+.st-key-settings_dialog_content [data-testid="stWidgetLabel"] p {
+    font-size: var(--mpt-font-body) !important;
+    line-height: var(--mpt-leading-body) !important;
+}
+.st-key-settings_dialog_content [data-testid="stMarkdownContainer"] :is(h1, h2, h3, h4, h5, h6) {
+    font-size: var(--mpt-font-heading) !important;
+    font-weight: var(--mpt-weight-semibold) !important;
+    line-height: var(--mpt-leading-heading) !important;
+}
+.st-key-settings_dialog_content [data-testid="stMarkdownContainer"] :is(strong, b) {
+    font-weight: var(--mpt-weight-semibold) !important;
+}
+.st-key-settings_dialog_content [data-testid="stCaptionContainer"] :is(p, li),
+.st-key-settings_dialog_content [data-testid="stCaptionContainer"] {
+    font-size: var(--mpt-font-caption) !important;
+    line-height: var(--mpt-leading-body) !important;
+}
+.st-key-settings_dialog_content [data-testid="stWidgetLabel"] p {
+    font-weight: var(--mpt-weight-regular) !important;
+}
+.st-key-settings_dialog_content [data-testid="stFileUploaderDropzone"] {
+    font-size: var(--mpt-font-body);
+    line-height: var(--mpt-leading-body);
+}
+.st-key-settings_dialog_content [data-testid="stFileUploaderDropzone"] small {
+    font-size: var(--mpt-font-caption);
+}
+.st-key-settings_dialog_content :is(input, textarea, [role="combobox"]),
+.st-key-settings_dialog_content [data-baseweb="select"] [data-testid="stMarkdownContainer"] p {
+    font-size: var(--mpt-font-body) !important;
+    line-height: var(--mpt-leading-body) !important;
+}
+.st-key-settings_dialog_content [data-baseweb="select"] {
+    font-size: var(--mpt-font-body) !important;
+}
+.st-key-settings_dialog_content :is([data-baseweb="input"], [data-baseweb="select"]) {
+    border-radius: var(--mpt-radius-control);
+}
+.st-key-settings_dialog_content :is([data-testid="stButton"], [data-testid="stDownloadButton"], [data-testid="stFormSubmitButton"]) button {
+    min-height: var(--mpt-control-min-height);
+    font-size: var(--mpt-font-body) !important;
+    font-weight: var(--mpt-weight-medium);
+    line-height: var(--mpt-leading-body);
+}
+.st-key-settings_dialog_content :is([data-testid="stButton"], [data-testid="stDownloadButton"], [data-testid="stFormSubmitButton"]) button p {
+    font-size: var(--mpt-font-body) !important;
+    font-weight: var(--mpt-weight-medium) !important;
+    line-height: var(--mpt-leading-body) !important;
+}
+/* Navigation should be lighter than section headings. Set the label weight
+   explicitly because native Markdown children do not always inherit it. */
+.st-key-settings_dialog_content [role="tab"],
+.st-key-settings_dialog_content [role="tab"] p,
+.st-key-settings_dialog_content [role="radiogroup"] button,
+.st-key-settings_dialog_content [role="radiogroup"] button p {
+    font-size: var(--mpt-font-body) !important;
+    font-weight: var(--mpt-weight-regular) !important;
+    line-height: var(--mpt-leading-body) !important;
+}
+.st-key-settings_dialog_content [role="tab"][aria-selected="true"],
+.st-key-settings_dialog_content [role="tab"][aria-selected="true"] p,
+.st-key-settings_dialog_content [role="radiogroup"] button:is([data-selected], [aria-checked="true"], [aria-pressed="true"]),
+.st-key-settings_dialog_content [role="radiogroup"] button:is([data-selected], [aria-checked="true"], [aria-pressed="true"]) p {
+    font-weight: var(--mpt-weight-medium) !important;
+}
+.st-key-settings_dialog_content [data-testid="stMetricLabel"] p {
+    font-size: var(--mpt-font-secondary) !important;
+}
+.st-key-settings_dialog_content [data-testid="stMetricValue"],
+.st-key-settings_dialog_content [data-testid="stMetricValue"] p {
+    font-size: var(--mpt-font-metric) !important;
+    line-height: var(--mpt-leading-heading) !important;
+    font-weight: var(--mpt-weight-semibold) !important;
+    font-variant-numeric: tabular-nums;
+}
+.st-key-settings_dialog_content [data-testid="stAlert"] [data-testid="stMarkdownContainer"] :is(p, li) {
+    font-size: var(--mpt-font-secondary) !important;
+    line-height: var(--mpt-leading-description) !important;
+}
+
+/* Keep the role-specific rules below after this shared baseline. */
+
+/* Provider manager. Exact Streamlit key class tokens avoid depending on
+   the order of generated CSS classes on the native container. */
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button {
+    width: 100% !important;
+    min-height: var(--mpt-control-min-height) !important;
+    height: auto !important;
+    padding: var(--mpt-space-xs) var(--mpt-space-md) !important;
+    border: 1px solid transparent !important;
+    border-inline-start-width: 2px !important;
+    border-radius: var(--mpt-radius-control) !important;
+    background: transparent !important;
+    color: inherit !important;
+    box-shadow: none !important;
+    justify-content: flex-start !important;
+    text-align: start !important;
+    font-weight: var(--mpt-weight-regular) !important;
+}
+/* Streamlit 1.66.1 DynamicButtonLabel nests a full-width div and an
+   inline-flex span, both centered by default. Expand both wrappers,
+   leaving the native display:contents text span and icon intact. */
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button > div,
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button > div > span {
+    display: flex !important;
+    flex: 1 1 auto !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    justify-content: flex-start !important;
+    text-align: start !important;
+}
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button > div > span {
+    justify-content: space-between !important;
+}
+/* Only the long LLM catalog needs a separate scrolling region. Its height
+   follows the available viewport instead of a fixed 460px ceiling. Short
+   material lists use natural height and the native dialog handles overflow. */
+.st-key-provider_manager_llm_list {
+    min-height: 0 !important;
+    max-height: max(10rem, calc(100vh - 18rem)) !important;
+    max-height: max(10rem, calc(100dvh - 18rem)) !important;
+    overflow-y: auto !important;
+    overflow-x: hidden;
+    scrollbar-gutter: stable;
+    padding-block-end: var(--mpt-space-sm);
+    scroll-padding-block: var(--mpt-space-sm);
+}
+
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button [data-testid="stMarkdownContainer"] {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    text-align: left !important;
+}
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button p {
+    color: inherit !important;
+    font-size: var(--mpt-font-body) !important;
+    line-height: var(--mpt-leading-body) !important;
+    text-align: left !important;
+    overflow-wrap: anywhere;
+    margin: 0 !important;
+}
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button[kind="secondary"] {
+    background: color-mix(in srgb, var(--st-primary-color, #ff4b4b) 9%, transparent) !important;
+    border-inline-start: 2px solid var(--st-primary-color, #ff4b4b) !important;
+    font-weight: var(--mpt-weight-medium) !important;
+}
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button[kind="tertiary"]:hover {
+    background: color-mix(in srgb, currentColor 6%, transparent) !important;
+}
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button[kind="secondary"]:hover {
+    background: color-mix(in srgb, var(--st-primary-color, #ff4b4b) 15%, transparent) !important;
+}
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button:focus-visible {
+    outline: 2px solid var(--st-primary-color, #ff4b4b) !important;
+    outline-offset: -2px !important;
+}
+:is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) [data-testid="stIconMaterial"] {
+    font-size: 1rem !important;
+    flex-shrink: 0;
+}
+div[class*="st-key-provider_manager_"][class*="_section_provider_"] {
+    padding-top: var(--mpt-space-sm);
+}
+div[class*="st-key-provider_manager_"][class*="_section_provider_"]:first-child {
+    padding-top: 0;
+}
+div[class*="st-key-provider_manager_"][class*="_section_provider_"] [data-testid="stCaptionContainer"] {
+    padding: 0.15rem 0.825rem 0.25rem;
+}
+div[class*="st-key-provider_manager_"][class*="_section_provider_"] [data-testid="stCaptionContainer"] p {
+    font-size: var(--mpt-font-caption) !important;
+}
+
+/* Both filter and material category controls share the same flat style.
+   Streamlit 1.66.1 uses React Aria data-selected/data-focus-visible. */
+:is([class*="st-key-provider_manager_"][class*="_filter_"],
+    [class*="st-key-provider_manager_material_group_"]) [role="radiogroup"] {
+    gap: 0.25rem !important;
+}
+:is([class*="st-key-provider_manager_"][class*="_filter_"],
+    [class*="st-key-provider_manager_material_group_"]) [role="radiogroup"] button {
+    border: 0 !important;
+    border-radius: 0.35rem !important;
+    margin: 0 !important;
+    padding: var(--mpt-space-xs) var(--mpt-space-md) !important;
+    min-height: 1.9rem !important;
+    box-shadow: none !important;
+    background: transparent !important;
+}
+:is([class*="st-key-provider_manager_"][class*="_filter_"],
+    [class*="st-key-provider_manager_material_group_"]) [role="radiogroup"] button:is(:hover, [data-hovered]) {
+    background: color-mix(in srgb, currentColor 6%, transparent) !important;
+}
+:is([class*="st-key-provider_manager_"][class*="_filter_"],
+    [class*="st-key-provider_manager_material_group_"]) [role="radiogroup"] button:is([data-selected], [aria-checked="true"], [aria-pressed="true"]) {
+    background: color-mix(in srgb, var(--st-primary-color, #ff4b4b) 9%, transparent) !important;
+    color: var(--st-primary-color, #ff4b4b) !important;
+}
+:is([class*="st-key-provider_manager_"][class*="_filter_"],
+    [class*="st-key-provider_manager_material_group_"]) [role="radiogroup"] button:is(:focus-visible, [data-focus-visible]) {
+    outline: 2px solid var(--st-primary-color, #ff4b4b) !important;
+    outline-offset: -2px;
+}
+
+/* Streamlit 1.66.1: stDialog is the overlay, its direct child is the
+   modal panel, and role=dialog is the inner flex column, not the panel. */
+[data-testid="stDialog"]:has(.st-key-settings_dialog_content) {
+    box-sizing: border-box;
+    padding: 16px !important;
+    align-items: flex-start !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+}
+[data-testid="stDialog"]:has(.st-key-settings_dialog_content) > div {
+    box-sizing: border-box;
+    width: min(1080px, 100%) !important;
+    min-width: 0 !important;
+    max-width: 100% !important;
+    min-height: 0 !important;
+    max-height: calc(100vh - 32px) !important;
+    max-height: calc(100dvh - 32px) !important;
+    margin: 0 !important;
+}
+[data-testid="stDialog"]:has(.st-key-settings_dialog_content) > div > [role="dialog"] {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 0;
+    max-width: 100%;
+}
+[data-testid="stDialog"]:has(.st-key-settings_dialog_content) > div > [role="dialog"] > div:has(.st-key-settings_dialog_content) {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-gutter: stable;
+}
+@media (max-width: 700px) {
+    [data-testid="stDialog"]:has(.st-key-settings_dialog_content) {
+        padding: 8px !important;
+    }
+    [data-testid="stDialog"]:has(.st-key-settings_dialog_content) > div {
+        max-height: calc(100vh - 16px) !important;
+        max-height: calc(100dvh - 16px) !important;
+    }
+}
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material) {
+    container-type: inline-size;
+}
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"],
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stHorizontalBlock"] {
+    display: grid !important;
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr) minmax(0, 1.2fr);
+    align-items: stretch !important;
+    min-height: 300px;
+    gap: var(--mpt-space-lg) !important;
+}
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"],
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"] {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: initial !important;
+}
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(2),
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(2),
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3),
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3) {
+    border-inline-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    padding-inline-start: var(--mpt-space-lg);
+}
+.st-key-upload_post_settings {
+    container-type: inline-size;
+}
+.st-key-upload_post_guide_mobile {
+    display: none !important;
+}
+.st-key-upload_post_guide_desktop {
+    overflow-wrap: anywhere;
+}
+@container (max-width: 720px) {
+    .st-key-upload_post_settings
+        [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"] .st-key-upload_post_guide_desktop) {
+        display: block !important;
+    }
+    .st-key-upload_post_settings [data-testid="stColumn"]:has(.st-key-upload_post_guide_mobile) {
+        width: 100% !important;
+    }
+    .st-key-upload_post_settings [data-testid="stColumn"]:has(.st-key-upload_post_guide_desktop) {
+        display: none !important;
+    }
+    .st-key-upload_post_guide_mobile {
+        display: flex !important;
+    }
+}
+.st-key-settings_dialog_content .st-key-provider_manager_heading {
+    margin-block-end: var(--mpt-space-md);
+}
+.st-key-settings_dialog_content .st-key-provider_manager_heading [data-testid="stMarkdownContainer"] p {
+    font-size: var(--mpt-font-heading) !important;
+    line-height: var(--mpt-leading-heading) !important;
+    margin: 0 !important;
+}
+/* The guide grows with its content. Let the dialog scroll when necessary,
+   rather than creating a second scroll area in the right-hand column. */
+.st-key-provider_manager_guide {
+    overflow-wrap: anywhere;
+}
+.st-key-settings_dialog_content .st-key-provider_manager_guide [data-testid="stMarkdownContainer"] :is(p, li) {
+    font-size: var(--mpt-font-body) !important;
+    line-height: var(--mpt-leading-description) !important;
+}
+.st-key-settings_dialog_content .st-key-provider_manager_guide_title [data-testid="stMarkdownContainer"] p {
+    font-size: var(--mpt-font-heading) !important;
+    line-height: var(--mpt-leading-heading) !important;
+    font-weight: var(--mpt-weight-semibold) !important;
+}
+.st-key-provider_manager_guide [data-testid="stMarkdownContainer"] :is(ul, ol) {
+    padding-inline-start: var(--mpt-space-lg);
+    margin-block: 0.35rem 0.55rem;
+}
+.st-key-provider_manager_guide [data-testid="stMarkdownContainer"] code {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+/* Container-based breakpoints also handle narrow embedded desktop WebViews.
+   At medium widths keep list + form, move guide below form; at small widths
+   stack all three in reading order. No configuration help is hidden. */
+@container (max-width: 860px) {
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+        > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"],
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+        > div[data-testid="stHorizontalBlock"] {
+        grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    }
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+        > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3),
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+        > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3) {
+        grid-column: 2;
+        border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+        border-inline-start: 0;
+        padding: 0.75rem 0 0;
+    }
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1),
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1) {
+        grid-row: 1 / span 2;
+    }
+}
+@container (max-width: 540px) {
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+        > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"],
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+        > div[data-testid="stHorizontalBlock"] {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: 0;
+        gap: 1rem !important;
+    }
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1),
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(1) {
+        grid-row: auto;
+    }
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(2),
+:is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+    > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(2) {
+        border-inline-start: 0;
+        padding-inline-start: 0;
+    }
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+        > div[data-testid="stLayoutWrapper"] > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3),
+    :is(.st-key-provider_manager_layout_llm, .st-key-provider_manager_layout_material)
+        > div[data-testid="stHorizontalBlock"] > div[data-testid="stColumn"]:nth-child(3) {
+        grid-column: 1;
+    }
+    /* In stacked layouts keep the long catalog from pushing the form
+       far below the viewport. Short material lists still grow naturally. */
+    .st-key-provider_manager_llm_list {
+        max-height: max(10rem, 45vh) !important;
+        max-height: max(10rem, 45dvh) !important;
+    }
+}
+
+/* Keep status compact and aligned at the end of the heading, even for long
+   translated provider names. Do not style other captions in the dialog. */
+.st-key-settings_dialog_content .st-key-provider_manager_heading [data-testid="stCaptionContainer"] p {
+    margin: 0 !important;
+    font-size: var(--mpt-font-caption) !important;
+    line-height: var(--mpt-leading-body) !important;
+    text-align: end;
+}
+.st-key-provider_manager_heading [data-testid="stCaptionContainer"] {
+    margin-inline-start: auto;
+}
+
+.st-key-settings_dialog_content :is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button p {
+    font-weight: var(--mpt-weight-regular) !important;
+}
+.st-key-settings_dialog_content :is(.st-key-provider_manager_llm_list,
+    .st-key-provider_manager_ai_video_list,
+    .st-key-provider_manager_ai_image_list,
+    .st-key-provider_manager_stock_video_list,
+    .st-key-provider_manager_tts_list) button[kind="secondary"] p {
+    font-weight: var(--mpt-weight-medium) !important;
+}
+
+
+/* Generation progress: responsive stage list, isolated from the settings UI. */
+.mpt-generation-steps {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+    gap: var(--mpt-space-sm, 0.5rem) var(--mpt-space-lg, 1rem);
+    list-style: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+}
+.mpt-generation-steps .mpt-generation-step {
+    display: grid;
+    grid-template-columns: 1rem minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: 0.4rem;
+    margin: 0;
+    font-size: var(--mpt-font-body, 0.875rem);
+}
+.mpt-generation-step__icon {
+    text-align: center;
+    grid-row: span 2;
+    font-weight: 600;
+}
+.mpt-generation-step__name {
+    overflow-wrap: anywhere;
+}
+.mpt-generation-step__state {
+    grid-column: 2;
+    font-size: var(--mpt-font-caption, 0.75rem);
+    opacity: 0.75;
+}
+.mpt-generation-step.is-pending .mpt-generation-step__name,
+.mpt-generation-step.is-skipped .mpt-generation-step__name {
+    opacity: 0.75;
+}
+.mpt-generation-step.is-done .mpt-generation-step__icon {
+    color: var(--st-green-text-color, #2e9d62);
+}
+.mpt-generation-step.is-active .mpt-generation-step__icon,
+.mpt-generation-step.is-active .mpt-generation-step__state {
+    color: var(--st-primary-color, #ff4b4b);
+    opacity: 1;
+}
+.mpt-generation-step.is-active .mpt-generation-step__name,
+.mpt-generation-step.is-failed .mpt-generation-step__name {
+    font-weight: var(--mpt-weight-semibold, 600);
+}
+.mpt-generation-step.is-failed .mpt-generation-step__icon {
+    color: var(--st-red-text-color, #d94d4d);
+}
+
+
+/* Match the enhanced voice field label to native widget label typography.
+   The tooltip icon and popup are rendered and themed by Streamlit itself. */
+div[class*="st-key-voice_picker_field_"] [data-testid="stMarkdownContainer"] > p {
+    font-size: var(--mpt-font-body, 0.875rem);
+    font-weight: var(--mpt-weight-regular, 400);
 }

@@ -4,6 +4,7 @@ import pytest
 
 from app.config import config
 from app.models.schema import MaterialInfo, VideoConcatMode, VideoParams
+from app.providers.material import pexels
 from app.services import material
 from app.services import task as tm
 
@@ -44,7 +45,7 @@ def download(monkeypatch):
             return video_url
 
         monkeypatch.setattr(
-            material,
+            pexels,
             "search_videos_pexels",
             lambda search_term, **_: results[search_term],
         )

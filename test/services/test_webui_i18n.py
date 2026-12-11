@@ -22,6 +22,85 @@ PROVIDER_TIPS_PREFIXES = (
 # 避免把完全相同的品牌名复制十份，也避免长说明后续只更新部分语言。
 ENGLISH_FALLBACK_KEYS = frozenset(
     {
+        "Provider Search",
+        "Restore Material Provider Unavailable",
+        "Restore TTS Provider Unavailable",
+        "Task Previous Page",
+        "LLM Batch Backend Notice",
+        "Main LLM Label",
+        "Voice Picker Label",
+        "Voice Search",
+        "Voice All Languages",
+        "Voice All Models",
+        "Voice All Types",
+        "Voice All Genders",
+        "Voice No Matches",
+        "Voice Reset Filters",
+        "Voice Native Picker",
+        "Voice Enhanced Picker",
+        "Voice Picker Assets Unavailable",
+        "Voice Custom ID",
+        "Voice Use Custom ID",
+        "Voice Picker Help",
+        "Voice Filters",
+        "Voice Locale Filter",
+        "Voice Model Filter",
+        "Voice Type Filter",
+        "Voice Gender Filter",
+        "Voice Filter All",
+        "Voice Matching Count",
+        "Voice Selection Outside Filter",
+        "Voice Type System",
+        "Voice Type Cloning",
+        "Voice Type Generation",
+        "Voice Locale zh-CN",
+        "Voice Locale zh-HK",
+        "Voice Locale zh-TW",
+        "Voice Locale en-US",
+        "Voice Locale en-GB",
+        "Voice Locale ja-JP",
+        "Voice Locale ko-KR",
+        "Voice Locale de-DE",
+        "Voice Locale fr-FR",
+        "Voice Locale es-ES",
+        "Voice Locale vi-VN",
+        "Voice Locale ru-RU",
+        "Voice Locale pt-BR",
+        "Voice Locale pt-PT",
+        "Voice Locale it-IT",
+        "Voice Locale id-ID",
+        "Voice Locale th-TH",
+        "Voice Locale tr-TR",
+        "Voice Locale ca-ES",
+        "Configure ElevenLabs",
+        "TTS No Key Required",
+        "TTS Cloud Providers",
+        "TTS Self Hosted",
+        "Preview Generated Video",
+        "Generated Video Item",
+        "Task Next Page",
+        "Task Page Summary",
+        "Task Delete Confirmation",
+        "Refresh Voice Catalog",
+        "ElevenLabs Voice Catalog Unavailable",
+        "Provider Filter",
+        "Provider All",
+        "Provider Configured",
+        "Provider In Use",
+        "Provider No Results",
+        "Provider Selection Outside Filter",
+        "Provider Official",
+        "Provider Account",
+        "Provider Gateway",
+        "Provider Local",
+        "Provider Others",
+        "Provider Setup Guide",
+        "Provider Make Active",
+        "Provider Configure First",
+        "Provider Field API Token",
+        "Provider Field Resolution",
+        "Claude CLI Not Installed",
+        "Claude CLI Unverified",
         "Aigei",
         "Aigei API Key",
         "Aigei API Key Link",
@@ -111,7 +190,6 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.cheaperinference",
         "llm_provider_label.requesty",
         "llm_provider_label.futureinfra",
-        "llm_provider_label.yapi",
         "llm_provider_label.opper",
         "llm_provider_label.onomeo",
         "llm_provider_label.empiriolabs",
@@ -159,7 +237,6 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Confirm Jalapeno Cloud Charge",
         "Confirm Jalapeno Cloud Charge Required",
         "llm_provider_label.muse_spark",
-        "llm_provider_label.kimi_code",
         "kimi_code.oauth.login",
         "kimi_code.oauth.pending",
         "kimi_code.oauth.open_page",
@@ -212,7 +289,6 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Confirm MuAPI Charge",
         "Confirm MuAPI Charge Help",
         "Confirm MuAPI Charge Required",
-        "useapi.net AI Video",
         "useapi.net AI Video Help",
         "useapi.net API Token",
         "useapi.net API Token Help",
@@ -436,12 +512,15 @@ class TestWebuiI18n(unittest.TestCase):
         self.assertEqual(language, "en")
 
     def test_english_locale_covers_static_webui_labels(self):
-        tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
         visitor = _TrKeyVisitor()
-        visitor.visit(tree)
+        for source in sorted((ROOT_DIR / "webui").rglob("*.py")):
+            visitor.visit(ast.parse(source.read_text(encoding="utf-8")))
 
         en_keys = set(_load_translation("en"))
 
+        from app.providers.material.registry import MATERIAL_PROVIDER_REGISTRY
+
+        visitor.keys.update(spec.label_key for spec in MATERIAL_PROVIDER_REGISTRY if spec.label_key)
         self.assertEqual(sorted(visitor.keys - en_keys), [])
 
     def test_shengsuanyun_provider_tips_keep_registration_and_model_links(self):
@@ -532,9 +611,9 @@ class TestWebuiI18n(unittest.TestCase):
                 self.assertEqual(sorted(ENGLISH_FALLBACK_KEYS & locale_keys), [])
 
     def test_secondary_locales_cover_static_webui_labels(self):
-        tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
         visitor = _TrKeyVisitor()
-        visitor.visit(tree)
+        for source in sorted((ROOT_DIR / "webui").rglob("*.py")):
+            visitor.visit(ast.parse(source.read_text(encoding="utf-8")))
 
         for locale in SECONDARY_LOCALES:
             with self.subTest(locale=locale):
@@ -582,7 +661,7 @@ class TestWebuiI18n(unittest.TestCase):
         self.assertIn("id-ID", support_locales)
 
         voices = json.loads(
-            (ROOT_DIR / "app" / "services" / "data" / "azure_voices.json").read_text(
+            (ROOT_DIR / "app" / "providers" / "tts" / "azure_voices.json").read_text(
                 encoding="utf-8"
             )
         )

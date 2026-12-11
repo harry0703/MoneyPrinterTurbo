@@ -8,6 +8,7 @@ import wave
 from pydub import AudioSegment
 import pytest
 
+from app.providers.tts import mimo
 from app.services import voice
 
 
@@ -24,7 +25,7 @@ def mock_provider(monkeypatch):
     client = MagicMock()
     client.__enter__.return_value = client
     client.chat.completions.create.return_value = completion
-    monkeypatch.setattr(voice, "OpenAI", lambda **kwargs: client)
+    monkeypatch.setattr(mimo, "OpenAI", lambda **kwargs: client)
     monkeypatch.setitem(voice.config.app, "mimo_api_key", "test-local-key")
     return client
 
@@ -41,7 +42,7 @@ def test_mimo_export_failure_preserves_destination(tmp_path, monkeypatch, previo
         raise OSError("encoder failed")
 
     monkeypatch.setattr(AudioSegment, "export", failed_export)
-    assert voice.mimo_tts("Hello world.", "mimo_default", 1.0, str(output)) is None
+    assert mimo.mimo_tts("Hello world.", "mimo_default", 1.0, str(output)) is None
     if previous is None:
         assert not output.exists()
     else:
@@ -62,7 +63,7 @@ def test_mimo_success_closes_real_export_before_publication(tmp_path, monkeypatc
         return handle
 
     monkeypatch.setattr(AudioSegment, "export", export)
-    maker = voice.mimo_tts("Hello world.", "mimo_default", 1.0, str(output))
+    maker = mimo.mimo_tts("Hello world.", "mimo_default", 1.0, str(output))
     assert maker is not None
     assert len(handles) == 1 and handles[0].closed
     assert voice.get_audio_duration(str(output)) > 0
@@ -86,7 +87,7 @@ def test_mimo_cleanup_failure_keeps_failed_publication_contract(tmp_path, monkey
     monkeypatch.setattr(voice.os, "replace", cannot_publish)
     monkeypatch.setattr(voice.os, "remove", cannot_cleanup)
     monkeypatch.setattr(voice.logger, "success", successes.append)
-    assert voice.mimo_tts("Hello world.", "mimo_default", 1.0, str(output)) is None
+    assert mimo.mimo_tts("Hello world.", "mimo_default", 1.0, str(output)) is None
     assert output.read_bytes() == b"previous complete narration"
     assert successes == []
     staged = [path for path in tmp_path.iterdir() if path != output]
