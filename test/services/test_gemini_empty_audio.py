@@ -6,6 +6,7 @@ import pytest
 from google.genai import types
 from pydub import AudioSegment
 
+from app.providers.tts import gemini
 from app.services import voice
 
 
@@ -78,7 +79,7 @@ def test_empty_audio_reports_provider_reason_without_overwriting_narration(
                 client.return_value.__enter__.return_value.models.generate_content
             )
             generate.return_value = response
-            result = voice.gemini_tts("private narration", "Achird", 1, str(output))
+            result = gemini.gemini_tts("private narration", "Achird", 1, str(output))
             generate.assert_called_once()
             decode.assert_not_called()
     finally:

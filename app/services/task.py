@@ -18,6 +18,10 @@ from loguru import logger
 from app.config import config
 from app.models import const
 from app.models.schema import VideoConcatMode, VideoParams
+from app.providers.material import image, wavespeed
+from app.providers.material.common import normalize_api_keys
+from app.providers.material.registry import SUPPORTED_VIDEO_SOURCES
+from app.providers.tts.voices import parse_voice_name
 from app.services import bgm as bgm_service
 from app.services import (
     aigei,
@@ -109,14 +113,6 @@ _VIDEO_MUSIC_PROVIDERS = {
         "display_name": "ElevenLabs",
     },
 }
-
-
-_SUPPORTED_VIDEO_SOURCES = frozenset({
-    "pexels", "pixabay", "coverr", "aigei", "local", "wavespeed",
-    "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
-    "loomloom", "openai_image", "codex_image", "useapi_image", "infistar",
-    "jalapeno", "modelflare", "hiapi",
-})
 
 
 def _get_video_music_prompt(params: VideoParams) -> str:
@@ -403,6 +399,7 @@ def _mark_task_failed(
         "progress": progress,
         "failed_stage": stage,
         "error": message,
+        "generation_finished_at": time.time(),
     }
     # 某些外部任务已经创建了可用于恢复或排障的远端 ID。失败状态需要保留
     # 这些非敏感字段，但不能允许调用方覆盖统一的状态、进度和错误结构。
@@ -411,7 +408,8 @@ def _mark_task_failed(
     failure_details = {
         key: existing_task[key]
         for key in ("error_key", "error_params", "videos", "combined_videos", "warnings", "failed_video_index",
-                    "generation_activity", "generation_started_at", "generation_submitted_at")
+                    "generation_activity", "generation_started_at", "generation_submitted_at",
+                    "generation_skipped_stages")
         if existing_task and key in existing_task
     }
     failure_details.update({
@@ -716,7 +714,7 @@ def generate_audio(
         audio_file = path.join(utils.task_dir(task_id), "audio.mp3")
         tts_kwargs = {
             "text": video_script,
-            "voice_name": voice.parse_voice_name(params.voice_name),
+            "voice_name": parse_voice_name(params.voice_name),
             "voice_rate": params.voice_rate,
             "voice_file": audio_file,
         }
@@ -981,8 +979,8 @@ def get_video_materials(
             )
             return None
         except (
-            material.WaveSpeedUnconfirmedTaskError,
-            material.WaveSpeedDownloadError,
+            wavespeed.WaveSpeedUnconfirmedTaskError,
+            wavespeed.WaveSpeedDownloadError,
         ) as exc:
             # Once a paid prediction exists, a polling or download failure must
             # leave its ID in task state. Earlier successful clips cannot turn
@@ -991,12 +989,12 @@ def get_video_materials(
             details = {"wavespeed_prediction_id": prediction_id} if prediction_id else None
             _mark_task_failed(task_id, "materials", str(exc), details=details)
             return None
-        except material.OpenAIImagePaidResultError as exc:
+        except image.OpenAIImagePaidResultError as exc:
             # A paid request with an uncertain response, failed result download,
             # or failed local render must stop before another image order.
             details = (
                 {"error_key": exc.key, "error_params": exc.params}
-                if isinstance(exc, material.CodexImageMaterialError)
+                if isinstance(exc, image.CodexImageMaterialError)
                 else None
             )
             _mark_task_failed(task_id, "materials", str(exc), details=details)
@@ -1711,6 +1709,13 @@ def _run_pipeline(
         failed_stage=None, error=None, error_key=None, error_params=None,
         videos=[], combined_videos=[], warnings=None, failed_video_index=None,
         generation_started_at=time.time(),
+        generation_finished_at=None,
+        generation_skipped_stages=[
+            stage for stage, skipped in (
+                ("terms", getattr(params, "video_source", None) == "local"),
+                ("subtitle", not getattr(params, "subtitle_enabled", True)),
+            ) if skipped
+        ],
     )
 
     generation_progress.stage("preparing")
@@ -1728,9 +1733,18 @@ def _run_pipeline(
         # narration and material steps.
         return _mark_task_failed(task_id, "preflight", "video_aspect cannot be null")
 
-    if stop_at in {"materials", "video"} and params.video_source not in _SUPPORTED_VIDEO_SOURCES:
+    if stop_at in {"materials", "video"} and params.video_source not in SUPPORTED_VIDEO_SOURCES:
         return _mark_task_failed(
             task_id, "preflight", f"unsupported video source: {params.video_source!r}"
+        )
+
+    if (
+        stop_at in {"materials", "video"}
+        and params.video_source == "wavespeed"
+        and not normalize_api_keys(config.app.get("wavespeed_api_keys"))
+    ):
+        return _mark_task_failed(
+            task_id, "preflight", "WaveSpeed video generation requires an API key"
         )
 
     if stop_at in {"materials", "video"} and params.video_source == "aigei" and not aigei.api_key():
@@ -1777,6 +1791,7 @@ def _run_pipeline(
             if not infistar_video.is_enabled():
                 raise infistar_video.InfistarVideoError("Infistar video generation requires an API key")
             infistar_video.model_id()
+            infistar_video.base_url()
             if params.video_aspect not in {"16:9", "9:16"}:
                 raise infistar_video.InfistarVideoError("Infistar video currently supports 16:9 and 9:16")
         except infistar_video.InfistarVideoError as exc:
@@ -1853,7 +1868,7 @@ def _run_pipeline(
     if (
         stop_at in {"materials", "video"}
         and params.video_source == "openai_image"
-        and not material.is_openai_image_enabled(
+        and not image.is_openai_image_enabled(
             config.snapshot_config_with_pending(config.app)
         )
     ):
@@ -2155,7 +2170,8 @@ def _run_pipeline(
         "warnings": generation_warnings or None,
     }
     sm.state.update_task(
-        task_id, state=const.TASK_STATE_COMPLETE, progress=100, **kwargs
+        task_id, state=const.TASK_STATE_COMPLETE, progress=100,
+        generation_finished_at=time.time(), **kwargs
     )
 
     if should_cross_post:

@@ -10,6 +10,7 @@ from PIL import Image, ImageDraw
 from pydantic import ValidationError
 
 import cli
+from app.providers.material import image as image_provider
 from app.config import config
 from app.models.schema import ImageMotion, MaterialInfo, TaskVideoRequest, VideoParams
 from app.services import material, task, video
@@ -75,7 +76,7 @@ def test_task_passes_motion_to_local_and_generated_images(motion):
 def test_generated_image_motion_reaches_renderer_without_extra_paid_requests(tmp_path):
     item = MaterialInfo(provider="openai_image", url=str(tmp_path / "scene.png"), duration=2)
     with (
-        patch.object(material, "generate_images_openai", return_value=[item]) as generate,
+        patch.object(image_provider, "generate_images_openai", return_value=[item]) as generate,
         patch.object(video, "render_image_zoom_video", return_value="static.mp4") as render,
         patch.object(material, "_persist_material_sources"),
     ):
@@ -89,7 +90,7 @@ def test_generated_image_motion_reaches_renderer_without_extra_paid_requests(tmp
 
 
 def test_invalid_motion_is_rejected_before_paid_image_generation():
-    with patch.object(material, "generate_images_openai") as generate:
+    with patch.object(image_provider, "generate_images_openai") as generate:
         with pytest.raises(ValueError, match="ImageMotion"):
             material.download_videos(
                 "motion-test", ["scene"], source="openai_image",

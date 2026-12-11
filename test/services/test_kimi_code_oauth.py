@@ -26,6 +26,9 @@ def _response(payload, status_code=200):
             self.status_code = code
             self.text = str(data)
 
+        def close(self):
+            pass
+
         def json(self):
             if isinstance(self._data, Exception):
                 raise self._data
@@ -67,6 +70,7 @@ class TestKimiCodeOAuth(unittest.TestCase):
         self.assertEqual(result["user_code"], "ABCD-EFGH")
         url = post.call_args.args[0]
         self.assertTrue(url.startswith("https://auth.kimi.com/"))
+        self.assertFalse(post.call_args.kwargs["allow_redirects"])
         self.assertEqual(
             post.call_args.kwargs["data"]["client_id"], oauth.DEFAULT_CLIENT_ID
         )
@@ -129,8 +133,20 @@ class TestKimiCodeOAuth(unittest.TestCase):
         self.assertEqual(self._poll(payload), payload)
 
     def test_poll_unknown_error_raises(self):
-        with self.assertRaisesRegex(ValueError, "bad thing"):
+        with self.assertRaisesRegex(ValueError, "token request failed") as error:
             self._poll({"error": "unknown", "error_description": "bad thing"})
+        self.assertNotIn("bad thing", str(error.exception))
+
+    def test_device_poll_does_not_follow_redirect_or_echo_credentials(self):
+        with patch.object(
+            oauth.requests, "post",
+            return_value=_response({"access_token": "private-token"}, status_code=307),
+        ) as post:
+            with self.assertRaisesRegex(ValueError, "redirect") as error:
+                oauth.poll_token("china", "private-device-code")
+        self.assertFalse(post.call_args.kwargs["allow_redirects"])
+        self.assertNotIn("private-token", str(error.exception))
+        self.assertNotIn("private-device-code", str(error.exception))
 
     def test_poll_non_json_raises_diagnosable(self):
         with patch.object(
@@ -207,43 +223,43 @@ class TestKimiCodeOAuth(unittest.TestCase):
         config.app.clear()
         config.app.update(on_disk["app"])
         self.assertTrue(oauth.is_authorized())
-        self.assertEqual(oauth.get_valid_access_token(), "at-1")
+        self.assertEqual(oauth.get_valid_credentials(), ("at-1", "china"))
 
-    # ---- get_valid_access_token ----
+    # ---- get_valid_credentials ----
 
     def _prime_tokens(self, expires_in=900):
         oauth.store_token_bundle(
             "china", {"access_token": "at-1", "refresh_token": "rt-1", "expires_in": expires_in}
         )
 
-    def test_get_valid_access_token_returns_cached(self):
+    def test_get_valid_credentials_returns_cached(self):
         self._prime_tokens()
-        self.assertEqual(oauth.get_valid_access_token(), "at-1")
+        self.assertEqual(oauth.get_valid_credentials(), ("at-1", "china"))
 
-    def test_get_valid_access_token_refreshes_near_expiry(self):
+    def test_get_valid_credentials_refreshes_near_expiry(self):
         self._prime_tokens(expires_in=10)  # 小于 60s 余量，触发续期
         refreshed = {"access_token": "at-2", "refresh_token": "rt-2", "expires_in": 900}
         with patch.object(
             oauth.requests, "post", return_value=_response(refreshed)
         ) as post:
-            token = oauth.get_valid_access_token()
-        self.assertEqual(token, "at-2")
+            token, region = oauth.get_valid_credentials()
+        self.assertEqual((token, region), ("at-2", "china"))
         # 续期结果必须写回配置，下一次调用不再重复刷新。
         self.assertEqual(config.app["kimi_code_access_token"], "at-2")
         self.assertEqual(config.app["kimi_code_refresh_token"], "rt-2")
         self.assertEqual(post.call_args.kwargs["data"]["grant_type"], "refresh_token")
 
-    def test_get_valid_access_token_expired_refresh(self):
+    def test_get_valid_credentials_expired_refresh(self):
         self._prime_tokens(expires_in=-1)
         refreshed = {"access_token": "at-2", "refresh_token": "rt-2", "expires_in": 900}
         with patch.object(oauth.requests, "post", return_value=_response(refreshed)):
-            self.assertEqual(oauth.get_valid_access_token(), "at-2")
+            self.assertEqual(oauth.get_valid_credentials(), ("at-2", "china"))
 
-    def test_get_valid_access_token_requires_authorization(self):
+    def test_get_valid_credentials_requires_authorization(self):
         with self.assertRaisesRegex(ValueError, "not authorized"):
-            oauth.get_valid_access_token()
+            oauth.get_valid_credentials()
 
-    def test_get_valid_access_token_refresh_failure_raises(self):
+    def test_get_valid_credentials_refresh_failure_raises(self):
         self._prime_tokens(expires_in=-1)
         with patch.object(
             oauth.requests,
@@ -251,7 +267,75 @@ class TestKimiCodeOAuth(unittest.TestCase):
             return_value=_response({"error": "invalid_grant"}),
         ):
             with self.assertRaisesRegex(ValueError, "refresh failed"):
-                oauth.get_valid_access_token()
+                oauth.get_valid_credentials()
+
+    def test_expired_refresh_budget_does_not_contact_provider(self):
+        self._seed_expired_token_for_budget_test()
+        with patch.object(oauth.requests, "post") as post:
+            with self.assertRaises(TimeoutError):
+                oauth.get_valid_credentials(deadline=oauth.time.monotonic() - 1)
+        post.assert_not_called()
+
+    def test_refresh_lock_wait_respects_remaining_budget(self):
+        self._seed_expired_token_for_budget_test()
+        with (
+            patch.object(oauth, "_refresh_lock") as lock,
+            patch.object(oauth, "time", wraps=time) as clock,
+            patch.object(oauth, "_refresh") as refresh,
+        ):
+            clock.monotonic.return_value = 100
+            lock.acquire.return_value = False
+            with self.assertRaisesRegex(TimeoutError, "budget exhausted"):
+                oauth.get_valid_credentials(deadline=103)
+        lock.acquire.assert_called_once_with(timeout=3)
+        lock.release.assert_not_called()
+        refresh.assert_not_called()
+
+    def test_refresh_rechecks_budget_after_acquiring_lock(self):
+        self._seed_expired_token_for_budget_test()
+        with (
+            patch.object(oauth, "_refresh_lock") as lock,
+            patch.object(oauth, "time", wraps=time) as clock,
+            patch.object(oauth, "_refresh") as refresh,
+        ):
+            clock.monotonic.side_effect = [100, 104]
+            lock.acquire.return_value = True
+            with self.assertRaisesRegex(TimeoutError, "budget exhausted"):
+                oauth.get_valid_credentials(deadline=103)
+        lock.acquire.assert_called_once_with(timeout=3)
+        lock.release.assert_called_once()
+        refresh.assert_not_called()
+
+    def test_refresh_uses_only_remaining_budget_and_releases_lock(self):
+        self._seed_expired_token_for_budget_test()
+        refreshed = {"access_token": "new-token", "expires_in": 900}
+        with (
+            patch.object(oauth, "_refresh_lock") as lock,
+            patch.object(oauth, "time", wraps=time) as clock,
+            patch.object(oauth, "_refresh", return_value=refreshed) as refresh,
+        ):
+            clock.monotonic.side_effect = [100, 102]
+            lock.acquire.return_value = True
+            self.assertEqual(oauth.get_valid_credentials(deadline=105), ("new-token", "china"))
+        lock.acquire.assert_called_once_with(timeout=5)
+        refresh.assert_called_once_with("china", "rt-old", timeout=3)
+        lock.release.assert_called_once()
+        self.assertEqual(config.app["kimi_code_access_token"], "new-token")
+
+    def _seed_expired_token_for_budget_test(self):
+        oauth.store_token_bundle(
+            "china", {"access_token": "at-old", "refresh_token": "rt-old", "expires_in": 1}
+        )
+
+    def test_refresh_error_does_not_expose_response_credentials(self):
+        self._seed_expired_token_for_budget_test()
+        with patch.object(
+            oauth.requests, "post",
+            return_value=_response({"error_description": "rt-old"}, status_code=400),
+        ):
+            with self.assertRaisesRegex(ValueError, "refresh failed") as error:
+                oauth.get_valid_credentials()
+        self.assertNotIn("rt-old", str(error.exception))
 
     def test_concurrent_refresh_is_serialized(self):
         """并发续期必须串行：旧 refresh token 只能换一次，其余线程复用结果。"""
@@ -268,7 +352,7 @@ class TestKimiCodeOAuth(unittest.TestCase):
 
         def worker():
             try:
-                results.append(oauth.get_valid_access_token())
+                results.append(oauth.get_valid_credentials())
             except Exception as exc:  # pragma: no cover - 失败时便于诊断
                 errors.append(exc)
 
@@ -281,7 +365,7 @@ class TestKimiCodeOAuth(unittest.TestCase):
 
         self.assertEqual(errors, [])
         self.assertEqual(len(refresh_calls), 1)
-        self.assertEqual(sorted(results), ["at-new"] * 4)
+        self.assertEqual(sorted(results), [("at-new", "china")] * 4)
         self.assertEqual(config.app["kimi_code_refresh_token"], "rt-new")
 
     # ---- 配置锁持锁期间的可见性（视频任务并发场景） ----
@@ -295,7 +379,7 @@ class TestKimiCodeOAuth(unittest.TestCase):
             )
             # 排队中的凭证也必须算数：不能误判为未授权。
             self.assertTrue(oauth.is_authorized())
-            self.assertEqual(oauth.get_valid_access_token(), "at-1")
+            self.assertEqual(oauth.get_valid_credentials(), ("at-1", "china"))
 
     def test_successive_calls_reuse_queued_refresh_while_lock_held(self):
         """持锁期间 refresh 结果仍在队列：后续调用不能重放已轮换的旧 token。"""
@@ -316,8 +400,8 @@ class TestKimiCodeOAuth(unittest.TestCase):
             oauth, "_refresh", side_effect=rotating_refresh
         ):
             self._prime_tokens(expires_in=-1)  # at-1 已过期，rt-1 可兑换一次
-            first = oauth.get_valid_access_token()
-            second = oauth.get_valid_access_token()
+            first = oauth.get_valid_credentials()
+            second = oauth.get_valid_credentials()
 
         self.assertEqual(first, second)
         self.assertEqual(redeemed, ["rt-1"])
@@ -335,7 +419,7 @@ class TestKimiCodeOAuth(unittest.TestCase):
 
         with patch.object(oauth, "_refresh", side_effect=refresh_then_disconnect):
             with self.assertRaisesRegex(ValueError, "credentials changed"):
-                oauth.get_valid_access_token()
+                oauth.get_valid_credentials()
         self.assertFalse(oauth.is_authorized())
         self.assertEqual(config.app["kimi_code_access_token"], "")
 
@@ -353,7 +437,7 @@ class TestKimiCodeOAuth(unittest.TestCase):
 
         with patch.object(oauth, "_refresh", side_effect=refresh_then_replace):
             with self.assertRaisesRegex(ValueError, "credentials changed"):
-                oauth.get_valid_access_token()
+                oauth.get_valid_credentials()
         self.assertEqual(config.app["kimi_code_access_token"], "at-new-login")
         self.assertEqual(config.app["kimi_code_refresh_token"], "rt-new-login")
 

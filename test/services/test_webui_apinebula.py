@@ -35,7 +35,8 @@ def test_settings_defaults_overrides_and_connection_button(language):
         app.session_state["settings_dialog_target_tab"] = "llm"
         app.run()
         assert not app.exception
-        assert _widget(app.selectbox, "llm_provider_select").value == "apinebula"
+        assert app.session_state["settings_llm_browse"] == "apinebula"
+        assert app.button(key="provider_manager_llm_item_apinebula")
         assert app.text_input(key="apinebula_model_name_input").value == "gpt-6.1-sol"
         assert (
             app.text_input(key="apinebula_base_url_custom_input").value
@@ -45,13 +46,13 @@ def test_settings_defaults_overrides_and_connection_button(language):
         assert key_input.proto.type == key_input.proto.PASSWORD
         assert values.get("apinebula_model_name", "") == ""
         assert values.get("apinebula_base_url", "") == ""
-        tips = "\n".join(item.value for item in app.info)
+        tips = "\n".join(item.value for item in app.markdown)
         assert "https://apinebula.ai/ref/luDuqJIb" in tips
         assert "https://apinebula.ai/zh/pricing" in tips
         assert "gpt-6.1-sol" in tips and "MPT" in tips
         assert "{default_" not in tips
         if language == "de":
-            assert "APINEBULA Configuration" in tips
+            assert "APINEBULA Configuration" not in tips
 
         for suffix, value in (
             ("api_key_input", "test-ui-key"),

@@ -41,6 +41,8 @@ def headless_task_app(tmp_path, monkeypatch):
     # 隔离，防止控件初始化意外写入开发者的 config.toml。
     with patch.object(config, "try_save_config", return_value=True):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60)
+        # The task list is intentionally not rendered while the popover is closed.
+        app.session_state["task_manager_popover_0"] = True
         app.run()
         yield app, video_file
 
@@ -57,12 +59,14 @@ def test_headless_play_renders_and_closes_browser_preview(headless_task_app):
 
     assert not app.exception
     assert app.session_state["task_preview_video_file"] == str(video_file.resolve())
+    assert app.session_state["task_preview_task_id"] == "headless-test"
     assert len(app.get("video")) == 1
 
     _button_by_key_prefix(app, "close_task_video_preview").click()
     app.run()
 
     assert "task_preview_video_file" not in app.session_state
+    assert "task_preview_task_id" not in app.session_state
     assert len(app.get("video")) == 0
 
 
@@ -80,3 +84,51 @@ def test_headless_open_folder_shows_host_mapped_path(headless_task_app):
     assert any(
         f"./storage/{expected_folder}" in toast.value for toast in app.get("toast")
     )
+
+
+
+def test_task_delete_requires_confirmation_and_cancel_keeps_files(headless_task_app):
+    app, video_file = headless_task_app
+
+    _button_by_key_prefix(app, "delete_task_all_headless-test").click()
+    app.run()
+    assert not app.exception
+    assert video_file.exists()
+    assert app.session_state["task_delete_candidate"]["task_id"] == "headless-test"
+
+    _button_by_key_prefix(app, "cancel_task_delete").click()
+    app.run()
+    assert not app.exception
+    assert video_file.exists()
+    assert "task_delete_candidate" not in app.session_state
+    assert not any(button.key == "confirm_task_delete" for button in app.button)
+
+
+def test_confirm_task_delete_removes_files(headless_task_app, monkeypatch):
+    from app.services import task as tm
+
+    app, video_file = headless_task_app
+    monkeypatch.setattr(tm, "is_task_directory_held", lambda _task_id: False)
+    monkeypatch.setattr(sm.state, "get_task", lambda _task_id: None)
+    monkeypatch.setattr(sm.state, "delete_task", lambda _task_id: None)
+    _button_by_key_prefix(app, "delete_task_all_headless-test").click()
+    app.run()
+    assert video_file.exists()
+    _button_by_key_prefix(app, "confirm_task_delete").click()
+    app.run()
+    assert not app.exception
+    assert not video_file.parent.exists()
+    assert "task_delete_candidate" not in app.session_state
+
+
+def test_closed_task_popover_does_not_render_history(headless_task_app):
+    app, _ = headless_task_app
+    app.session_state["task_manager_popover_0"] = False
+    app.run()
+    assert not app.exception
+    assert not any(str(button.key).startswith("play_task_") for button in app.button)
+    assert "task_manager_history_snapshot" not in app.session_state
+    app.session_state["task_manager_popover_0"] = True
+    app.run()
+    assert not app.exception
+    _button_by_key_prefix(app, "play_task_all_headless-test")

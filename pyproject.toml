@@ -44,6 +44,8 @@ dependencies = [
     "filelock>=4.3.0,<5",
     # 阿拉伯字母字幕的整形与绘制（HarfBuzz + FreeType，wheel 自带，无需系统库）。
     "khatt[video]==0.4.0",
+    # WebUI subtitle font metadata (same FreeType dependency as khatt).
+    "freetype-py==2.5.1",
 ]
 
 [project.scripts]

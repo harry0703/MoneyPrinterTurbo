@@ -4,7 +4,7 @@ from unittest.mock import patch
 import threading
 import time
 import unittest
-from app.services import voice
+from app.providers.tts import azure
 
 
 class TestEdgeProducerShutdown(unittest.TestCase):
@@ -28,7 +28,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
             raise OSError("disk full")
 
         with self.assertRaisesRegex(OSError, "disk full"):
-            voice._stream_edge_tts_sync_with_timeout(Stream(), fail, 2)
+            azure._stream_edge_tts_sync_with_timeout(Stream(), fail, 2)
         resume.set()
         self.assertTrue(closed.wait(2), "producer did not finish")
         self.assertLessEqual(len(consumed), 2, "abandoned producer consumed the entire stream")
@@ -41,7 +41,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
 
         chunks = []
         with self.assertRaisesRegex(ValueError, "broken stream"):
-            voice._stream_edge_tts_sync_with_timeout(Stream(), chunks.append, 2)
+            azure._stream_edge_tts_sync_with_timeout(Stream(), chunks.append, 2)
         self.assertEqual(chunks, [{"type": "audio", "data": b"first"}])
 
     def test_timed_out_stream_stops_when_blocked_read_returns(self):
@@ -59,7 +59,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
                     closed.set()
         try:
             with self.assertRaises(TimeoutError):
-                voice._stream_edge_tts_sync_with_timeout(Stream(), lambda chunk: None, 0.01)
+                azure._stream_edge_tts_sync_with_timeout(Stream(), lambda chunk: None, 0.01)
         finally:
             resume.set()
         self.assertTrue(closed.wait(2))
@@ -85,7 +85,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
         with patch.object(communicate, "stream", new=network_stream):
             try:
                 with self.assertRaisesRegex(OSError, "disk full"):
-                    voice._stream_edge_tts_sync_with_timeout(communicate, fail, 2)
+                    azure._stream_edge_tts_sync_with_timeout(communicate, fail, 2)
             finally:
                 resume.set()
             self.assertTrue(closed.wait(2))
@@ -104,7 +104,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
                 closed.set()
         with patch.object(communicate, "stream", new=network_stream):
             with self.assertRaises(TimeoutError):
-                voice._stream_edge_tts_sync_with_timeout(communicate, lambda chunk: None, 0.05)
+                azure._stream_edge_tts_sync_with_timeout(communicate, lambda chunk: None, 0.05)
             self.assertTrue(started.is_set())
             self.assertTrue(closed.wait(0.1), "SDK read was not cancelled promptly")
 
@@ -118,7 +118,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
                 yield {"type": "audio", "data": data}
         chunks = []
         with patch.object(communicate, "stream", new=network_stream):
-            voice._stream_edge_tts_sync_with_timeout(communicate, chunks.append, 2)
+            azure._stream_edge_tts_sync_with_timeout(communicate, chunks.append, 2)
         self.assertEqual([chunk["data"] for chunk in chunks], expected)
 
     def test_stream_longer_than_timeout_finishes_while_chunks_keep_arriving(self):
@@ -131,7 +131,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
                     yield {"type": "audio", "data": str(index).encode()}
 
         chunks = []
-        voice._stream_edge_tts_sync_with_timeout(Stream(), chunks.append, 0.5)
+        azure._stream_edge_tts_sync_with_timeout(Stream(), chunks.append, 0.5)
         self.assertEqual([chunk["data"] for chunk in chunks], [b"0", b"1", b"2", b"3", b"4"])
 
     def test_stream_that_stalls_after_progress_still_times_out(self):
@@ -146,7 +146,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
         chunks = []
         try:
             with self.assertRaises(TimeoutError):
-                voice._stream_edge_tts_sync_with_timeout(Stream(), chunks.append, 0.1)
+                azure._stream_edge_tts_sync_with_timeout(Stream(), chunks.append, 0.1)
         finally:
             resume.set()
         self.assertEqual(chunks, [{"type": "audio", "data": b"first"}])
@@ -162,7 +162,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
                 return events()
 
         chunks = []
-        voice.stream_edge_tts_chunks(Communicate(), chunks.append, 0.3)
+        azure.stream_edge_tts_chunks(Communicate(), chunks.append, 0.3)
         self.assertEqual([chunk["data"] for chunk in chunks], [bytes([i]) for i in range(12)])
 
     def test_timing_events_without_audio_still_hit_the_overall_limit(self):
@@ -177,7 +177,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
         chunks = []
         started = time.monotonic()
         with self.assertRaises(TimeoutError) as caught:
-            voice._stream_edge_tts_sync_with_timeout(
+            azure._stream_edge_tts_sync_with_timeout(
                 Stream(), chunks.append, 5, total_timeout_seconds=0.25
             )
         self.assertLess(time.monotonic() - started, 1.5)
@@ -193,7 +193,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
                     yield {"type": "audio", "data": bytes([index])}
 
         chunks = []
-        voice._stream_edge_tts_sync_with_timeout(
+        azure._stream_edge_tts_sync_with_timeout(
             Stream(), chunks.append, 0.2, total_timeout_seconds=1
         )
         self.assertEqual([chunk["data"] for chunk in chunks], [bytes([i]) for i in range(6)])
@@ -211,7 +211,7 @@ class TestEdgeProducerShutdown(unittest.TestCase):
         chunks = []
         started = time.monotonic()
         with self.assertRaises(TimeoutError) as caught:
-            voice.stream_edge_tts_chunks(
+            azure.stream_edge_tts_chunks(
                 Communicate(), chunks.append, 5, total_timeout_seconds=0.25
             )
         self.assertLess(time.monotonic() - started, 1.5)

@@ -1,25 +1,23 @@
 import json
 import logging
-import math
-import os
 import re
-import shutil
-import subprocess
-import tempfile
 import unicodedata
-from contextlib import contextmanager
-from contextvars import ContextVar
 from time import perf_counter
 from typing import List, Literal
 
 from loguru import logger
-from openai import APIStatusError, AzureOpenAI, OpenAI
-from openai.types.chat import ChatCompletion
+from openai import APIStatusError
 
 from app.config import config
 from app.models.llm_provider import DEFAULT_LLM_PROVIDER_ID, get_llm_provider
+from app.providers.llm.adapters import claude_code, gemini, litellm, qwen
+from app.providers.llm.adapters import openai as openai_adapter
+from app.providers.llm.response import (
+    _json_answer,
+    _normalize_text_response,
+)
+from app.providers.llm.transport import coerce_subscription_timeout, sanitize_error_message
 from app.utils import utils
-from app.utils.request_logging import trace_sdk_call
 
 _max_retries = 5
 MIN_SCRIPT_PARAGRAPH_NUMBER = 1
@@ -43,20 +41,6 @@ _CONNECTION_FAILURE_MARKERS = (
     "connection reset",
     "connection aborted",
     "failed to connect",
-)
-_THINK_BLOCK_RE = re.compile(r"<think\b[^>]*>.*?</think>", re.IGNORECASE | re.DOTALL)
-_UNCLOSED_THINK_BLOCK_RE = re.compile(r"<think\b[^>]*>.*$", re.IGNORECASE | re.DOTALL)
-_UNOPENED_THINK_BLOCK_RE = re.compile(r"^.*</think\s*>", re.IGNORECASE | re.DOTALL)
-# Chat Completions and DashScope report "length", Gemini reports MAX_TOKENS.
-_TRUNCATED_FINISH_REASONS = frozenset({"length", "max_tokens"})
-# Set while a caller reads its answer as JSON; see _json_answer().
-_cut_off_answer_is_parsed = ContextVar("llm_cut_off_answer_is_parsed", default=False)
-_URL_USERINFO_RE = re.compile(
-    r"((?:https?|wss?)://)([^/\s?#@]+@)", re.IGNORECASE
-)
-_SENSITIVE_QUERY_RE = re.compile(
-    r"([?&](?:api[_-]?key|access[_-]?token|token|key|secret|password)=)([^&#\s]+)",
-    re.IGNORECASE,
 )
 _BILLING_QUOTA_ERROR_CODES = ("insufficient_user_quota", "enterprise_member_budget_exhausted")
 
@@ -82,85 +66,6 @@ Generate a script for a video, depending on the subject of the video.
 8. respond in the same language as the video subject.
 """.strip()
 
-# Claude Code CLI 默认使用编码 agent 的系统提示词，其中大量约束与文案写作
-# 无关，会让脚本和关键词生成偏离要求，因此调用时整体替换掉。
-CLAUDE_CODE_SYSTEM_PROMPT = (
-    "You are a concise copywriter. Follow the user's instructions and output "
-    "format exactly, and output nothing else."
-)
-CLAUDE_CODE_DEFAULT_TIMEOUT = 300.0
-# `--tools ""` 关闭全部内置工具，`--safe-mode` 关闭 CLAUDE.md、skills、hooks、
-# plugins、MCP 等所有用户级定制，同时保持鉴权、模型选择和权限正常工作。
-# 二者需要较新的 CLI；低版本会以 "unknown option" 退出，由调用处转成明确提示。
-CLAUDE_CODE_MIN_CLI_VERSION = "2.1.260"
-# 这些环境变量会让 CLI 改用 API Key 或第三方供应商（Bedrock、Vertex、Foundry、
-# Mantle、Gateway 等），从而绕过订阅登录并产生额外计费。逐个列举容易漏项，
-# 而且 CLI 后续还会新增供应商，因此按前缀整类剔除：
-#   ANTHROPIC_*           API Key、Auth Token、Base URL、各家供应商端点和 Profile
-#   CLAUDE_CODE_USE_*     供应商开关
-#   CLAUDE_CODE_SKIP_*_AUTH  跳过供应商鉴权的开关
-CLAUDE_CODE_CONFLICTING_ENV_PREFIXES = ("ANTHROPIC_", "CLAUDE_CODE_USE_")
-CLAUDE_CODE_CONFLICTING_ENV_VARS = (
-    "AWS_BEARER_TOKEN_BEDROCK",
-    "CLAUDE_CODE_GATEWAY_TOKEN_FILE_DESCRIPTOR",
-)
-# 这两类变量不能剔除：
-#   CLAUDE_CODE_OAUTH_TOKEN 是容器内唯一的订阅鉴权方式（不匹配上面的前缀）；
-#   *_CONFIG_DIR 只是指出凭证存放位置，剔除后反而会让已登录的订阅失效。
-CLAUDE_CODE_PRESERVED_ENV_VARS = (
-    "CLAUDE_CODE_OAUTH_TOKEN",
-    "ANTHROPIC_CONFIG_DIR",
-    "CLAUDE_CONFIG_DIR",
-)
-
-
-def _is_conflicting_claude_code_env(name: str) -> bool:
-    """判断某个环境变量是否会把 CLI 从订阅登录切换到别的鉴权方式。"""
-    if name in CLAUDE_CODE_PRESERVED_ENV_VARS:
-        return False
-    if name in CLAUDE_CODE_CONFLICTING_ENV_VARS:
-        return True
-    if name.startswith(CLAUDE_CODE_CONFLICTING_ENV_PREFIXES):
-        return True
-    return name.startswith("CLAUDE_CODE_SKIP_") and name.endswith("_AUTH")
-
-
-def coerce_claude_code_timeout(value, config_key: str = "claude_code_timeout"):
-    """
-    把配置里的超时值解析成正的有限秒数。
-
-    TOML 既可能写成 `claude_code_timeout = 300`（int/float），也可能写成
-    `"300"`（字符串），因此不能直接调用 `strip()`。nan / inf 会让
-    `subprocess.run(timeout=...)` 永久阻塞，这里一并拒绝。
-    """
-    if value is None:
-        return CLAUDE_CODE_DEFAULT_TIMEOUT
-
-    if isinstance(value, bool):
-        # bool 是 int 的子类，但 True 秒显然不是用户想要的超时配置。
-        raise ValueError(f"{config_key} must be a number of seconds, got {value!r}")
-
-    if isinstance(value, str):
-        text = value.strip()
-        if not text:
-            return CLAUDE_CODE_DEFAULT_TIMEOUT
-        try:
-            seconds = float(text)
-        except ValueError:
-            raise ValueError(
-                f"{config_key} must be a number of seconds, got {value!r}"
-            ) from None
-    elif isinstance(value, (int, float)):
-        seconds = float(value)
-    else:
-        raise ValueError(f"{config_key} must be a number of seconds, got {value!r}")
-
-    if not math.isfinite(seconds):
-        raise ValueError(f"{config_key} must be a finite number, got {value!r}")
-    if seconds <= 0:
-        raise ValueError(f"{config_key} must be greater than 0, got {value!r}")
-    return seconds
-
 
 def _resolve_provider_field_value(raw_value, default_value):
     """
@@ -175,145 +80,6 @@ def _resolve_provider_field_value(raw_value, default_value):
     if isinstance(raw_value, str) and not raw_value.strip():
         return default_value
     return raw_value
-
-
-def build_claude_code_env(base_env=None):
-    """
-    构造只依赖订阅登录的子进程环境。
-
-    返回 (环境变量字典, 被剔除的变量名列表)。剔除的是会切换鉴权方式或供应商
-    的变量，`CLAUDE_CODE_OAUTH_TOKEN` 必须保留：容器内没有 keychain，CLI 只能
-    靠它完成订阅鉴权。
-    """
-    env = dict(os.environ if base_env is None else base_env)
-    removed = sorted(name for name in env if _is_conflicting_claude_code_env(name))
-    for name in removed:
-        env.pop(name, None)
-    return env, removed
-
-
-def _normalize_text_response(content, llm_provider: str) -> str:
-    # 不同 LLM SDK 在异常或被拦截场景下，可能返回 None、空字符串，
-    # 甚至返回非字符串对象。这里统一做兜底校验，避免后续直接调用
-    # `.replace()` 时抛出 `NoneType` 之类的属性错误。
-    if content is None:
-        raise ValueError(f"[{llm_provider}] returned empty text content")
-
-    if not isinstance(content, str):
-        raise TypeError(
-            f"[{llm_provider}] returned non-text content: {type(content).__name__}"
-        )
-
-    # MiniMax M3、DeepSeek R1 这类 reasoning 模型可能会把内部推理包在
-    # `<think>...</think>` 中返回。视频脚本和关键词只需要最终可朗读文本，
-    # 如果不在服务层统一清理，WebUI、字幕和配音都会把思考过程当正文处理。
-    content = _THINK_BLOCK_RE.sub("", content)
-    # DeepSeek R1、QwQ 等模型的对话模板会把起始 `<think>` 放进提示词，
-    # vLLM/Ollama 等网关返回的正文只剩 `推理...</think>答案`。成对清理之后
-    # 仍残留的闭合标签之前都是推理内容，也不能进入脚本。
-    content = _UNOPENED_THINK_BLOCK_RE.sub("", content)
-    content = _UNCLOSED_THINK_BLOCK_RE.sub("", content).strip()
-    if not content:
-        raise ValueError(f"[{llm_provider}] returned empty text content")
-
-    # 前面的 ``strip()`` 已经清理首尾空白。这里必须保留正文中的单换行和
-    # 双换行：脚本生成依赖双换行区分段落，字幕处理也会按行读取用户文案。
-    return content
-
-
-def _sanitize_error_message(error: object) -> str:
-    """
-    清理返回给 WebUI/API 的错误信息，避免自定义 base_url 中的凭据泄露。
-
-    一些 OpenAI-compatible SDK 会把请求 URL 原样拼进异常信息。如果用户为了
-    代理网关配置了 `https://user:pass@example.com/v1`，直接返回 `str(e)`
-    就会把密码暴露给页面、API 调用方或后续日志。这里仅处理错误文案，不改变
-    实际请求地址，避免影响正常调用链路。
-    """
-    message = str(error)
-    message = _URL_USERINFO_RE.sub(r"\1***:***@", message)
-    message = _SENSITIVE_QUERY_RE.sub(r"\1***", message)
-    return message
-
-
-def _reject_truncated_response(finish_reason, llm_provider: str) -> None:
-    """Fail an answer that the provider stopped at its output token limit.
-
-    Such an answer still carries the text written so far. The Responses adapter
-    already refuses an incomplete response; without the same check here the
-    cut-off script is narrated, subtitled and rendered as if it were whole.
-    """
-    if _cut_off_answer_is_parsed.get():
-        return
-    reason = getattr(finish_reason, "value", finish_reason)
-    if isinstance(reason, str) and reason.lower() in _TRUNCATED_FINISH_REASONS:
-        raise ValueError(
-            f"[{llm_provider}] response was cut off at the output token limit "
-            f"(finish_reason={reason})"
-        )
-
-
-@contextmanager
-def _json_answer():
-    """Hand a cut-off answer to a caller that parses it as JSON.
-
-    A script is prose, so a cut-off one cannot be told from a whole one and is
-    refused. Search terms and social metadata are JSON: their parsers already
-    refuse a value that is not complete, and a provider can report the limit on
-    an answer whose array or object is all there.
-    """
-    token = _cut_off_answer_is_parsed.set(True)
-    try:
-        yield
-    finally:
-        _cut_off_answer_is_parsed.reset(token)
-
-
-def _extract_chat_completion_text(response, llm_provider: str) -> str:
-    # OpenAI 兼容接口在异常场景下，可能返回没有 choices、
-    # 或者 choices/message/content 为空的响应对象。
-    # 这里统一做结构校验，避免出现 `NoneType is not subscriptable`
-    # 这类底层属性访问错误。
-    choices = getattr(response, "choices", None)
-    if not choices:
-        raise ValueError(f"[{llm_provider}] returned empty choices")
-
-    first_choice = choices[0]
-    _reject_truncated_response(
-        getattr(first_choice, "finish_reason", None), llm_provider
-    )
-    message = getattr(first_choice, "message", None)
-    if message is None:
-        raise ValueError(f"[{llm_provider}] returned empty message")
-
-    content = getattr(message, "content", None)
-    return _normalize_text_response(content, llm_provider)
-
-
-def _get_response_field(value, key: str):
-    """兼容 dict 和 SDK 响应对象的字段读取。"""
-    if isinstance(value, dict):
-        return value.get(key)
-
-    try:
-        return value[key]
-    except (KeyError, TypeError, AttributeError):
-        return getattr(value, key, None)
-
-
-def _sdk_transport_options(request_timeout, max_retries) -> dict:
-    """把可选的超时/重试约束转换为 OpenAI SDK 客户端构造参数。
-
-    两个参数传 None 时返回空字典，客户端继续使用 SDK 默认值（600 秒超时、
-    2 次自动重试），因此脚本生成等常规链路行为保持不变；只有连接测试这类
-    需要快速失败的调用方显式传入有界值时，请求预算才会被收紧。
-    """
-    options = {}
-    if request_timeout is not None:
-        options["timeout"] = request_timeout
-    if max_retries is not None:
-        options["max_retries"] = max_retries
-    return options
 
 
 def _explain_connection_test_failure(error_message: str) -> str:
@@ -334,45 +100,13 @@ def _explain_connection_test_failure(error_message: str) -> str:
     )
 
 
-def _extract_qwen_generation_text(response) -> str:
-    """
-    从 DashScope Generation 响应中提取文本。
-
-    Qwen 使用 `messages` 调用时返回的是 chat 结构：
-    `output.choices[0].message.content`；旧 completion 形态才会返回
-    `output.text`。这里两个路径都兼容，避免 `output.text` 为 None 时
-    继续 `.replace()` 触发不可诊断的 AttributeError。
-    """
-    output = _get_response_field(response, "output")
-    choices = _get_response_field(output, "choices") if output else None
-    if choices is not None:
-        if not choices:
-            logger.warning("Qwen returned an empty choices list")
-            raise ValueError("[qwen] returned empty choices")
-
-        first_choice = choices[0]
-        _reject_truncated_response(
-            _get_response_field(first_choice, "finish_reason"), "qwen"
-        )
-        message = _get_response_field(first_choice, "message")
-        content = _get_response_field(message, "content") if message else None
-        if content is not None:
-            return _normalize_text_response(content, "qwen")
-
-    if output:
-        _reject_truncated_response(_get_response_field(output, "finish_reason"), "qwen")
-    text = _get_response_field(output, "text") if output else None
-    return _normalize_text_response(text, "qwen")
-
-
 def _generate_response(
     prompt: str,
     app_config=None,
     request_timeout: float | None = None,
     max_retries: int | None = None,
 ) -> str:
-    sdk_client = None
-    sdk_stream = None
+    credentials = []
     try:
         # WebUI 在视频生成期间允许用户准备下一条文案。调用方可以传入提交瞬间
         # 的配置快照，确保模型请求重试期间不会因为后台任务结束并应用新配置，
@@ -386,17 +120,27 @@ def _generate_response(
             raise ValueError(f"{llm_provider}: unsupported llm provider")
 
         logger.info(f"llm provider: {llm_provider}")
-        api_key = runtime_app_config.get(provider.config_key("api_key"), "")
-        configured_model = runtime_app_config.get(provider.config_key("model_name"), "")
+        # TOML supports many value types. A malformed saved override must not
+        # redirect a real request (potentially with credentials) to a default.
+        def configured_text(suffix):
+            key = provider.config_key(suffix)
+            value = runtime_app_config.get(key)
+            if value is None:
+                return ""
+            if not isinstance(value, str):
+                raise ValueError(f"{llm_provider}: {key} must be a string")
+            return value
+
+        api_key = configured_text("api_key")
+        credentials.append(api_key)
+        configured_model = configured_text("model_name")
         model_name = provider.resolve_model_name(configured_model)
         if configured_model and model_name != configured_model:
             logger.warning(
                 f"{llm_provider} model '{configured_model}' is deprecated, "
                 f"fallback to '{model_name}'"
             )
-        configured_base_url = runtime_app_config.get(
-            provider.config_key("base_url"), ""
-        )
+        configured_base_url = configured_text("base_url")
         base_url = provider.resolve_base_url(configured_base_url)
         if configured_base_url and configured_base_url.strip().rstrip("/") in {
             url.rstrip("/") for url in provider.deprecated_base_urls
@@ -449,158 +193,24 @@ def _generate_response(
                 )
 
         if adapter == "qwen":
-            import dashscope
-            from dashscope.api_entities.dashscope_response import GenerationResponse
-
-            response = trace_sdk_call(
-                llm_provider, base_url, dashscope.Generation.call,
-                model=model_name,
-                messages=[{"role": "user", "content": prompt}],
-                api_key=api_key,
+            return qwen.generate(
+                prompt=prompt, model_name=model_name, llm_provider=llm_provider,
+                api_key=api_key, base_url=base_url, request_timeout=request_timeout,
             )
-            if response:
-                if isinstance(response, GenerationResponse):
-                    status_code = response.status_code
-                    if status_code != 200:
-                        raise Exception(
-                            f'[{llm_provider}] returned an error response: "{response}"'
-                        )
-
-                    return _extract_qwen_generation_text(response)
-                else:
-                    raise Exception(
-                        f'[{llm_provider}] returned an invalid response: "{response}"'
-                    )
-            else:
-                raise Exception(f"[{llm_provider}] returned an empty response")
 
         if adapter == "gemini":
-            from google import genai
-            from google.genai import types
-
-            http_options = types.HttpOptions(base_url=base_url) if base_url else None
-            generation_config = types.GenerateContentConfig(
-                temperature=0.5,
-                top_p=1,
-                top_k=1,
-                max_output_tokens=2048,
-                safety_settings=[
-                    types.SafetySetting(
-                        category="HARM_CATEGORY_HARASSMENT",
-                        threshold="BLOCK_ONLY_HIGH",
-                    ),
-                    types.SafetySetting(
-                        category="HARM_CATEGORY_HATE_SPEECH",
-                        threshold="BLOCK_ONLY_HIGH",
-                    ),
-                    types.SafetySetting(
-                        category="HARM_CATEGORY_SEXUALLY_EXPLICIT",
-                        threshold="BLOCK_ONLY_HIGH",
-                    ),
-                    types.SafetySetting(
-                        category="HARM_CATEGORY_DANGEROUS_CONTENT",
-                        threshold="BLOCK_ONLY_HIGH",
-                    ),
-                ],
+            return gemini.generate(
+                prompt=prompt, model_name=model_name, llm_provider=llm_provider,
+                api_key=api_key, base_url=base_url, request_timeout=request_timeout,
+                max_retries=max_retries,
             )
-
-            try:
-                # 新版 google-genai 通过统一 Client 暴露模型服务。上下文管理器
-                # 会在请求结束后关闭底层 HTTP 连接，避免频繁生成时积累连接资源。
-                with genai.Client(
-                    api_key=api_key,
-                    http_options=http_options,
-                ) as client:
-                    response = trace_sdk_call(
-                        llm_provider, base_url, client.models.generate_content,
-                        model=model_name,
-                        contents=prompt,
-                        config=generation_config,
-                    )
-                generated_text = response.text
-            except (AttributeError, IndexError, ValueError) as e:
-                logger.warning(f"gemini returned invalid response content: {str(e)}")
-                raise ValueError(f"[{llm_provider}] returned invalid response content")
-
-            # response.text is whatever was written before max_output_tokens.
-            candidates = getattr(response, "candidates", None)
-            _reject_truncated_response(
-                getattr(candidates[0], "finish_reason", None) if candidates else None,
-                llm_provider,
-            )
-            return _normalize_text_response(generated_text, llm_provider)
-
-        if adapter == "cloudflare_ai_gateway":
-            account_id = extra_values["account_id"]
-            gateway_id = extra_values["gateway_id"]
-            # Cloudflare 当前推荐的 AI Gateway REST API 兼容 OpenAI SDK。
-            # Account ID 用于构造统一端点，Gateway ID 通过请求头选择；这里
-            # 不再调用 Workers AI 的 /ai/run/{model} 专用接口。
-            client = sdk_client = OpenAI(
-                api_key=api_key,
-                base_url=(
-                    f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
-                ),
-                default_headers={"cf-aig-gateway-id": gateway_id},
-                **_sdk_transport_options(request_timeout, max_retries),
-            )
-            response = trace_sdk_call(
-                llm_provider, base_url, client.chat.completions.create,
-                model=model_name,
-                messages=[{"role": "user", "content": prompt}],
-            )
-            return _extract_chat_completion_text(response, llm_provider)
 
         if adapter == "litellm":
-            import litellm
-
-            if not model_name:
-                raise ValueError(
-                    f"{llm_provider}: model_name is not set, please set it in the config.toml file."
-                )
-
-            response = trace_sdk_call(
-                llm_provider, base_url, litellm.completion,
-                model=model_name,
-                messages=[{"role": "user", "content": prompt}],
-                drop_params=True,
+            return litellm.generate(
+                prompt=prompt, model_name=model_name, llm_provider=llm_provider,
+                base_url=base_url, request_timeout=request_timeout,
+                max_retries=max_retries,
             )
-
-            if not response:
-                raise ValueError(f"[{llm_provider}] returned empty response")
-            if not getattr(response, "choices", None):
-                raise ValueError(f"[{llm_provider}] returned empty response")
-
-            return _extract_chat_completion_text(response, llm_provider)
-
-        if adapter == "azure":
-            # Azure OpenAI SDK 使用 `azure_endpoint` 和 `api_version` 生成专用请求地址，
-            # 不能继续复用下面普通 OpenAI-compatible 的 `base_url` 初始化逻辑。
-            # 这里在 Azure 分支内完成请求并立即返回，避免客户端被后续 fallback
-            # 覆盖，导致用户配置的 Azure 凭证通过校验但实际请求没有被使用。
-            logger.info(f"requesting azure chat completion, model: {model_name}")
-            client = sdk_client = AzureOpenAI(
-                api_key=api_key,
-                api_version=api_version,
-                azure_endpoint=base_url,
-                **_sdk_transport_options(request_timeout, max_retries),
-            )
-            response = trace_sdk_call(
-                llm_provider, base_url, client.chat.completions.create,
-                model=model_name, messages=[{"role": "user", "content": prompt}]
-            )
-            if response:
-                if isinstance(response, ChatCompletion):
-                    return _extract_chat_completion_text(response, llm_provider)
-                else:
-                    raise Exception(
-                        f'[{llm_provider}] returned an invalid response: "{response}", please check your network '
-                        f"connection and try again."
-                    )
-            else:
-                raise Exception(
-                    f"[{llm_provider}] returned an empty response, please check your network connection and try again."
-                )
 
         if adapter in {"openai_codex", "openai_chatgpt"}:
             if adapter == "openai_chatgpt":
@@ -608,7 +218,7 @@ def _generate_response(
             else:
                 from app.services import codex_oauth as subscription_provider
 
-            timeout_seconds = coerce_claude_code_timeout(
+            timeout_seconds = coerce_subscription_timeout(
                 extra_values.get("timeout"), provider.config_key("timeout")
             )
             if request_timeout is not None:
@@ -619,258 +229,25 @@ def _generate_response(
             )
 
         if adapter == "claude_code":
-            # Claude 订阅（Pro / Max / Team）不签发 API Key，其凭证只能由
-            # Claude Code 官方客户端自己使用。这里不直接请求 Anthropic API，
-            # 而是以 headless 模式调用本机已登录的 claude CLI（`claude -p`），
-            # 由 CLI 完成鉴权，脚本生成只消费它返回的文本。
-            configured_cli = (extra_values.get("cli_path") or "").strip() or "claude"
-            cli_path = shutil.which(configured_cli)
-            if not cli_path and os.path.isfile(configured_cli):
-                cli_path = configured_cli
-            if not cli_path:
-                raise ValueError(
-                    f"{llm_provider}: claude CLI not found ('{configured_cli}'), "
-                    f"install it in the runtime or set "
-                    f"{provider.config_key('cli_path')} in the config.toml file."
-                )
-
-            try:
-                timeout_seconds = coerce_claude_code_timeout(
-                    extra_values.get("timeout"), provider.config_key("timeout")
-                )
-            except ValueError as timeout_error:
-                raise ValueError(f"{llm_provider}: {timeout_error}") from None
-
-            # prompt 通过 stdin 传入，不放在命令行里：Windows 上 npm 安装的
-            # claude 是 claude.cmd，cmd.exe 会在第一个换行处截断参数，多行
-            # prompt 和其后的隔离参数都会丢失。
-            command = [
-                cli_path,
-                "-p",
-                "--output-format",
-                "json",
-                "--system-prompt",
-                CLAUDE_CODE_SYSTEM_PROMPT,
-                # 关闭全部内置工具，保证只做文本生成。
-                "--tools",
-                "",
-                # 关闭 CLAUDE.md、skills、hooks、plugins、MCP 等用户级定制；
-                # 鉴权与模型选择不受影响（不能用 --bare，它会禁用 OAuth）。
-                "--safe-mode",
-            ]
-            # 模型名留空时沿用 CLI 自己的默认模型，避免这里硬编码的模型 ID
-            # 随订阅可用模型变化而失效。
-            if model_name:
-                command += ["--model", model_name]
-
-            cli_env, removed_env = build_claude_code_env()
-            if removed_env:
-                # 只记录变量名，不记录取值，避免把密钥写进日志。
-                logger.warning(
-                    f"{llm_provider}: ignoring conflicting environment variables "
-                    f"so the subscription login is used: {', '.join(removed_env)}"
-                )
-
-            logger.info(f"invoking claude cli, model: {model_name or 'cli default'}")
-            # CLI 会读取工作目录下的 CLAUDE.md 和项目设置，这些内容会污染
-            # 文案结果，因此固定在一个临时空目录中执行。
-            with tempfile.TemporaryDirectory() as work_dir:
-                try:
-                    completed = subprocess.run(
-                        command,
-                        input=prompt,
-                        capture_output=True,
-                        text=True,
-                        # The CLI always emits UTF-8. Without an explicit encoding,
-                        # text=True decodes with the system locale (e.g. cp1252 on
-                        # non-English Windows), so every non-ASCII character reaches
-                        # the script as mojibake.
-                        encoding="utf-8",
-                        errors="replace",
-                        timeout=timeout_seconds,
-                        cwd=work_dir,
-                        env=cli_env,
-                    )
-                except subprocess.TimeoutExpired:
-                    raise Exception(
-                        f"[{llm_provider}] claude cli timed out after "
-                        f"{timeout_seconds:.0f}s"
-                    )
-
-            # 未登录、用量耗尽这类失败同样会返回 JSON（`is_error` 为真，
-            # `result` 是可读原因），只是退出码非 0。因此先解析 stdout，
-            # 只有在拿不到 JSON 时才回退到退出码和 stderr。
-            stdout = (completed.stdout or "").strip()
-            try:
-                payload = json.loads(stdout) if stdout else None
-            except json.JSONDecodeError:
-                payload = None
-
-            if payload is None:
-                detail = (completed.stderr or stdout or "").strip()
-                if "unknown option" in detail.lower():
-                    raise Exception(
-                        f"[{llm_provider}] the installed claude CLI does not support "
-                        f"the required isolation flags; upgrade to "
-                        f"{CLAUDE_CODE_MIN_CLI_VERSION} or newer: {detail[:300]}"
-                    )
-                if completed.returncode != 0:
-                    raise Exception(
-                        f"[{llm_provider}] claude cli exited with code "
-                        f"{completed.returncode}: {detail[:500]}"
-                    )
-                raise Exception(
-                    f'[{llm_provider}] returned an invalid response: "{detail[:500]}"'
-                )
-
-            if payload.get("is_error") or completed.returncode != 0:
-                reason = str(payload.get("result") or "").strip() or (
-                    f"claude cli exited with code {completed.returncode}"
-                )
-                # 容器里无法执行交互式 /login，这里直接给出可用的鉴权方式。
-                if "login" in reason.lower():
-                    reason += (
-                        " (run `claude setup-token` on the host and pass the token "
-                        "to the container as CLAUDE_CODE_OAUTH_TOKEN)"
-                    )
-                raise Exception(
-                    f'[{llm_provider}] returned an error response: "{reason[:500]}"'
-                )
-
-            return _normalize_text_response(payload.get("result"), llm_provider)
-
-        if adapter == "kimi_code":
-            # Kimi 订阅（Plus+ 的 Kimi Code 权益）不签发按量 API Key，鉴权由
-            # OAuth 设备授权完成：WebUI 引导用户在浏览器里一键确认，本地保存
-            # refresh token；access token 15 分钟过期，由 kimi_code_oauth 透明
-            # 续期。请求走官方 OpenAI 兼容端点，与按量 API 是两套独立额度。
-            from app.services import kimi_code_oauth
-
-            try:
-                timeout_seconds = kimi_code_oauth.coerce_timeout(
-                    extra_values.get("timeout")
-                )
-            except ValueError as timeout_error:
-                raise ValueError(f"{llm_provider}: {timeout_error}") from None
-
-            access_token = kimi_code_oauth.get_valid_access_token()
-            # 授权区域以凭证为准：token 只对签发它的区域有效。用户在授权后切换
-            # API Platform 时，若按界面区域发请求会把中国签发的 token 打到
-            # Global 端点（必然 401），因此请求地址优先跟随 token 的签发区域。
-            authorized_region = kimi_code_oauth.authorized_region()
-            if authorized_region:
-                request_base_url = kimi_code_oauth.api_base_url(authorized_region)
-                if base_url and authorized_region != kimi_code_oauth.resolve_region(
-                    base_url
-                ):
-                    logger.warning(
-                        f"kimi_code: API Platform selection differs from the "
-                        f"authorized region; using '{authorized_region}' to match "
-                        "the issued token"
-                    )
-            else:
-                request_base_url = base_url or kimi_code_oauth.api_base_url(
-                    kimi_code_oauth.resolve_region(base_url)
-                )
-            # 模型名留空时默认 kimi-for-coding：订阅权益内的专用编码模型，
-            # 避免硬编码的通用模型 id 随权益变化而失效。
-            request_model = model_name or "kimi-for-coding"
-            logger.info(f"requesting kimi code chat completion, model: {request_model}")
-            # Provider 自身的宽松超时在连接测试场景下要收紧到测试预算以内。
-            effective_timeout = timeout_seconds
-            if request_timeout is not None:
-                effective_timeout = min(effective_timeout, request_timeout)
-            client = sdk_client = OpenAI(
-                api_key=access_token,
-                base_url=request_base_url,
-                timeout=effective_timeout,
-                # 服务端反爬管线要求与 CLI 一致的设备身份头。
-                default_headers=kimi_code_oauth.api_headers(),
-                **_sdk_transport_options(None, max_retries),
-            )
-            response = trace_sdk_call(
-                llm_provider, base_url, client.chat.completions.create,
-                model=request_model, messages=[{"role": "user", "content": prompt}]
-            )
-            if response and isinstance(response, ChatCompletion):
-                return _extract_chat_completion_text(response, llm_provider)
-            raise Exception(
-                f'[{llm_provider}] returned an invalid response: "{response}"'
+            return claude_code.generate(
+                prompt=prompt, model_name=model_name, llm_provider=llm_provider,
+                provider=provider, extra_values=extra_values,
+                request_timeout=request_timeout,
             )
 
-        if adapter == "modelscope":
-            content = ""
-            client = sdk_client = OpenAI(
-                api_key=api_key,
-                base_url=base_url,
-                **_sdk_transport_options(request_timeout, max_retries),
-            )
-            response = sdk_stream = trace_sdk_call(
-                llm_provider, base_url, client.chat.completions.create,
-                model=model_name,
-                messages=[{"role": "user", "content": prompt}],
-                extra_body={"enable_thinking": False},
-                stream=True,
-            )
-            if response:
-                for chunk in response:
-                    if not chunk.choices:
-                        continue
-                    _reject_truncated_response(
-                        getattr(chunk.choices[0], "finish_reason", None), llm_provider
-                    )
-                    delta = chunk.choices[0].delta
-                    if delta and delta.content:
-                        content += delta.content
-
-                if not content.strip():
-                    raise ValueError("Empty content in stream response")
-
-                return _normalize_text_response(content, llm_provider)
-            else:
-                raise Exception(f"[{llm_provider}] returned an empty response")
-
-        client = sdk_client = OpenAI(
-            api_key=api_key,
-            base_url=base_url,
-            **_sdk_transport_options(request_timeout, max_retries),
-        )
-
-        if adapter == "openai_responses":
-            # APIXO 的 GPT 模型仅支持 Responses；未完成的响应可能带有部分
-            # 正文，必须先确认完成状态，避免把截断文案交给配音和素材生成。
-            response = trace_sdk_call(
-                llm_provider, base_url, client.responses.create,
-                model=model_name, input=prompt,
-            )
-            if getattr(response, "status", None) != "completed":
-                raise ValueError(
-                    f"[{llm_provider}] response did not complete "
-                    f"(status={getattr(response, 'status', None)})"
-                )
-            return _normalize_text_response(
-                getattr(response, "output_text", None), llm_provider
+        if adapter in openai_adapter.ADAPTERS:
+            return openai_adapter.generate(
+                adapter=adapter, prompt=prompt, model_name=model_name,
+                llm_provider=llm_provider, api_key=api_key, base_url=base_url,
+                api_version=api_version, extra_values=extra_values,
+                request_timeout=request_timeout, max_retries=max_retries,
+                credentials=credentials,
             )
 
-        response = trace_sdk_call(
-            llm_provider, base_url, client.chat.completions.create,
-            model=model_name, messages=[{"role": "user", "content": prompt}]
-        )
-        if response:
-            if isinstance(response, ChatCompletion):
-                return _extract_chat_completion_text(response, llm_provider)
-            else:
-                raise Exception(
-                    f'[{llm_provider}] returned an invalid response: "{response}", please check your network '
-                    f"connection and try again."
-                )
-        else:
-            raise Exception(
-                f"[{llm_provider}] returned an empty response, please check your network connection and try again."
-            )
+        raise ValueError(f"{llm_provider}: unsupported LLM adapter '{adapter}'")
 
     except Exception as e:
-        error_response = f"Error: {_sanitize_error_message(e)}"
+        error_response = f"Error: {sanitize_error_message(e, credentials=credentials)}"
         # ModelGo 的余额或预算不足返回 402，Modelflare 在 403 中区分额度与权限。
         if isinstance(e, APIStatusError) and (
             e.status_code == 402
@@ -879,19 +256,8 @@ def _generate_response(
             return _LLMBillingFailure(error_response)
         return error_response
 
-    finally:
-        for resource in (sdk_stream, sdk_client):
-            close = getattr(resource, "close", None)
-            if callable(close):
-                try:
-                    close()
-                except Exception as cleanup_error:
-                    logger.warning(
-                        f"could not close LLM transport: {type(cleanup_error).__name__}"
-                    )
 
-
-def test_connection() -> tuple[bool, str, float]:
+def test_connection(app_config=None) -> tuple[bool, str, float]:
     """
     使用当前 Provider 配置发起一次最小请求，验证实际生成链路是否可用。
 
@@ -905,6 +271,7 @@ def test_connection() -> tuple[bool, str, float]:
     started_at = perf_counter()
     response = _generate_response(
         prompt="Reply with exactly: OK",
+        **({"app_config": app_config} if app_config is not None else {}),
         request_timeout=LLM_CONNECTION_TEST_TIMEOUT_SECONDS,
         max_retries=LLM_CONNECTION_TEST_MAX_RETRIES,
     )

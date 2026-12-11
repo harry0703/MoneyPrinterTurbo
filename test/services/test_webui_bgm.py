@@ -13,7 +13,8 @@ from streamlit.testing.v1 import AppTest
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from app.config import config
-from app.services import bgm, elevenlabs_music, sonilo, voice
+from app.providers.tts import elevenlabs
+from app.services import bgm, elevenlabs_music, sonilo
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -431,6 +432,7 @@ class TestWebuiBackgroundMusic(unittest.TestCase):
                     patch.object(config, "save_config"),
                 ):
                     app = self._open_elevenlabs_bgm_panel(locale)
+                    self._widget_by_key(app.button, "configure_elevenlabs_music").click().run()
 
                 api_key_input = self._widget_by_key(
                     app.text_input, "elevenlabs_api_key_input"
@@ -441,7 +443,7 @@ class TestWebuiBackgroundMusic(unittest.TestCase):
                 self.assertEqual(api_key_input.value, "saved-elevenlabs-key")
                 self.assertEqual(
                     api_key_input.label,
-                    self._translation(locale, "ElevenLabs Music API Key"),
+                    self._translation(locale, "ElevenLabs API Key"),
                 )
                 self.assertIn(
                     "elevenlabs.io/app/settings/api-keys",
@@ -465,18 +467,18 @@ class TestWebuiBackgroundMusic(unittest.TestCase):
             patch.object(config, "elevenlabs", test_config),
             patch.object(config, "ui", test_ui),
             patch.object(config, "save_config"),
-            patch.object(voice, "get_elevenlabs_voices", return_value=[]),
+            patch.object(elevenlabs, "get_elevenlabs_voices", return_value=[]),
         ):
             app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
             app.session_state["ui_language"] = "en"
             app.run()
-            self._widget_by_key(
-                app.selectbox, "tts_server_select"
-            ).set_value("elevenlabs").run()
+            app.session_state["tts_server_select_en"] = "elevenlabs"
+            app.run()
             self._widget_by_key(
                 app.selectbox, "bgm_type_select"
             ).set_value("elevenlabs").run()
 
+            self._widget_by_key(app.button, "configure_elevenlabs_music").click().run()
             shared_inputs = [
                 item
                 for item in app.text_input

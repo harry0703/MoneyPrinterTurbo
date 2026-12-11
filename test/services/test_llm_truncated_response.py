@@ -30,6 +30,7 @@ from openai import OpenAI
 
 from app import asgi
 from app.config import config
+from app.providers.llm.adapters import openai as openai_adapter
 from app.services import llm
 
 CUT = "Coffee keeps the night shift awake. In the roastery the first batch goes in at"
@@ -115,14 +116,14 @@ def _gemini_response(finish_reason, text):
 
 
 def _openai_sdk(respond):
-    """Patch llm.OpenAI with the real client on a mock HTTP transport."""
+    """Patch openai_adapter.OpenAI with the real client on a mock HTTP transport."""
 
     def create(**kwargs):
         # One transport per client: the service closes each client it opens.
         transport = httpx.Client(transport=httpx.MockTransport(respond))
         return OpenAI(**kwargs, http_client=transport)
 
-    return patch.object(llm, "OpenAI", side_effect=create)
+    return patch.object(openai_adapter, "OpenAI", side_effect=create)
 
 
 def _gemini_sdk(respond):

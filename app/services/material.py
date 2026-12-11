@@ -1,20 +1,14 @@
-import base64
 from concurrent.futures import ThreadPoolExecutor
 from contextvars import copy_context
 from functools import partial
-import io
 import math
 import operator
 import os
 import random
 import tempfile
-import threading
 import time
-import uuid
-import warnings
 from pathlib import Path
 from typing import Any, Callable, List
-from urllib.parse import quote_plus, urlencode, urlsplit, urlunsplit
 
 import requests
 from filelock import FileLock
@@ -22,10 +16,19 @@ from loguru import logger
 
 from app.utils.request_logging import trace_http_call
 from moviepy.video.io.VideoFileClip import VideoFileClip
-from PIL import Image, UnidentifiedImageError
 
 from app.config import config
 from app.models.schema import ImageMotion, MaterialInfo, VideoAspect, VideoConcatMode
+from app.providers.material import coverr, image, pexels, pixabay, wavespeed
+from app.providers.material.common import (
+    _creator_info,
+    _filter_materials_by_aspect,
+    _get_tls_verify,
+    _matches_video_aspect,
+    _redact_request_error,
+    _safe_public_url,
+)
+from app.providers.material.registry import MATERIAL_DOWNLOAD_SOURCES
 from app.services import (
     aigei,
     codex_image,
@@ -45,11 +48,8 @@ from app.services import (
     video_orientation,
     volcengine_seedance,
 )
+from app.services.material_billing import coverage_reached
 from app.utils import logging_utils, utils
-
-# Thread-safe counter for API key rotation
-_api_key_counter = 0
-_api_key_lock = threading.Lock()
 
 # A provider URL can point to an unexpectedly large object or never-ending stream.
 # Short stock and generated clips should stay well below this conservative cap.
@@ -58,6 +58,9 @@ MAX_VIDEO_DOWNLOAD_BYTES = 512 * 1024 * 1024
 # 默认保持串行，与旧版行为一致；有需要时可在配置中提高库存素材并发数。
 _DEFAULT_MATERIAL_CONCURRENCY = 1
 _AIGEI_DOWNLOAD_LOCK_COUNT = 32
+# Retry an already-paid result, not the generation request itself.
+GENERATED_VIDEO_MAX_DOWNLOAD_RETRIES = 2
+_GENERATED_VIDEO_RETRY_BASE_SECONDS = 1.0
 
 
 def _get_material_concurrency() -> int:
@@ -66,86 +69,6 @@ def _get_material_concurrency() -> int:
     except (TypeError, ValueError):
         concurrency = _DEFAULT_MATERIAL_CONCURRENCY
     return max(1, min(8, concurrency))
-
-
-class _OpenAIImageDecodeError(ValueError):
-    """表示兼容接口返回的字节无法解码为图片，不包含本地文件写入故障。"""
-
-
-class OpenAIImagePaidResultError(RuntimeError):
-    """A paid image request cannot provide a usable local video material."""
-
-
-class OpenAIImageUnconfirmedError(OpenAIImagePaidResultError):
-    """A paid image request may have succeeded without returning a response."""
-
-
-class UseAPIImageMaterialError(OpenAIImagePaidResultError):
-    """Stop the useapi.net image loop; keeps the job ID when one is known."""
-
-    def __init__(self, message: str, task_id: str = ""):
-        super().__init__(message)
-        self.task_id = task_id
-
-
-class CodexImageMaterialError(OpenAIImagePaidResultError):
-    """Stop the image loop while retaining a translatable, sanitized error."""
-
-    def __init__(self, error):
-        self.key = error.key
-        self.params = error.params
-        messages = {
-            "codex.image.save_failed": "Could not save the generated Codex image. Generation stopped without retrying.",
-            "codex.image.render_failed": "Could not render the generated Codex image. Generation stopped without retrying.",
-        }
-        super().__init__(messages.get(self.key, str(error)))
-
-
-def _safe_public_url(value: Any) -> str | None:
-    """
-    只保留可公开展示的 HTTP(S) 页面地址，并移除查询参数和凭据。
-
-    素材下载地址可能携带 API Key、签名 JWT 或临时 token。任务清单只需要
-    帮助用户回到供应商的公开素材页，不应保存鉴权参数；用户信息形式的 URL
-    同样拒绝，避免 ``https://user:pass@example.com`` 一类内容落盘。
-    """
-    if not isinstance(value, str) or not value.strip():
-        return None
-
-    try:
-        parsed = urlsplit(value.strip())
-    except ValueError:
-        return None
-    if (
-        parsed.scheme not in {"http", "https"}
-        or not parsed.hostname
-        or parsed.username is not None
-        or parsed.password is not None
-    ):
-        return None
-    return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
-
-
-def _creator_info(value: Any) -> dict[str, str] | None:
-    """从不同供应商的作者结构中提取统一的公开字段。"""
-    if isinstance(value, str) and value.strip():
-        return {"name": value.strip()}
-    if not isinstance(value, dict):
-        return None
-
-    creator: dict[str, str] = {}
-    creator_id = value.get("id")
-    creator_name = value.get("name") or value.get("username")
-    creator_page = _safe_public_url(
-        value.get("url") or value.get("profile_url") or value.get("profile_page")
-    )
-    if creator_id is not None:
-        creator["id"] = str(creator_id)
-    if creator_name:
-        creator["name"] = str(creator_name)
-    if creator_page:
-        creator["profile_page"] = creator_page
-    return creator or None
 
 
 def _material_source_record(item: MaterialInfo, local_path: str) -> dict[str, Any]:
@@ -219,952 +142,6 @@ def _persist_material_sources(
         )
 
 
-def _get_tls_verify() -> bool:
-    # 默认开启 TLS 证书校验，防止素材搜索和下载过程被中间人篡改。
-    # 仅在企业代理、自签证书等明确需要的场景下，允许用户通过
-    # `config.toml` 显式设置 `tls_verify = false` 临时关闭。
-    tls_verify = config.app.get("tls_verify", True)
-    if isinstance(tls_verify, str):
-        tls_verify = tls_verify.strip().lower() not in ("0", "false", "no", "off")
-
-    if not tls_verify:
-        logger.warning(
-            "TLS certificate verification is disabled by config.app.tls_verify=false. "
-            "Only use this in trusted proxy environments."
-        )
-
-    return bool(tls_verify)
-
-
-def get_api_key(cfg_key: str):
-    api_keys = config.app.get(cfg_key)
-    if not api_keys:
-        raise ValueError(
-            f"\n\n##### {cfg_key} is not set #####\n\n"
-            f"Please set it in the config.toml file: {config.config_file}\n"
-        )
-
-    # if only one key is provided, return it
-    if isinstance(api_keys, str):
-        return api_keys
-
-    global _api_key_counter
-    with _api_key_lock:
-        _api_key_counter += 1
-        return api_keys[_api_key_counter % len(api_keys)]
-
-
-def _redact_secret(message: str, secret: str) -> str:
-    """
-    对即将写入日志的异常文本做最小范围脱敏。
-
-    requests 的连接异常可能包含完整请求 URL，而 Pixabay API Key 通过查询
-    参数传递。这里同时替换原始值和 URL 编码值，既保留网络错误信息用于排查，
-    又避免密钥进入日志文件。
-    """
-    safe_message = str(message)
-    if not secret:
-        return safe_message
-
-    safe_message = safe_message.replace(secret, "***")
-    encoded_secret = quote_plus(secret)
-    if encoded_secret != secret:
-        safe_message = safe_message.replace(encoded_secret, "***")
-    return safe_message
-
-
-def _redact_request_error(error: Exception, *secrets: str) -> str:
-    """
-    保留网络异常的可排查信息，同时移除 API Key 和代理凭据。
-
-    直接只记录异常类型会丢失 DNS、证书、超时等关键上下文；直接记录原始异常
-    又可能回显完整请求 URL。统一入口可以让三个素材供应商使用相同脱敏规则。
-    """
-    safe_message = str(error)
-    for secret in secrets:
-        safe_message = _redact_secret(safe_message, str(secret or ""))
-    for proxy_url in config.proxy.values():
-        safe_message = _redact_secret(safe_message, str(proxy_url))
-    return safe_message
-
-
-def _is_cloudflare_challenge(response: requests.Response) -> bool:
-    """
-    识别 Cloudflare 返回的 HTML Challenge，而不是把它当成 Pixabay JSON。
-
-    Cloudflare 通常会设置 `cf-mitigated: challenge`；部分部署只返回带有
-    "Just a moment" 或 challenge-platform 的 HTML，因此保留内容特征兜底。
-    响应正文仅在内存中判断，不写入日志，避免记录无价值的大段 HTML。
-    """
-    headers = getattr(response, "headers", {}) or {}
-    if str(headers.get("cf-mitigated", "")).lower() == "challenge":
-        return True
-
-    content_type = str(headers.get("content-type", "")).lower()
-    if "text/html" not in content_type:
-        return False
-
-    body = str(getattr(response, "text", "")).lower()
-    return "just a moment" in body or "/cdn-cgi/challenge-platform/" in body
-
-
-def _stock_search_results(
-    provider: str, response: Any, results_key: str
-) -> list | None:
-    """
-    Return the result list of a Pexels or Coverr search response.
-
-    When the search failed, log why and return None. As in the Pixabay search,
-    the log gets the status and content type but not the response body, and a
-    401 names the setting that holds the rejected key.
-    """
-    status_code = int(getattr(response, "status_code", 200))
-    headers = getattr(response, "headers", {}) or {}
-    content_type = str(headers.get("content-type", "")) or "unknown"
-    if status_code == 401:
-        logger.error(
-            f"{provider} rejected the API key: status=401. "
-            f"Check {provider}_api_keys in config.toml."
-        )
-        return None
-    if status_code == 429:
-        logger.error(
-            f"{provider} API rate limit exceeded: "
-            f"status=429, retry_after={headers.get('retry-after') or 'unknown'}"
-        )
-        return None
-    if status_code >= 400:
-        logger.error(
-            f"{provider} search request failed: "
-            f"status={status_code}, content_type={content_type}"
-        )
-        return None
-    try:
-        body = response.json()
-    except ValueError:
-        logger.error(
-            f"{provider} returned an unexpected non-JSON response: "
-            f"status={status_code}, content_type={content_type}"
-        )
-        return None
-    if not isinstance(body, dict) or not isinstance(body.get(results_key), list):
-        logger.error(f"{provider} video search returned an unsupported response")
-        return None
-    return body[results_key]
-
-
-def _matches_video_aspect(
-    width: Any,
-    height: Any,
-    video_aspect: VideoAspect,
-    *,
-    is_vertical: Any = None,
-) -> bool:
-    """
-    判断远端素材是否与目标画面方向一致。
-
-    Pexels、Pixabay 和 Coverr 的响应字段并不统一，因此先使用宽高做可靠判断；
-    Coverr 部分历史响应缺少尺寸时，再使用明确的 ``is_vertical`` 布尔值兜底。
-    无法确认方向的素材直接跳过，避免竖屏任务混入横屏素材并在成片中产生黑边。
-    """
-    aspect = VideoAspect(video_aspect)
-    try:
-        normalized_width = int(float(width))
-        normalized_height = int(float(height))
-    except (OverflowError, TypeError, ValueError):
-        normalized_width = 0
-        normalized_height = 0
-
-    if normalized_width > 0 and normalized_height > 0:
-        if aspect == VideoAspect.portrait:
-            return normalized_height > normalized_width
-        if aspect == VideoAspect.landscape:
-            return normalized_width > normalized_height
-        return normalized_width == normalized_height
-
-    if isinstance(is_vertical, bool) and aspect != VideoAspect.square:
-        return is_vertical == (aspect == VideoAspect.portrait)
-    return False
-
-
-def _filter_materials_by_aspect(
-    items: List[MaterialInfo],
-    video_aspect: VideoAspect,
-) -> List[MaterialInfo]:
-    """
-    对缓存结果再次校验方向。
-
-    素材搜索缓存最长保留 24 小时，升级前写入的缓存可能包含方向不匹配的素材。
-    在统一缓存入口过滤可以让修复立即生效，也能防御第三方 Provider 或旧缓存
-    遗漏远端筛选。无法读取 rendition 尺寸的旧条目按未验证处理并跳过。
-    """
-    aspect = VideoAspect(video_aspect)
-    if aspect == VideoAspect.square:
-        # Pixabay 和 Coverr 很少提供原生方形素材。方形输出沿用既有行为，
-        # 接受可用候选并交给视频合成阶段裁剪，避免升级后 1:1 任务无素材。
-        return list(items)
-
-    filtered_items = []
-    for item in items:
-        source_info = item.source_info if isinstance(item.source_info, dict) else {}
-        rendition = source_info.get("rendition")
-        rendition = rendition if isinstance(rendition, dict) else {}
-        if _matches_video_aspect(
-            rendition.get("width"),
-            rendition.get("height"),
-            aspect,
-        ):
-            filtered_items.append(item)
-    return filtered_items
-
-
-def search_videos_pexels(
-    search_term: str,
-    minimum_duration: int,
-    video_aspect: VideoAspect = VideoAspect.portrait,
-) -> List[MaterialInfo]:
-    aspect = VideoAspect(video_aspect)
-    video_width, video_height = aspect.to_resolution()
-    api_key = get_api_key("pexels_api_keys")
-    headers = {
-        "Authorization": api_key,
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/115.0.0.0 Safari/537.36",
-    }
-    # Build URL
-    params = {"query": search_term, "per_page": 20}
-    if aspect != VideoAspect.square:
-        params["orientation"] = aspect.name
-    query_url = f"https://api.pexels.com/v1/videos/search?{urlencode(params)}"
-    logger.info(f"searching videos on pexels: term={search_term!r}")
-
-    try:
-        r = trace_http_call(
-            "GET", requests.get,
-            query_url,
-            headers=headers,
-            proxies=config.proxy,
-            verify=_get_tls_verify(),
-            timeout=(30, 60),
-        )
-        videos = _stock_search_results("pexels", r, "videos")
-        if videos is None:
-            return []
-        video_items = []
-        # loop through each video in the result
-        for v in videos:
-            if not isinstance(v, dict):
-                continue
-            duration = v.get("duration")
-            # check if video has desired minimum duration
-            if (
-                isinstance(duration, bool)
-                or not isinstance(duration, (int, float))
-                or not math.isfinite(duration)
-                or duration < minimum_duration
-            ):
-                continue
-            video_files = v.get("video_files")
-            if not isinstance(video_files, list):
-                continue
-            # Prefer the smallest rendition that can fill the output canvas.
-            # Square output can crop either orientation, as other providers do.
-            renditions = []
-            for video in video_files:
-                if not isinstance(video, dict):
-                    continue
-                try:
-                    w = int(video.get("width"))
-                    h = int(video.get("height"))
-                except (OverflowError, TypeError, ValueError):
-                    continue
-                video_url = video.get("link")
-                if not isinstance(video_url, str) or not video_url:
-                    continue
-                if (
-                    (aspect == VideoAspect.square or _matches_video_aspect(w, h, aspect))
-                    and w >= video_width
-                    and h >= video_height
-                ):
-                    renditions.append((w * h, video, w, h, video_url))
-            if renditions:
-                _, video, w, h, video_url = min(renditions, key=lambda candidate: candidate[0])
-                item = MaterialInfo()
-                item.provider = "pexels"
-                item.url = video_url
-                item.duration = duration
-                item.source_info = {
-                    "provider": "pexels",
-                    "search_term": search_term,
-                    "asset_id": (
-                        str(v.get("id")) if v.get("id") is not None else None
-                    ),
-                    "source_page": _safe_public_url(v.get("url")),
-                    "creator": _creator_info(v.get("user")),
-                    "rendition": {
-                        "id": (
-                            str(video.get("id"))
-                            if video.get("id") is not None
-                            else None
-                        ),
-                        "width": w,
-                        "height": h,
-                    },
-                }
-                video_items.append(item)
-        return video_items
-    except Exception as e:
-        logger.error(
-            "pexels video search failed: "
-            f"error={type(e).__name__}, detail={_redact_request_error(e, api_key)}"
-        )
-
-    return []
-
-
-def _pixabay_rendition_area(rendition: tuple[str, Any]) -> float:
-    """Sort key for the files of a Pixabay video: pixel count, malformed last."""
-    _, video = rendition
-    try:
-        return int(video["width"]) * int(video["height"])
-    except (KeyError, OverflowError, TypeError, ValueError):
-        return math.inf
-
-
-def search_videos_pixabay(
-    search_term: str,
-    minimum_duration: int,
-    video_aspect: VideoAspect = VideoAspect.portrait,
-) -> List[MaterialInfo]:
-    aspect = VideoAspect(video_aspect)
-
-    video_width, video_height = aspect.to_resolution()
-
-    api_key = get_api_key("pixabay_api_keys")
-    # Build URL
-    params = {
-        "q": search_term,
-        "video_type": "all",  # Accepted values: "all", "film", "animation"
-        "per_page": 50,
-        "key": api_key,
-    }
-    query_url = f"https://pixabay.com/api/videos/?{urlencode(params)}"
-    logger.info(
-        f"searching videos on pixabay: term={search_term!r}, "
-        f"proxy_enabled={bool(config.proxy)}"
-    )
-
-    try:
-        r = trace_http_call(
-            "GET", requests.get,
-            query_url, proxies=config.proxy, verify=_get_tls_verify(), timeout=(30, 60)
-        )
-        status_code = int(getattr(r, "status_code", 200))
-        headers = getattr(r, "headers", {}) or {}
-        content_type = str(headers.get("content-type", ""))
-        retry_after = headers.get("retry-after")
-        cf_ray = headers.get("cf-ray")
-
-        if _is_cloudflare_challenge(r):
-            logger.error(
-                "pixabay search was blocked by a Cloudflare challenge: "
-                f"status={status_code}, cf_ray={cf_ray or 'unknown'}. "
-                "Check the server network or proxy, or use Pexels/Coverr instead."
-            )
-            return []
-
-        if status_code == 429:
-            logger.error(
-                "pixabay API rate limit exceeded: "
-                f"status=429, retry_after={retry_after or 'unknown'}"
-            )
-            return []
-
-        if status_code >= 400:
-            logger.error(
-                "pixabay search request failed: "
-                f"status={status_code}, content_type={content_type or 'unknown'}"
-            )
-            return []
-
-        try:
-            response = r.json()
-        except ValueError:
-            logger.error(
-                "pixabay returned an unexpected non-JSON response: "
-                f"status={status_code}, content_type={content_type or 'unknown'}"
-            )
-            return []
-
-        video_items = []
-        if not isinstance(response, dict) or not isinstance(
-            response.get("hits"), list
-        ):
-            logger.error("pixabay video search returned an unsupported response")
-            return video_items
-        videos = response["hits"]
-        # loop through each video in the result
-        for v in videos:
-            if not isinstance(v, dict):
-                continue
-            duration = v.get("duration")
-            # check if video has desired minimum duration
-            if (
-                isinstance(duration, bool)
-                or not isinstance(duration, (int, float))
-                or not math.isfinite(duration)
-                or duration < minimum_duration
-            ):
-                continue
-            video_files = v.get("videos")
-            if not isinstance(video_files, dict):
-                continue
-            # Pixabay lists large (usually 3840x2160) before medium (usually
-            # 1920x1080). As for Pexels, try the files from the smallest up and
-            # keep the first that fills the output: a larger file only takes
-            # longer to download and decode before it is scaled down.
-            for video_type, video in sorted(
-                video_files.items(), key=_pixabay_rendition_area
-            ):
-                if not isinstance(video, dict):
-                    continue
-                try:
-                    w = int(video["width"])
-                    h = int(video["height"])
-                except (KeyError, OverflowError, TypeError, ValueError):
-                    continue
-                video_url = video.get("url")
-                if not isinstance(video_url, str) or not video_url:
-                    continue
-                # Pixabay 很少返回原生方形视频；1:1 输出继续接受满足分辨率的
-                # 候选并由合成阶段裁剪。横竖屏则必须严格匹配目标方向。
-                orientation_matches = aspect == VideoAspect.square or (
-                    _matches_video_aspect(w, h, aspect)
-                )
-                if orientation_matches and w >= video_width and h >= video_height:
-                    item = MaterialInfo()
-                    item.provider = "pixabay"
-                    item.url = video_url
-                    item.duration = duration
-                    item.source_info = {
-                        "provider": "pixabay",
-                        "search_term": search_term,
-                        "asset_id": (
-                            str(v.get("id")) if v.get("id") is not None else None
-                        ),
-                        "source_page": _safe_public_url(v.get("pageURL")),
-                        "creator": _creator_info(
-                            {
-                                "id": v.get("user_id"),
-                                "name": v.get("user"),
-                            }
-                        ),
-                        "rendition": {
-                            "id": video_type,
-                            "width": w,
-                            "height": video.get("height"),
-                        },
-                    }
-                    video_items.append(item)
-                    break
-        return video_items
-    except Exception as e:
-        error_message = _redact_request_error(e, api_key)
-        logger.error(
-            "pixabay search request failed: "
-            f"error={type(e).__name__}, detail={error_message}"
-        )
-
-    return []
-
-
-def search_videos_coverr(
-    search_term: str,
-    minimum_duration: int,
-    video_aspect: VideoAspect = VideoAspect.portrait,
-) -> List[MaterialInfo]:
-    """
-    Coverr (https://coverr.co) - free HD/4K stock videos,
-    subject to Coverr license terms (https://coverr.co/license).
-
-    Coverr API notes (based on official docs at api.coverr.co/docs/):
-      - 鉴权: Authorization: Bearer <api_key>
-      - 搜索端点: GET /videos?query=...,响应结构 {"hits": [...], ...}
-      - 加 ?urls=true 在搜索响应里直接返回 mp4 直链
-      - URL 是 signed JWT(绑定 API key,无过期时间)
-      - Coverr 支持通过 filter=is_vertical:true/false 筛选横竖屏素材；
-        响应返回后仍根据 max_width/max_height 或 is_vertical 做本地校验
-      - duration 字段同时存在 number 和 string 两种形态,本函数都接受
-
-    本函数使用 urls.mp4_download 字段作为下载地址 —— 按 Coverr 官方文档
-    (https://api.coverr.co/docs/videos/#download-a-video) 的说法,
-    GET 这个 URL 本身就被 Coverr 当作一次合法的 download 事件计入统计,
-    无需再调用 PATCH /videos/:id/stats/downloads。
-    """
-    aspect = VideoAspect(video_aspect)
-    api_key = get_api_key("coverr_api_keys")
-    headers = {"Authorization": f"Bearer {api_key}"}
-    params = {
-        "query": search_term,
-        "page_size": 20,
-        "urls": "true",
-        "sort": "popular",
-    }
-    # 服务端方向筛选可以直接从完整搜索结果中返回目标素材，避免先取热门结果再
-    # 本地过滤导致竖屏候选为空。方形素材没有对应布尔条件，继续依赖本地宽高校验。
-    if aspect == VideoAspect.portrait:
-        params["filter"] = "is_vertical:true"
-    elif aspect == VideoAspect.landscape:
-        params["filter"] = "is_vertical:false"
-    query_url = f"https://api.coverr.co/videos?{urlencode(params)}"
-    logger.info(f"searching videos on coverr: term={search_term!r}")
-
-    try:
-        r = trace_http_call(
-            "GET", requests.get,
-            query_url,
-            headers=headers,
-            proxies=config.proxy,
-            verify=_get_tls_verify(),
-            timeout=(30, 60),
-        )
-        hits = _stock_search_results("coverr", r, "hits")
-        if hits is None:
-            return []
-        video_items: List[MaterialInfo] = []
-
-        for v in hits:
-            if not isinstance(v, dict):
-                continue
-            # duration 在不同响应里可能是 number(11.625) 或 string("10.500000")
-            try:
-                duration = int(float(v.get("duration") or 0))
-            except (OverflowError, TypeError, ValueError):
-                continue
-            if duration < minimum_duration:
-                continue
-
-            video_id = v.get("id")
-            urls = v.get("urls")
-            if not isinstance(urls, dict):
-                continue
-            mp4_download_url = urls.get("mp4_download")
-            if (
-                not video_id
-                or not isinstance(mp4_download_url, str)
-                or not mp4_download_url
-            ):
-                continue
-            if aspect != VideoAspect.square and not _matches_video_aspect(
-                v.get("max_width"),
-                v.get("max_height"),
-                aspect,
-                is_vertical=v.get("is_vertical"),
-            ):
-                continue
-
-            item = MaterialInfo()
-            item.provider = "coverr"
-            item.url = mp4_download_url
-            item.duration = duration
-            item.source_info = {
-                "provider": "coverr",
-                "search_term": search_term,
-                "asset_id": str(video_id),
-                "source_page": _safe_public_url(v.get("canonical_url") or v.get("url")),
-                "creator": _creator_info(v.get("creator") or v.get("author")),
-                "rendition": {
-                    "id": "mp4_download",
-                    "width": v.get("max_width"),
-                    "height": v.get("max_height"),
-                },
-            }
-            video_items.append(item)
-        return video_items
-    except Exception as e:
-        logger.error(
-            "coverr video search failed: "
-            f"error={type(e).__name__}, detail={_redact_request_error(e, api_key)}"
-        )
-
-    return []
-
-
-# WaveSpeed AI (https://wavespeed.ai) 通过文生视频模型按脚本关键词直接生成素材，
-# 与三个库存素材源共用 MaterialInfo 结果结构和后续下载、剪辑流程。
-WAVESPEED_API_BASE_URL = "https://api.wavespeed.ai/api/v3"
-WAVESPEED_DEFAULT_T2V_MODEL = "alibaba/wan-3.0/text-to-video"
-WAVESPEED_POLL_INTERVAL_SECONDS = 2.0
-WAVESPEED_RUN_TIMEOUT_SECONDS = 600.0
-# 文生视频模型只接受各自的时长区间，超出范围的请求会被 API 直接拒绝，因此
-# 必须在提交前收敛到模型支持区间，多出的时长由现有剪辑流程按片段时长裁掉。
-# 未配置 wavespeed_min_duration / wavespeed_max_duration 时按所选模型取默认
-# 区间（取自各模型的请求 schema）：默认 Wan 3.0 接受 2-30 秒，此前的默认
-# Seedance 2.0 Fast 接受 4-15 秒。其它模型沿用此前的 4-15 秒，保持升级前行为。
-WAVESPEED_MODEL_DURATION_BOUNDS = {
-    "alibaba/wan-3.0/text-to-video": (2, 30),
-    "bytedance/seedance-2.0-fast/text-to-video": (4, 15),
-}
-WAVESPEED_FALLBACK_DURATION_BOUNDS = (4, 15)
-# 三个失败态语义不同（模型报错 / 用户取消 / 平台超时），但对素材流程都意味着
-# 本关键词没有产物，统一按空结果处理，交给上层跳过该片段继续生成。
-WAVESPEED_FAILURE_STATUSES = frozenset({"failed", "cancelled", "timeout"})
-# 与 WaveSpeed 官方 Python SDK / n8n 节点保持同一口径：429 与 5xx 属于临时
-# 故障，值得有限次退避重试；4xx 是明确的客户端错误，快速失败。
-WAVESPEED_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
-# 单次轮询允许的连续临时失败次数。一次不走运的 GET 不能让已经计费的任务失联。
-WAVESPEED_MAX_POLL_RETRIES = 5
-# 线性退避基数，第 n 次重试等待 base * n 秒。
-WAVESPEED_RETRY_BASE_SECONDS = 1.0
-# 产物下载失败时对同一个签名地址的重试次数。素材已经付费生成，优先重试原
-# 地址，不能因为一次下载抖动就重新提交一次付费生成任务。
-WAVESPEED_MAX_DOWNLOAD_RETRIES = 2
-
-
-class WaveSpeedUnconfirmedTaskError(RuntimeError):
-    """
-    付费生成任务已提交，但最终状态无法在本地确认。
-
-    这类异常绝不等价于“该任务失败、可以重来”：远端任务可能仍在运行或已经
-    完成并计费。素材流程必须就此停止，不再为后续关键词提交新的付费任务，
-    并把已提交的 prediction id 传给任务状态供人工找回。
-    """
-
-    def __init__(self, message: str, prediction_id: str = ""):
-        super().__init__(message)
-        self.prediction_id = prediction_id
-
-
-class WaveSpeedDownloadError(RuntimeError):
-    """A paid prediction completed, but its video could not be saved locally."""
-
-    def __init__(self, message: str, prediction_id: str = ""):
-        super().__init__(message)
-        self.prediction_id = prediction_id
-
-
-def _wavespeed_status_code(response: Any) -> int:
-    """读取响应状态码；测试替身或异常对象缺少该字段时按 200 处理。"""
-    try:
-        return int(getattr(response, "status_code", 200))
-    except (TypeError, ValueError):
-        return 200
-
-
-def _is_wavespeed_retryable_error(error: Exception) -> bool:
-    """
-    判断轮询异常是否值得重试。
-
-    连接、超时一类网络异常没有状态码，按临时故障处理；带状态码的响应只在
-    429 和 5xx 时重试，与官方 SDK 的重试集合保持一致。
-    """
-    if isinstance(
-        error,
-        (
-            requests.exceptions.ConnectionError,
-            requests.exceptions.Timeout,
-            requests.exceptions.ChunkedEncodingError,
-        ),
-    ):
-        return True
-    response = getattr(error, "response", None)
-    if response is not None:
-        return _wavespeed_status_code(response) in WAVESPEED_RETRYABLE_STATUS_CODES
-    return False
-
-
-def _wavespeed_duration_bounds(model_id: str) -> tuple[int, int]:
-    """
-    返回当前模型支持的生成时长区间（秒）。
-
-    默认区间按所选模型确定；用户切换到其它文生视频模型时，可以在配置中
-    同步调整区间。任何异常配置都退回默认值，并保证 min <= max，避免把
-    用户输入变成必然失败的远端请求。
-    """
-    default_min, default_max = WAVESPEED_MODEL_DURATION_BOUNDS.get(
-        model_id, WAVESPEED_FALLBACK_DURATION_BOUNDS
-    )
-
-    def read_bound(key: str, fallback: int) -> int:
-        try:
-            value = int(config.app.get(key, fallback))
-        except (TypeError, ValueError):
-            return fallback
-        return value if value >= 1 else fallback
-
-    min_duration = read_bound("wavespeed_min_duration", default_min)
-    max_duration = read_bound("wavespeed_max_duration", default_max)
-    return min_duration, max(max_duration, min_duration)
-
-
-def generate_videos_wavespeed(
-    search_term: str,
-    minimum_duration: int,
-    video_aspect: VideoAspect = VideoAspect.portrait,
-) -> List[MaterialInfo]:
-    """
-    用 WaveSpeed 文生视频模型为一个脚本关键词生成一段素材。
-
-    与库存素材源的 search_videos_* 保持同一签名和空列表失败约定，
-    使其可以直接接入 ``download_videos`` 的通用下载与时长核算流程。
-    ``minimum_duration`` 在生成语境下就是目标片段时长（秒）。
-    """
-    aspect = VideoAspect(video_aspect)
-    video_width, video_height = aspect.to_resolution()
-    api_key = get_api_key("wavespeed_api_keys")
-    model_id = (
-        str(
-            config.app.get("wavespeed_text_to_video_model", "")
-            or WAVESPEED_DEFAULT_T2V_MODEL
-        )
-        .strip()
-        .strip("/")
-    )
-    headers = {"Authorization": f"Bearer {api_key}"}
-    requested_duration = max(int(minimum_duration), 1)
-    min_duration, max_duration = _wavespeed_duration_bounds(model_id)
-    duration = min(max(requested_duration, min_duration), max_duration)
-    if duration != requested_duration:
-        # 生成比请求更长不会影响成片：剪辑流程仍按片段时长裁剪；生成比请求
-        # 更短的情况只发生在请求超过模型上限时，此时也只能收敛到上限。
-        logger.info(
-            f"wavespeed clip duration clamped to model-supported range: "
-            f"requested={requested_duration}s, using={duration}s "
-            f"(supported {min_duration}-{max_duration}s)"
-        )
-    payload = {
-        "prompt": search_term,
-        "aspect_ratio": aspect.value,
-        "duration": duration,
-    }
-    logger.info(
-        f"generating video on wavespeed: model={model_id}, "
-        f"term={search_term!r}, duration={duration}s"
-    )
-
-    # 提交 POST 绝不自动重试：请求可能已经在远端创建了付费任务，重发会造成
-    # 重复生成和重复扣费（与官方 SDK 的 submission 策略一致）。
-    generation_progress.submitting("wavespeed")
-    try:
-        submit_response = trace_http_call(
-            "POST", requests.post,
-            f"{WAVESPEED_API_BASE_URL}/{model_id}",
-            json=payload,
-            headers=headers,
-            proxies=config.proxy,
-            verify=_get_tls_verify(),
-            timeout=(30, 60),
-        )
-    except Exception as e:
-        # 没有收到响应并不代表任务没有创建。此时状态不明，必须终止整个生成
-        # 流程，而不是继续为下一个关键词提交新的付费任务。
-        raise WaveSpeedUnconfirmedTaskError(
-            "wavespeed submission did not return a response, the task may "
-            "already exist remotely: "
-            f"error={type(e).__name__}, detail={_redact_request_error(e, api_key)}"
-        ) from e
-
-    submit_status = _wavespeed_status_code(submit_response)
-    if submit_status >= 500:
-        # 5xx 可能发生在任务创建之后，无法判断是否已经计费。
-        raise WaveSpeedUnconfirmedTaskError(
-            f"wavespeed submission failed with HTTP {submit_status}, "
-            "the task may already exist remotely"
-        )
-    try:
-        submit_body = submit_response.json()
-    except Exception as e:
-        if 400 <= submit_status < 500:
-            # 网关或鉴权层返回的 4xx 可能是纯文本/HTML。4xx 仍是明确拒绝，
-            # 远端没有创建任务，不能误报为“可能已计费”而终止整个任务。
-            logger.error(
-                "wavespeed video generation request rejected: "
-                f"http_status={submit_status}, unreadable body: {type(e).__name__}"
-            )
-            return []
-        raise WaveSpeedUnconfirmedTaskError(
-            "wavespeed submission returned an unreadable response, the task "
-            f"may already exist remotely: error={type(e).__name__}"
-        ) from e
-
-    submit_data = submit_body.get("data") if isinstance(submit_body, dict) else None
-    if not isinstance(submit_body, dict) or submit_body.get("code") != 200:
-        # 4xx 与业务错误码是明确的拒绝，远端没有创建任务，也就不存在重复
-        # 计费风险，按现有素材源约定返回空结果并继续。
-        logger.error(
-            "wavespeed video generation request rejected: "
-            f"http_status={submit_status}, "
-            f"code={submit_body.get('code') if isinstance(submit_body, dict) else None}, "
-            f"detail={_redact_secret(str((submit_body or {}).get('message') or ''), api_key)}"
-        )
-        return []
-    prediction_id = (
-        str(submit_data.get("id") or "") if isinstance(submit_data, dict) else ""
-    )
-    if not prediction_id:
-        # 提交被接受但没拿到 ID：任务可能已经存在却无法追踪，不能继续下单。
-        raise WaveSpeedUnconfirmedTaskError(
-            "wavespeed accepted the submission without returning a prediction id"
-        )
-    # 生成任务提交成功即产生远端计费副作用，先落日志记录任务 ID，
-    # 即使后续轮询失败，用户仍能凭 ID 在 WaveSpeed 控制台找回产物。
-    logger.info(f"wavespeed prediction created: id={prediction_id}")
-
-    result_data = _wait_for_wavespeed_prediction(
-        prediction_id=prediction_id,
-        headers=headers,
-        api_key=api_key,
-    )
-    if result_data is None:
-        return []
-
-    try:
-        video_items = []
-        outputs = result_data.get("outputs")
-        for output in outputs if isinstance(outputs, list) else []:
-            # 产物 URL 是带签名的临时下载地址，必须整体保留（不能剥离查询参
-            # 数），因此不写入 source_info，只用于随后的立即下载。
-            if not isinstance(output, str) or not output.startswith(
-                ("http://", "https://")
-            ):
-                continue
-            item = MaterialInfo()
-            item.provider = "wavespeed"
-            item.url = output
-            item.duration = duration
-            item.source_info = {
-                "provider": "wavespeed",
-                "search_term": search_term,
-                "asset_id": prediction_id,
-                "rendition": {
-                    "id": None,
-                    "width": video_width,
-                    "height": video_height,
-                },
-            }
-            video_items.append(item)
-        if not video_items:
-            logger.error(
-                "wavespeed prediction completed without downloadable outputs: "
-                f"id={prediction_id}"
-            )
-        return video_items
-    except Exception as e:
-        # 产物已经生成并计费，这里的异常只可能来自本地解析。记录后按空结果
-        # 返回，让上层跳过该片段，但任务状态本身是确定的，可以继续后续片段。
-        logger.error(
-            "wavespeed output parsing failed: "
-            f"id={prediction_id}, error={type(e).__name__}, "
-            f"detail={_redact_request_error(e, api_key)}"
-        )
-
-    return []
-
-
-def _wait_for_wavespeed_prediction(
-    *,
-    prediction_id: str,
-    headers: dict,
-    api_key: str,
-) -> dict | None:
-    """
-    轮询同一个 prediction id 直到出现确定结果。
-
-    返回 ``completed`` 的 data；远端明确失败（failed / cancelled / timeout）
-    时返回 None，表示该任务已经结束、可以安全地继续后续片段。临时故障按
-    线性退避重试同一个 ID，绝不重新提交任务；状态始终无法确认时抛出
-    :class:`WaveSpeedUnconfirmedTaskError`，由调用方终止整个生成流程。
-    """
-    deadline = time.monotonic() + WAVESPEED_RUN_TIMEOUT_SECONDS
-    generation_progress.remote("wavespeed", prediction_id)
-    consecutive_failures = 0
-    while True:
-        try:
-            response = trace_http_call(
-                "GET", requests.get,
-                f"{WAVESPEED_API_BASE_URL}/predictions/{prediction_id}/result",
-                headers=headers,
-                proxies=config.proxy,
-                verify=_get_tls_verify(),
-                timeout=(30, 60),
-            )
-            status_code = _wavespeed_status_code(response)
-            if status_code in WAVESPEED_RETRYABLE_STATUS_CODES:
-                raise requests.exceptions.HTTPError(
-                    f"HTTP {status_code}", response=response
-                )
-            result_body = response.json()
-            result_data = (
-                result_body.get("data") if isinstance(result_body, dict) else None
-            )
-            if not isinstance(result_body, dict) or result_body.get("code") != 200:
-                # 轮询被明确拒绝（如 4xx）时任务状态仍然未知：任务已经提交，
-                # 只是本地查不到结果，同样不能继续提交新的付费任务。
-                raise WaveSpeedUnconfirmedTaskError(
-                    "wavespeed prediction status is unknown: "
-                    f"http_status={status_code}, "
-                    f"code={result_body.get('code') if isinstance(result_body, dict) else None}, "
-                    f"detail={_redact_secret(str((result_body or {}).get('message') or ''), api_key)}",
-                    prediction_id=prediction_id,
-                )
-            if not isinstance(result_data, dict):
-                raise WaveSpeedUnconfirmedTaskError(
-                    "wavespeed prediction result payload is malformed",
-                    prediction_id=prediction_id,
-                )
-        except WaveSpeedUnconfirmedTaskError:
-            raise
-        except Exception as e:
-            if not _is_wavespeed_retryable_error(e):
-                raise WaveSpeedUnconfirmedTaskError(
-                    "wavespeed prediction polling failed and the task state is "
-                    f"unknown: error={type(e).__name__}, "
-                    f"detail={_redact_request_error(e, api_key)}",
-                    prediction_id=prediction_id,
-                ) from e
-            consecutive_failures += 1
-            generation_progress.remote("wavespeed", prediction_id, retrying=True)
-            if consecutive_failures > WAVESPEED_MAX_POLL_RETRIES:
-                raise WaveSpeedUnconfirmedTaskError(
-                    "wavespeed prediction polling failed after "
-                    f"{WAVESPEED_MAX_POLL_RETRIES + 1} attempts, the task may "
-                    "still be running remotely: "
-                    f"error={type(e).__name__}, "
-                    f"detail={_redact_request_error(e, api_key)}",
-                    prediction_id=prediction_id,
-                ) from e
-            delay = WAVESPEED_RETRY_BASE_SECONDS * consecutive_failures
-            logger.warning(
-                "wavespeed prediction polling hit a transient error, retry the "
-                f"same task: id={prediction_id}, "
-                f"attempt={consecutive_failures}/{WAVESPEED_MAX_POLL_RETRIES}, "
-                f"error={type(e).__name__}, retry_in={delay:.1f}s"
-            )
-            time.sleep(delay)
-            continue
-
-        # 拿到一次有效响应就重置计数，只有连续失败才消耗重试额度。
-        consecutive_failures = 0
-        status = str(result_data.get("status") or "")
-        generation_progress.remote("wavespeed", prediction_id, status)
-        if status == "completed":
-            return result_data
-        if status in WAVESPEED_FAILURE_STATUSES:
-            logger.error(
-                "wavespeed prediction did not produce a video: "
-                f"id={prediction_id}, status={status}, "
-                f"detail={_redact_secret(str(result_data.get('error') or ''), api_key)}"
-            )
-            return None
-        if time.monotonic() > deadline:
-            # 远端任务仍在执行，本地无法确认最终状态，必须停止继续下单。
-            raise WaveSpeedUnconfirmedTaskError(
-                f"wavespeed prediction is still {status or 'pending'} after "
-                f"{WAVESPEED_RUN_TIMEOUT_SECONDS:.0f}s of local waiting",
-                prediction_id=prediction_id,
-            )
-        time.sleep(WAVESPEED_POLL_INTERVAL_SECONDS)
-
-
 def _save_generated_video_with_retry(
     video_url: str,
     save_dir: str,
@@ -1177,7 +154,7 @@ def _save_generated_video_with_retry(
     重新生成一次远端任务的代价是再付一次费，所以下载抖动必须先在原地址上
     做有限次退避重试，重试耗尽后由调用方报告可恢复的付费任务失败。
     """
-    for attempt in range(WAVESPEED_MAX_DOWNLOAD_RETRIES + 1):
+    for attempt in range(GENERATED_VIDEO_MAX_DOWNLOAD_RETRIES + 1):
         try:
             # request_headers is only set for links that need credentials,
             # such as a Google Vids file served through useapi.net.
@@ -1198,19 +175,19 @@ def _save_generated_video_with_retry(
                     f"detail={_redact_request_error(e, video_url)}"
                 )
             failure_detail = useapi.mask_emails(failure_detail)
-        if attempt >= WAVESPEED_MAX_DOWNLOAD_RETRIES:
+        if attempt >= GENERATED_VIDEO_MAX_DOWNLOAD_RETRIES:
             break
-        delay = WAVESPEED_RETRY_BASE_SECONDS * (attempt + 1)
+        delay = _GENERATED_VIDEO_RETRY_BASE_SECONDS * (attempt + 1)
         logger.warning(
             "failed to download generated video, retry the same url: "
             f"provider={provider}, "
-            f"attempt={attempt + 1}/{WAVESPEED_MAX_DOWNLOAD_RETRIES}, "
+            f"attempt={attempt + 1}/{GENERATED_VIDEO_MAX_DOWNLOAD_RETRIES}, "
             f"{failure_detail}, retry_in={delay:.1f}s"
         )
         time.sleep(delay)
     logger.error(
         "failed to download generated video after "
-        f"{WAVESPEED_MAX_DOWNLOAD_RETRIES + 1} attempts: "
+        f"{GENERATED_VIDEO_MAX_DOWNLOAD_RETRIES + 1} attempts: "
         f"provider={provider}, {failure_detail}"
     )
     return ""
@@ -1464,555 +441,6 @@ def save_video(
                 )
 
 
-# OpenAI 兼容文生图（Issue #1274）通过 /images/generations 协议为脚本关键词
-# 生成图片素材，既可指向本地 ComfyUI/SD 网关，也可用于各类 OpenAI 协议中转
-# 服务。生成的图片立即渲染成与 local 素材同款"缓慢放大"mp4 片段，对下游
-# 剪辑流程完全透明。
-OPENAI_IMAGE_ENDPOINT_PATH = "images/generations"
-# OpenAI 官方图片接口只接受模型规定的尺寸，不能直接传视频分辨率（如 1080x1920）。
-# 留空 openai_image_size 时按画幅取以下兼容默认值；本地网关可显式配置覆盖。
-OPENAI_IMAGE_DEFAULT_SIZES = {
-    VideoAspect.portrait: "1024x1536",
-    VideoAspect.landscape: "1536x1024",
-    VideoAspect.square: "1024x1024",
-}
-# 与 WaveSpeed 保持同一重试口径：429 与 5xx 属于临时故障，做有限次退避重试。
-OPENAI_IMAGE_RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
-# 401/403 是当前 key 被明确拒绝。get_api_key 每次调用轮换 key，配置了多个
-# key 时重试会自动换 key；只有一个 key 时快速失败，不做无意义重试。
-OPENAI_IMAGE_KEY_ERROR_STATUS_CODES = frozenset({401, 403})
-OPENAI_IMAGE_MAX_ATTEMPTS = 3
-OPENAI_IMAGE_MAX_BYTES = 25 * 1024 * 1024
-OPENAI_IMAGE_MAX_PIXELS = 50_000_000
-# 串行出图 + 线性退避，兼容中转服务普遍的限流恢复窗口。
-OPENAI_IMAGE_RETRY_BACKOFF_SECONDS = (5, 15, 30)
-# 同步生成接口可能需要数十秒才返回图片，读超时给足余量。
-OPENAI_IMAGE_REQUEST_TIMEOUT = (30, 300)
-# 图片已按张计费后的下载重试：优先重试原地址，而不是重新生成同一张图。
-OPENAI_IMAGE_MAX_DOWNLOAD_ATTEMPTS = 3
-OPENAI_IMAGE_DOWNLOAD_BACKOFF_SECONDS = 2
-
-
-def is_openai_image_enabled(app_config: dict | None = None) -> bool:
-    """
-    判断 OpenAI 兼容文生图素材源是否已完成最小配置。
-
-    API Key 允许为空：完全本地的 ComfyUI/SD 网关通常不需要鉴权，为空时
-    请求不带 Authorization 头。供任务预检和 WebUI 在消耗 LLM、TTS 额度
-    前拦截缺失配置的任务。
-    """
-    app_config = config.app if app_config is None else app_config
-    return bool(
-        str(app_config.get("openai_image_base_url", "") or "").strip()
-        and str(app_config.get("openai_image_model", "") or "").strip()
-    )
-
-
-def _openai_image_endpoint() -> tuple[str, str]:
-    """
-    读取文生图端点与模型名，缺失时抛出带配置指引的错误。
-    """
-    base_url = (
-        str(config.app.get("openai_image_base_url", "") or "").strip().rstrip("/")
-    )
-    model = str(config.app.get("openai_image_model", "") or "").strip()
-    if not base_url:
-        raise ValueError(
-            "\n\n##### openai_image_base_url is not set #####\n\n"
-            f"Please set it in the config.toml file: {config.config_file}\n"
-        )
-    if not model:
-        raise ValueError(
-            "\n\n##### openai_image_model is not set #####\n\n"
-            f"Please set it in the config.toml file: {config.config_file}\n"
-        )
-    return f"{base_url}/{OPENAI_IMAGE_ENDPOINT_PATH}", model
-
-
-def _openai_image_size(video_aspect: VideoAspect) -> str:
-    """
-    解析请求的图片 size。
-
-    OpenAI 官方接口只接受模型规定的尺寸（如 1024x1536），直接传视频分辨率
-    （如 1080x1920）会返回 400。默认按画幅取兼容尺寸；``openai_image_size``
-    可显式配置覆盖，供支持任意分辨率的本地网关（如 SD WebUI）使用。
-    """
-    configured = str(config.app.get("openai_image_size", "") or "").strip()
-    if configured:
-        return configured
-    return OPENAI_IMAGE_DEFAULT_SIZES.get(VideoAspect(video_aspect), "1024x1024")
-
-
-def _openai_image_prompt(search_term: str) -> str:
-    """
-    把脚本关键词包装成最终提示词。
-
-    可选配置 ``openai_image_prompt_template`` 支持 ``{term}`` 占位符，
-    用于统一附加风格修饰（如画质、构图、镜头语言），提升图文匹配度：
-
-    .. code-block:: toml
-
-        openai_image_prompt_template = "cinematic photo of {term}, photorealistic"
-
-    留空或不含占位符时退回关键词原文，行为与旧版本完全一致。占位符
-    替换失败（如模板误写了格式化语法）也回退原文，不让配置错误中断
-    整个生成任务。
-    """
-    template = str(config.app.get("openai_image_prompt_template", "") or "").strip()
-    if not template or "{term}" not in template:
-        return search_term
-    try:
-        return template.replace("{term}", search_term)
-    except Exception:
-        return search_term
-
-
-def _response_json_safely(response: Any) -> Any:
-    """读取响应 JSON；测试替身或异常响应解析失败时返回 None。"""
-    try:
-        return response.json()
-    except Exception:
-        return None
-
-
-def _openai_image_response_message(body: Any) -> str:
-    """
-    从 OpenAI 兼容响应中提取可读错误描述。
-
-    标准格式是 ``{"error": {"message": ...}}``，中转服务常退化为
-    ``{"message": ...}`` 或直接给一个字符串。都取不到时返回空串，由调用方
-    决定是否回退到响应正文。
-    """
-    if not isinstance(body, dict):
-        return str(body or "")[:300]
-    error = body.get("error")
-    if isinstance(error, dict):
-        return str(error.get("message") or "")[:300]
-    if error is not None:
-        return str(error)[:300]
-    return str(body.get("message") or "")[:300]
-
-
-def _openai_image_http_failure(response: Any, status: int, api_key: str) -> str:
-    """把 HTTP 错误响应整理成一条脱敏后的日志可读描述。"""
-    message = _openai_image_response_message(_response_json_safely(response))
-    if not message:
-        message = str(getattr(response, "text", "") or "")[:300]
-    return f"HTTP {status}: {_redact_secret(message, api_key)}"
-
-
-def _openai_image_download_bytes(
-    image_url: str,
-    api_key: str,
-) -> tuple[bytes | None, str]:
-    """
-    下载已生成图片的临时 URL。
-
-    图片已经按张计费，下载失败时优先重试原地址，而不是回退到重新生成，
-    避免为同一张图重复付费。全部重试失败时抛错，阻止外层购买下一张图。
-    """
-    failure_detail = "no download attempt was made"
-    for attempt in range(1, OPENAI_IMAGE_MAX_DOWNLOAD_ATTEMPTS + 1):
-        response = None
-        try:
-            response = trace_http_call(
-                "GET", requests.get,
-                image_url,
-                headers={
-                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-                    "AppleWebKit/537.36 (KHTML, like Gecko) "
-                    "Chrome/115.0.0.0 Safari/537.36"
-                },
-                proxies=config.proxy,
-                verify=_get_tls_verify(),
-                timeout=(30, 120),
-                stream=True,
-            )
-            if response.status_code == 200:
-                try:
-                    declared_size = int(response.headers.get("Content-Length", 0))
-                except (TypeError, ValueError):
-                    declared_size = 0
-                if declared_size > OPENAI_IMAGE_MAX_BYTES:
-                    return None, "generated image exceeds the 25 MB download limit"
-                image_bytes = bytearray()
-                for chunk in response.iter_content(chunk_size=64 * 1024):
-                    if not chunk:
-                        continue
-                    if len(image_bytes) + len(chunk) > OPENAI_IMAGE_MAX_BYTES:
-                        return None, "generated image exceeds the 25 MB download limit"
-                    image_bytes.extend(chunk)
-                if image_bytes:
-                    return bytes(image_bytes), ""
-                failure_detail = "generated image download was empty"
-            else:
-                failure_detail = f"HTTP {response.status_code} while downloading image"
-        except Exception as e:
-            failure_detail = (
-                f"error={type(e).__name__}, "
-                f"detail={_redact_request_error(e, api_key, image_url)}"
-            )
-        finally:
-            if response is not None:
-                try:
-                    response.close()
-                except Exception as exc:
-                    logger.warning(
-                        "failed to close generated image download response: "
-                        f"error={type(exc).__name__}"
-                    )
-        if attempt < OPENAI_IMAGE_MAX_DOWNLOAD_ATTEMPTS:
-            logger.warning(
-                "generated image download failed, retrying the same url: "
-                f"attempt={attempt}/{OPENAI_IMAGE_MAX_DOWNLOAD_ATTEMPTS}, "
-                f"{failure_detail}"
-            )
-            time.sleep(OPENAI_IMAGE_DOWNLOAD_BACKOFF_SECONDS)
-    raise OpenAIImagePaidResultError(
-        "generated image could not be downloaded after retries"
-    )
-
-
-def _parse_openai_image_response(
-    response: Any,
-    api_key: str,
-) -> tuple[bytes | None, str]:
-    """
-    解析 /images/generations 响应，取回 url 或 b64_json 图片数据。
-
-    解析失败属于明确的业务拒绝（如内容策略）或异常响应格式，直接返回
-    错误描述，不做退避重试——重发同样的请求只会得到同样的结果。
-    """
-    body = _response_json_safely(response)
-    data = body.get("data") if isinstance(body, dict) else None
-    if not isinstance(data, list) or not data:
-        return None, _redact_secret(_openai_image_response_message(body), api_key)
-
-    entry = data[0]
-    if not isinstance(entry, dict):
-        return None, "invalid image data entry"
-
-    b64_payload = entry.get("b64_json")
-    if b64_payload:
-        if (
-            not isinstance(b64_payload, str)
-            or len(b64_payload) > 4 * ((OPENAI_IMAGE_MAX_BYTES + 2) // 3)
-        ):
-            return None, "generated image exceeds the 25 MB response limit"
-        try:
-            image_bytes = base64.b64decode(b64_payload)
-        except Exception as e:
-            return None, f"invalid b64_json payload: {type(e).__name__}"
-        if len(image_bytes) > OPENAI_IMAGE_MAX_BYTES:
-            return None, "generated image exceeds the 25 MB response limit"
-        return image_bytes, ""
-
-    image_url = entry.get("url")
-    if isinstance(image_url, str) and image_url.startswith(("http://", "https://")):
-        return _openai_image_download_bytes(image_url, api_key)
-
-    return None, "image response has neither url nor b64_json"
-
-
-def _request_openai_image(endpoint: str, payload: dict) -> tuple[bytes | None, str]:
-    """
-    调用 OpenAI 兼容 /images/generations 接口，带退避重试与 key 轮换。
-
-    429/5xx 按临时故障退避重试；401/403 只有在配置了多个 key 时才重试
-    （借助 get_api_key 的轮换机制换 key）；其余 4xx 是明确拒绝，快速失败
-    交给上层跳过该关键词。
-
-    计费安全：POST 的读超时与连接中断视为"未确认"状态——服务端可能已经
-    生成并扣费，只是响应没有返回，自动重新提交可能造成重复生成和重复
-    计费，因此抛出专用异常终止本地任务。只有连接阶段超时（ConnectTimeout，
-    请求确定没有送达服务端）才确认没有创建生成任务，可以安全重试。
-
-    API Key 允许为空：完全本地的 ComfyUI/SD 网关通常不需要鉴权，为空时
-    不发送 Authorization 头。
-    """
-    api_keys = config.app.get("openai_image_api_keys")
-    if isinstance(api_keys, (list, tuple)):
-        configured_keys = [k for k in api_keys if str(k or "").strip()]
-    elif str(api_keys or "").strip():
-        configured_keys = [api_keys]
-    else:
-        configured_keys = []
-
-    failure_detail = "no request attempt was made"
-    for attempt in range(1, OPENAI_IMAGE_MAX_ATTEMPTS + 1):
-        api_key = get_api_key("openai_image_api_keys") if configured_keys else ""
-        headers = {}
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-        retryable = False
-        try:
-            response = trace_http_call(
-                "POST", requests.post,
-                endpoint,
-                json=payload,
-                headers=headers,
-                proxies=config.proxy,
-                verify=_get_tls_verify(),
-                timeout=OPENAI_IMAGE_REQUEST_TIMEOUT,
-                allow_redirects=False,
-            )
-        except requests.exceptions.ConnectTimeout as e:
-            # 连接阶段超时：请求确定没有送达服务端，没有创建生成任务，
-            # 可以安全重试。
-            failure_detail = (
-                f"connect timeout: detail={_redact_request_error(e, api_key)}"
-            )
-            retryable = True
-        except Exception as e:
-            # 读超时/连接中断等属于"未确认"状态：服务端可能已经受理并扣费，
-            # 自动重新提交或处理后续关键词都可能重复计费，必须终止本地任务。
-            raise OpenAIImageUnconfirmedError(
-                "unconfirmed image request (no retry to avoid double billing): "
-                f"{type(e).__name__}, detail={_redact_request_error(e, api_key)}"
-            ) from e
-        else:
-            status = int(getattr(response, "status_code", 200) or 200)
-            if 300 <= status < 400:
-                response.close()
-                raise OpenAIImageUnconfirmedError(
-                    "image submission returned a redirect; no redirected request "
-                    "or retry was sent because the paid outcome is unconfirmed"
-                )
-            if status in OPENAI_IMAGE_KEY_ERROR_STATUS_CODES:
-                failure_detail = _openai_image_http_failure(response, status, api_key)
-                # 只有多 key 配置下，重试才可能轮换到可用 key。
-                retryable = len(configured_keys) > 1
-            elif status in OPENAI_IMAGE_RETRYABLE_STATUS_CODES:
-                failure_detail = _openai_image_http_failure(response, status, api_key)
-                retryable = True
-            elif status >= 400:
-                return None, _openai_image_http_failure(response, status, api_key)
-            else:
-                image_bytes, parse_error = _parse_openai_image_response(
-                    response, api_key
-                )
-                if image_bytes is not None:
-                    return image_bytes, ""
-                failure_detail = parse_error
-
-        if retryable and attempt < OPENAI_IMAGE_MAX_ATTEMPTS:
-            backoff_seconds = OPENAI_IMAGE_RETRY_BACKOFF_SECONDS[
-                min(attempt - 1, len(OPENAI_IMAGE_RETRY_BACKOFF_SECONDS) - 1)
-            ]
-            logger.warning(
-                "openai image request failed, retrying: "
-                f"attempt={attempt}/{OPENAI_IMAGE_MAX_ATTEMPTS}, "
-                f"next_retry_in={backoff_seconds}s, detail={failure_detail}"
-            )
-            time.sleep(backoff_seconds)
-            continue
-        return None, failure_detail
-
-    return None, failure_detail
-
-
-def _save_openai_image_file(
-    image_bytes: bytes,
-    save_dir: str,
-) -> tuple[str, int, int]:
-    """
-    把生成结果规范成 PNG 落盘，返回 (路径, 宽, 高)。
-
-    统一转成 PNG 可以规避两类问题：中转服务返回 WebP/JPEG 却没有可靠
-    扩展名，以及携带异常元数据的图片让 MoviePy 解析失败（与 local 素材
-    的净化逻辑呼应，这里在落盘阶段就完成规范化）。
-    """
-    if not save_dir:
-        save_dir = utils.storage_dir("cache_images", create=True)
-    elif not os.path.isdir(save_dir):
-        os.makedirs(save_dir, exist_ok=True)
-
-    image_path = os.path.join(save_dir, f"openai-image-{uuid.uuid4().hex[:12]}.png")
-    if len(image_bytes) > OPENAI_IMAGE_MAX_BYTES:
-        raise _OpenAIImageDecodeError("generated image exceeds the 25 MB limit")
-
-    # 图片解码失败可以降级为“跳过当前关键词”，但目录权限、磁盘空间和文件
-    # 写入失败必须继续抛出，否则按需生成循环会在本地无法保存文件时继续创建
-    # 后续付费任务。Image.open 只读取内存字节，因此这里的 OSError 属于格式
-    # 识别失败；image.load 的 OSError 则对应截断或损坏的图片数据。
-    image = None
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("error", Image.DecompressionBombWarning)
-            image = Image.open(io.BytesIO(image_bytes))
-            if image.width * image.height > OPENAI_IMAGE_MAX_PIXELS:
-                raise ValueError("generated image exceeds the 50 million pixel limit")
-            image.load()
-    except (
-        Image.DecompressionBombWarning,
-        Image.DecompressionBombError,
-        UnidentifiedImageError,
-        OSError,
-        SyntaxError,
-        ValueError,
-    ) as exc:
-        if image is not None:
-            image.close()
-        raise _OpenAIImageDecodeError(f"{type(exc).__name__}: {exc}") from exc
-
-    with image:
-        if image.mode not in ("RGB", "RGBA", "L", "LA", "P"):
-            image = image.convert("RGB")
-        # save 不放进解码异常保护区：写入错误表示运行环境持续不可用，应立即
-        # 终止整个任务，避免后续关键词继续产生无法落盘的付费图片。
-        image.save(image_path, format="PNG")
-        width, height = image.size
-    return image_path, width, height
-
-
-def generate_images_openai(
-    search_term: str,
-    minimum_duration: int,
-    video_aspect: VideoAspect = VideoAspect.portrait,
-    save_dir: str = "",
-) -> List[MaterialInfo]:
-    """
-    用 OpenAI 兼容文生图接口为一个脚本关键词生成一张图片并保存到本地。
-
-    与 generate_videos_wavespeed 保持同一签名和空列表失败约定。图片没有
-    原生时长，``duration`` 记录目标片段时长（秒），供按需下载流程核算
-    是否已经凑够配音时长。API 返回的实际尺寸可能与请求不一致，这里以
-    图片真实尺寸写入 rendition，不依赖请求参数。
-    """
-    aspect = VideoAspect(video_aspect)
-    clip_duration = max(int(minimum_duration), 1)
-    endpoint, model = _openai_image_endpoint()
-    image_size = _openai_image_size(aspect)
-    payload = {
-        "model": model,
-        "prompt": _openai_image_prompt(search_term),
-        "n": 1,
-        "size": image_size,
-    }
-    logger.info(
-        f"generating image via openai-compatible endpoint: model={model}, "
-        f"term={search_term!r}, size={image_size}"
-    )
-    generation_progress.submitting("openai_image")
-    image_bytes, failure_detail = _request_openai_image(endpoint, payload)
-    if image_bytes is None:
-        logger.error(
-            f"openai image generation failed: term={search_term!r}, "
-            f"detail={failure_detail}"
-        )
-        return []
-
-    try:
-        image_path, width, height = _save_openai_image_file(image_bytes, save_dir)
-    except _OpenAIImageDecodeError as e:
-        # 兼容层可能返回 200 但 body 不是图片（如伪装成 JSON 的 HTML 错误页、
-        # 网关的降级提示页）。图片无法解码属于"该次生成已失败"，按素材源
-        # 约定返回空列表让上层跳过该关键词继续，而不是让异常中断整个任务。
-        logger.error(
-            "openai image response is not a decodable image, skipping term: "
-            f"term={search_term!r}, error={type(e).__name__}, detail={e}"
-        )
-        return []
-    item = MaterialInfo()
-    item.provider = "openai_image"
-    item.url = image_path
-    item.duration = clip_duration
-    item.source_info = {
-        "provider": "openai_image",
-        "search_term": search_term,
-        "rendition": {
-            "id": None,
-            "width": width,
-            "height": height,
-        },
-    }
-    return [item]
-
-
-def generate_images_codex(
-    search_term: str,
-    minimum_duration: int,
-    video_aspect: VideoAspect = VideoAspect.portrait,
-    save_dir: str = "",
-    *,
-    context=None,
-) -> List[MaterialInfo]:
-    """Obtain one Codex image using the existing PNG material representation."""
-    aspect = VideoAspect(video_aspect)
-    if minimum_duration <= 0:
-        return []
-    try:
-        context = context if context is not None else codex_image.capture_context()
-        codex_image.assert_current(context)
-        # Independent of the OpenAI-compatible provider's template and settings.
-        prompt = (
-            f"Create one image depicting: {search_term}. "
-            f"Compose the image for a {aspect.value} video frame."
-        )
-        generation_progress.submitting("codex_image")
-        image_bytes = codex_image.generate_image(prompt, context)
-        codex_image.assert_current(context)
-        try:
-            image_path, width, height = _save_openai_image_file(image_bytes, save_dir)
-        except _OpenAIImageDecodeError:
-            raise codex_image.CodexImageError("codex.image.invalid_result") from None
-        except OSError:
-            raise codex_image.CodexImageError("codex.image.save_failed") from None
-        codex_image.assert_current(context)
-    except codex_image.CodexImageError as error:
-        raise CodexImageMaterialError(error) from None
-    item = MaterialInfo()
-    item.provider = "codex_image"
-    item.url = image_path
-    item.duration = max(int(minimum_duration), 1)
-    item.source_info = {
-        "provider": "codex_image",
-        "search_term": search_term,
-        "rendition": {"id": None, "width": width, "height": height},
-    }
-    return [item]
-
-
-def generate_images_useapi(
-    search_term: str,
-    minimum_duration: int,
-    video_aspect: VideoAspect = VideoAspect.portrait,
-    save_dir: str = "",
-) -> List[MaterialInfo]:
-    """Generate one Nano Banana image through useapi.net for a script segment.
-
-    A refused prompt returns an empty list so the next segment is tried, as
-    for the OpenAI-compatible source. Errors that would repeat for every
-    segment, or leave the request state unknown, stop the loop.
-    """
-    aspect = VideoAspect(video_aspect)
-    try:
-        image_bytes, job_id = useapi.generate_image(search_term, aspect)
-    except useapi.UseAPIError as exc:
-        raise UseAPIImageMaterialError(str(exc), task_id=exc.task_id) from exc
-    if image_bytes is None:
-        return []
-    try:
-        image_path, width, height = _save_openai_image_file(image_bytes, save_dir)
-    except _OpenAIImageDecodeError as e:
-        logger.error(
-            "useapi.net image is not a decodable image, skipping term: "
-            f"term={search_term!r}, error={type(e).__name__}, detail={e}"
-        )
-        return []
-    item = MaterialInfo()
-    item.provider = "useapi_image"
-    item.url = image_path
-    item.duration = max(int(minimum_duration), 1)
-    item.source_info = {
-        "provider": "useapi_image",
-        "search_term": search_term,
-        "asset_id": job_id,
-        "rendition": {"id": job_id or None, "width": width, "height": height},
-    }
-    return [item]
-
-
 def _render_openai_image_video(
     image_path: str, clip_duration: int, image_motion: ImageMotion = ImageMotion.zoom
 ) -> str:
@@ -2041,6 +469,7 @@ def _download_videos_openai_image_on_demand(
     audio_duration: float,
     max_clip_duration: int,
     material_directory: str,
+    clip_speed: float = 1.0,
     image_motion: ImageMotion = ImageMotion.zoom,
     image_generator: Callable[..., List[MaterialInfo]] | None = None,
     provider: str = "openai_image",
@@ -2069,18 +498,25 @@ def _download_videos_openai_image_on_demand(
     # 避免为不可能凑够的任务持续按张付费（与 Seedance 预检语义一致）。
     try:
         required_duration = float(audio_duration)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         required_duration = 0.0
-    if required_duration <= 0:
+    if not math.isfinite(required_duration) or required_duration <= 0:
         logger.warning(
-            "skip openai image generation because required audio duration is "
-            f"not positive: duration={audio_duration}"
+            "skip image generation because required audio duration is "
+            f"not finite and positive: duration={audio_duration}"
         )
         _persist_material_sources(task_id, material_sources)
         return video_paths
 
+    try:
+        clip_duration = int(max_clip_duration)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise ValueError("image clip duration must be a positive integer") from exc
+    if clip_duration <= 0:
+        raise ValueError("image clip duration must be a positive integer")
+
     if image_generator is None:
-        image_generator = generate_images_openai
+        image_generator = image.generate_images_openai
     generation_options = {}
     if provider == "codex_image":
         try:
@@ -2091,32 +527,32 @@ def _download_videos_openai_image_on_demand(
             )
             codex_image.assert_current(codex_image_context)
         except codex_image.CodexImageError as error:
-            raise CodexImageMaterialError(error) from None
+            raise image.CodexImageMaterialError(error) from None
         generation_options["context"] = codex_image_context
 
     for search_term in search_terms:
         try:
             items = image_generator(
                 search_term=search_term,
-                minimum_duration=max_clip_duration,
+                minimum_duration=clip_duration,
                 video_aspect=video_aspect,
                 save_dir=material_directory,
                 **generation_options,
             )
-        except OpenAIImagePaidResultError:
+        except image.OpenAIImagePaidResultError:
             _persist_material_sources(task_id, material_sources)
             raise
         for item in items:
             video_file = _render_openai_image_video(
-                item.url, max_clip_duration, image_motion=image_motion
+                item.url, clip_duration, image_motion=image_motion
             )
             if not video_file:
                 _persist_material_sources(task_id, material_sources)
                 if provider == "codex_image":
-                    raise CodexImageMaterialError(
+                    raise image.CodexImageMaterialError(
                         codex_image.CodexImageError("codex.image.render_failed")
                     )
-                raise OpenAIImagePaidResultError(
+                raise image.OpenAIImagePaidResultError(
                     "generated image could not be rendered locally"
                 )
             if provider == "codex_image":
@@ -2124,7 +560,7 @@ def _download_videos_openai_image_on_demand(
                     codex_image.assert_current(codex_image_context)
                 except codex_image.CodexImageError as error:
                     _persist_material_sources(task_id, material_sources)
-                    raise CodexImageMaterialError(error) from None
+                    raise image.CodexImageMaterialError(error) from None
             logger.info(f"image material rendered: {video_file}")
             video_paths.append(video_file)
             try:
@@ -2137,12 +573,11 @@ def _download_videos_openai_image_on_demand(
                     f"provider={provider}, "
                     f"error={type(source_error).__name__}, detail={source_error}"
                 )
-            total_duration += min(max_clip_duration, item.duration)
-            # 与 WaveSpeed 相同用 >= 判断：恰好凑够时再生成一张就多付一次费。
-            # 内外两处判断必须保持同一语义。
-            if total_duration >= required_duration:
+            total_duration += _first_clip_duration(item, clip_duration, clip_speed)
+            # 恰好凑够时立即停，内外两处使用相同的覆盖判断。
+            if coverage_reached(total_duration, required_duration):
                 break
-        if total_duration >= required_duration:
+        if coverage_reached(total_duration, required_duration):
             logger.info(
                 "generated image materials cover the required duration, stop "
                 f"generating more images: generated={total_duration:.1f}s, "
@@ -2359,7 +794,7 @@ def _first_clip_duration(
     3 s, not a whole 5 s clip. Both concat modes play one clip of every video
     before they play a second clip of any video.
     """
-    return min(max_clip_duration, item.duration / clip_speed)
+    return utils.clip_playback_duration(item.duration, max_clip_duration, clip_speed)
 
 
 def _covered_duration_reporter(
@@ -2508,7 +943,7 @@ def _select_materials_until_duration(
 
 def _aigei_duration_reached(duration: float, required: float) -> bool:
     # 未提供目标时长时仍下载一条，用于单独获取素材。
-    return duration > 0 and duration >= required
+    return duration > 0 and coverage_reached(duration, required)
 
 
 def _persist_interrupted_material_batch(task_id, previous_sources, downloaded):
@@ -2613,17 +1048,23 @@ def download_videos(
     stock sources count each video by the seconds its first clip fills at that
     speed.
     """
-    provider = "pexels"
-    remote_search_videos = search_videos_pexels
+    if not isinstance(source, str) or source not in MATERIAL_DOWNLOAD_SOURCES:
+        raise ValueError(f"unsupported material download source: {source!r}")
+
+    # 库存和按需付费素材统一使用与合成阶段相同的实际播放速度。
+    clip_speed = utils.normalize_clip_speed(clip_speed)
+
+    # Resolve the stock entry only for stock sources. Unknown sources must
+    # never inherit Pexels credentials or silently search a different service.
+    stock_searchers = {
+        "pexels": pexels.search_videos_pexels,
+        "pixabay": pixabay.search_videos_pixabay,
+        "coverr": coverr.search_videos_coverr,
+    }
+    remote_search_videos = stock_searchers.get(source)
     save_paid_material = None
     duration_reached = operator.gt
-    if source == "pixabay":
-        provider = "pixabay"
-        remote_search_videos = search_videos_pixabay
-    elif source == "coverr":
-        provider = "coverr"
-        remote_search_videos = search_videos_coverr
-    elif source == "aigei":
+    if source == "aigei":
         key = aigei.api_key()
         if not key:
             raise aigei.AigeiError("key_required")
@@ -2643,7 +1084,7 @@ def download_videos(
             # 文件 ID 和报价依赖当前账号，跳过以公开直链为键的库存搜索缓存。
             return remote_search_videos(search_term, minimum_duration, video_aspect)
         return _search_videos_with_cache(
-            provider=provider,
+            provider=source,
             search_videos=remote_search_videos,
             search_term=search_term,
             minimum_duration=minimum_duration,
@@ -2662,6 +1103,7 @@ def download_videos(
             audio_duration=audio_duration, max_clip_duration=max_clip_duration,
             generate_video=infistar_video.generate_video,
             error_type=infistar_video.InfistarVideoError, label="Infistar",
+            clip_speed=clip_speed,
         )
     if source == "hiapi":
         settings = hiapi_video_settings or hiapi_video.video_settings()
@@ -2682,17 +1124,23 @@ def download_videos(
             error_type=modelflare_video.ModelflareVideoError, label="Modelflare",
             clip_speed=clip_speed,
         )
-    if source == "wavespeed":
-        # AI 生成按条计费，不能沿用库存源"先为全部关键词取回候选、再挑选"
-        # 的流程，否则会为用不到的片段付费。生成源改为逐段按需生成，凑够
-        # 所需时长立即停止；也不参与 24 小时搜索缓存——产物 URL 是会过期
-        # 的签名地址，且复用缓存会让不同任务反复得到同一段生成视频。
-        return _download_videos_wavespeed_on_demand(
+    # These generators already share exactly the same task-level contract.
+    # Keep their distinct submission/poll/download implementations intact.
+    on_demand = {
+        "wavespeed": _download_videos_wavespeed_on_demand,
+        "ofox": _download_videos_ofox_on_demand,
+        "muapi": _download_videos_muapi_on_demand,
+        "useapi": _download_videos_useapi_on_demand,
+        "metaso_minimax": _download_videos_metaso_minimax_on_demand,
+    }
+    if source in on_demand:
+        return on_demand[source](
             task_id=task_id,
             search_terms=search_terms,
             video_aspect=video_aspect,
             audio_duration=audio_duration,
             max_clip_duration=max_clip_duration,
+            clip_speed=clip_speed,
             material_directory=material_directory,
         )
     if source in {"volcengine_seedance", "jalapeno"}:
@@ -2704,55 +1152,10 @@ def download_videos(
             video_aspect=video_aspect,
             audio_duration=audio_duration,
             max_clip_duration=max_clip_duration,
+            clip_speed=clip_speed,
             material_directory=material_directory,
             source=source,
             endpoint_snapshot=jalapeno_video_endpoint,
-        )
-    if source == "ofox":
-        # 与 WaveSpeed/方舟相同的按需付费语义：OFox 网关的 /v1/videos 会创建
-        # 异步付费任务，必须逐段生成、凑够所需时长立即停止；产物地址是会过
-        # 期的临时直链，也不参与 24 小时搜索缓存。
-        return _download_videos_ofox_on_demand(
-            task_id=task_id,
-            search_terms=search_terms,
-            video_aspect=video_aspect,
-            audio_duration=audio_duration,
-            max_clip_duration=max_clip_duration,
-            material_directory=material_directory,
-        )
-    if source == "muapi":
-        # MuAPI 的模型端点会创建异步付费任务。逐段提交并在覆盖配音时长后
-        # 停止，避免把未使用的脚本关键词也发送到远端。
-        return _download_videos_muapi_on_demand(
-            task_id=task_id,
-            search_terms=search_terms,
-            video_aspect=video_aspect,
-            audio_duration=audio_duration,
-            max_clip_duration=max_clip_duration,
-            material_directory=material_directory,
-        )
-    if source == "useapi":
-        # useapi.net 在用户自己的 Google AI 订阅、Kling AI 或 Dreamina 账号上生成，每段都会
-        # 消耗该账号的积分。与 MuAPI 相同，逐段提交并在覆盖配音时长后停止。
-        return _download_videos_useapi_on_demand(
-            task_id=task_id,
-            search_terms=search_terms,
-            video_aspect=video_aspect,
-            audio_duration=audio_duration,
-            max_clip_duration=max_clip_duration,
-            material_directory=material_directory,
-        )
-    if source == "metaso_minimax":
-        # 秘塔 MiniMax 同样按远端异步任务计费。它与火山方舟的请求体相似，
-        # 但任务查询路径和响应结构不同，因此只共享本地按需生成语义，不复用
-        # 供应商客户端，避免协议差异渗入素材编排层。
-        return _download_videos_metaso_minimax_on_demand(
-            task_id=task_id,
-            search_terms=search_terms,
-            video_aspect=video_aspect,
-            audio_duration=audio_duration,
-            max_clip_duration=max_clip_duration,
-            material_directory=material_directory,
         )
     if source in {"openai_image", "codex_image", "useapi_image"}:
         # 与 WaveSpeed 相同的按需付费语义：文生图按张计费，逐段生成、凑够
@@ -2761,13 +1164,13 @@ def download_videos(
         image_options = {}
         if source == "codex_image":
             image_options = {
-                "image_generator": generate_images_codex,
+                "image_generator": image.generate_images_codex,
                 "provider": source,
                 "codex_image_context": codex_image_context,
             }
         elif source == "useapi_image":
             image_options = {
-                "image_generator": generate_images_useapi,
+                "image_generator": image.generate_images_useapi,
                 "provider": source,
             }
         return _download_videos_openai_image_on_demand(
@@ -2776,13 +1179,15 @@ def download_videos(
             video_aspect=video_aspect,
             audio_duration=audio_duration,
             max_clip_duration=max_clip_duration,
+            clip_speed=clip_speed,
             material_directory=material_directory,
             image_motion=image_motion,
             **image_options,
         )
 
-    # Normalized as combine_videos() normalizes it.
-    clip_speed = utils.normalize_clip_speed(clip_speed)
+    if remote_search_videos is None:
+        raise ValueError(f"no material downloader registered for source: {source!r}")
+
     if match_script_order:
         return _download_videos_by_script_order(
             task_id=task_id,
@@ -2900,6 +1305,7 @@ def _download_videos_wavespeed_on_demand(
     audio_duration: float,
     max_clip_duration: int,
     material_directory: str,
+    clip_speed: float = 1.0,
 ) -> List[str]:
     """
     按脚本片段顺序逐段生成 WaveSpeed 素材，凑够所需总时长立即停止。
@@ -2937,18 +1343,18 @@ def _download_videos_wavespeed_on_demand(
     total_duration = 0.0
     for search_term in search_terms:
         try:
-            video_items = generate_videos_wavespeed(
+            video_items = wavespeed.generate_videos_wavespeed(
                 search_term=search_term,
                 minimum_duration=clip_duration,
                 video_aspect=video_aspect,
             )
-        except WaveSpeedUnconfirmedTaskError as e:
-            # 已提交的付费任务状态不明：远端可能仍在运行或已经完成并计费。
-            # 继续为后续关键词下单会造成重复生成和重复扣费，因此就地停止，
+        except (wavespeed.WaveSpeedUnconfirmedTaskError, wavespeed.WaveSpeedDownloadError) as e:
+            # 已提交的付费任务状态不明或已完成但产物不可用，必须停止后续下单。
+            # 远端可能已经计费，因此就地停止，
             # 把 prediction id 交给任务层写入失败状态，供用户找回产物。
             logger.error(
                 "stop submitting new wavespeed tasks, the last submitted task "
-                f"is unconfirmed: prediction_id={e.prediction_id or 'unknown'}, "
+                f"requires recovery: prediction_id={e.prediction_id or 'unknown'}, "
                 f"detail={e}"
             )
             _persist_material_sources(task_id, material_sources)
@@ -2963,7 +1369,7 @@ def _download_videos_wavespeed_on_demand(
                 )
                 prediction_id = str(source_info.get("asset_id") or "").strip()
                 _persist_material_sources(task_id, material_sources)
-                raise WaveSpeedDownloadError(
+                raise wavespeed.WaveSpeedDownloadError(
                     "WaveSpeed generated a paid video but the result could not be "
                     f"downloaded: id={prediction_id or 'unknown'}",
                     prediction_id=prediction_id,
@@ -2980,12 +1386,10 @@ def _download_videos_wavespeed_on_demand(
                     f"provider={item.provider}, "
                     f"error={type(source_error).__name__}, detail={source_error}"
                 )
-            total_duration += min(clip_duration, item.duration)
-            # 用 >= 判断:累计时长恰好等于所需时长时已经够用,再生成会
-            # 多付一次费用。内外两处判断必须保持同一语义。
-            if total_duration >= required_duration:
+            total_duration += _first_clip_duration(item, clip_duration, clip_speed)
+            if coverage_reached(total_duration, required_duration):
                 break
-        if total_duration >= required_duration:
+        if coverage_reached(total_duration, required_duration):
             logger.info(
                 "generated materials cover the required duration, stop "
                 f"generating more clips: generated={total_duration:.1f}s, "
@@ -3005,6 +1409,7 @@ def _download_videos_seedance_on_demand(
     audio_duration: float,
     max_clip_duration: int,
     material_directory: str,
+    clip_speed: float = 1.0,
     source: str = "volcengine_seedance",
     endpoint_snapshot: volcengine_seedance.SeedanceEndpoint | None = None,
 ) -> List[str]:
@@ -3122,10 +1527,10 @@ def _download_videos_seedance_on_demand(
                     f"provider={source}, "
                     f"error={type(source_error).__name__}, detail={source_error}"
                 )
-            total_duration += min(clip_duration, item.duration)
-            if total_duration >= required_duration:
+            total_duration += _first_clip_duration(item, clip_duration, clip_speed)
+            if coverage_reached(total_duration, required_duration):
                 break
-        if total_duration >= required_duration:
+        if coverage_reached(total_duration, required_duration):
             logger.info(
                 "generated Seedance materials cover the required duration; stop "
                 f"submitting paid tasks: generated={total_duration:.1f}s, "
@@ -3148,6 +1553,7 @@ def _download_videos_ofox_on_demand(
     audio_duration: float,
     max_clip_duration: int,
     material_directory: str,
+    clip_speed: float = 1.0,
 ) -> List[str]:
     """顺序生成 OFox 素材，覆盖配音时长后立即停止付费下单。"""
     video_paths: List[str] = []
@@ -3229,10 +1635,10 @@ def _download_videos_ofox_on_demand(
                     f"provider=ofox, "
                     f"error={type(source_error).__name__}, detail={source_error}"
                 )
-            total_duration += min(clip_duration, item.duration)
-            if total_duration >= required_duration:
+            total_duration += _first_clip_duration(item, clip_duration, clip_speed)
+            if coverage_reached(total_duration, required_duration):
                 break
-        if total_duration >= required_duration:
+        if coverage_reached(total_duration, required_duration):
             logger.info(
                 "generated OFox materials cover the required duration; stop "
                 f"submitting paid tasks: generated={total_duration:.1f}s, "
@@ -3253,6 +1659,7 @@ def _download_videos_muapi_on_demand(
     audio_duration: float,
     max_clip_duration: int,
     material_directory: str,
+    clip_speed: float = 1.0,
 ) -> List[str]:
     """Generate MuAPI materials until the narration duration is covered."""
     video_paths: List[str] = []
@@ -3349,10 +1756,12 @@ def _download_videos_muapi_on_demand(
                     f"id={remote_task_id or 'unknown'}",
                     task_id=remote_task_id,
                 ) from duration_error
-            total_duration += min(clip_duration, downloaded_duration)
-            if total_duration >= required_duration:
+            total_duration += utils.clip_playback_duration(
+                downloaded_duration, clip_duration, clip_speed,
+            )
+            if coverage_reached(total_duration, required_duration):
                 break
-        if total_duration >= required_duration:
+        if coverage_reached(total_duration, required_duration):
             logger.info(
                 "generated MuAPI materials cover the required duration; stop "
                 f"submitting paid tasks: generated={total_duration:.1f}s, "
@@ -3373,6 +1782,7 @@ def _download_videos_useapi_on_demand(
     audio_duration: float,
     max_clip_duration: int,
     material_directory: str,
+    clip_speed: float = 1.0,
 ) -> List[str]:
     """Generate useapi.net materials until the narration duration is covered."""
     video_paths: List[str] = []
@@ -3471,10 +1881,12 @@ def _download_videos_useapi_on_demand(
                     f"could not be measured: id={remote_task_id or 'unknown'}",
                     task_id=remote_task_id,
                 ) from duration_error
-            total_duration += min(clip_duration, downloaded_duration)
-            if total_duration >= required_duration:
+            total_duration += utils.clip_playback_duration(
+                downloaded_duration, clip_duration, clip_speed,
+            )
+            if coverage_reached(total_duration, required_duration):
                 break
-        if total_duration >= required_duration:
+        if coverage_reached(total_duration, required_duration):
             logger.info(
                 "generated useapi.net materials cover the required duration; stop "
                 f"submitting jobs: generated={total_duration:.1f}s, "
@@ -3495,6 +1907,7 @@ def _download_videos_metaso_minimax_on_demand(
     audio_duration: float,
     max_clip_duration: int,
     material_directory: str,
+    clip_speed: float = 1.0,
 ) -> List[str]:
     """顺序生成秘塔 MiniMax 素材，覆盖配音时长后立即停止付费下单。"""
     video_paths: List[str] = []
@@ -3585,10 +1998,10 @@ def _download_videos_metaso_minimax_on_demand(
 
             # 本地成片只使用用户选择的片段长度；即使 H3 因最短时长约束生成
             # 了更长素材，也不能把未使用部分计入覆盖时长并少生成必要画面。
-            total_duration += min(clip_duration, item.duration)
-            if total_duration >= required_duration:
+            total_duration += _first_clip_duration(item, clip_duration, clip_speed)
+            if coverage_reached(total_duration, required_duration):
                 break
-        if total_duration >= required_duration:
+        if coverage_reached(total_duration, required_duration):
             logger.info(
                 "generated Metaso MiniMax materials cover the required duration; "
                 f"stop submitting paid tasks: generated={total_duration:.1f}s, "
@@ -3772,6 +2185,9 @@ def _download_paid_content_on_demand(
         raise error_type(f"{label} duration must be finite and positive") from exc
     if not math.isfinite(required) or clip_duration <= 0:
         raise error_type(f"{label} duration must be finite and positive")
+    if required <= 0:
+        _persist_material_sources(task_id, [])
+        return []
     # 付费素材的覆盖时长必须和渲染阶段使用同一个有效播放速度。
     speed = utils.normalize_clip_speed(clip_speed)
     paths = []
@@ -3779,12 +2195,18 @@ def _download_paid_content_on_demand(
     covered = 0.0
     try:
         for term in search_terms:
-            if covered >= required:
+            if coverage_reached(covered, required):
                 break
             item = generate_video(
                 search_term=term, video_aspect=video_aspect,
                 output_dir=utils.task_dir(task_id),
             )
+            if not math.isfinite(item.duration) or item.duration <= 0:
+                source = item.source_info if isinstance(item.source_info, dict) else {}
+                raise error_type(
+                    f"{label} generated media has invalid duration",
+                    task_id=str(source.get("asset_id") or ""),
+                )
             paths.append(item.url)
             sources.append(_material_source_record(item, item.url))
             covered += _first_clip_duration(item, clip_duration, speed)

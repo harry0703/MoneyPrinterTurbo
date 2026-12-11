@@ -1,7 +1,7 @@
 # pip 安装包与 PyPI 发布
 
-发行包名采用 `mpt`，项目名称仍为 MoneyPrinterTurbo。当前源码版本为 `1.3.10`，
-已发布到 [PyPI](https://pypi.org/project/mpt/1.3.10/)，同时提供 wheel 和 sdist。
+发行包名为 `mpt`，项目名称为 MoneyPrinterTurbo。源码版本以 [`pyproject.toml`](../pyproject.toml)
+的 `[project].version` 为准。已发布版本及其 wheel 和 sdist 可在 [PyPI](https://pypi.org/project/mpt/) 查看。
 已发布文件不可覆盖，后续代码变更需要提升版本后重新构建和验证。
 
 ## 构建和安装
@@ -20,8 +20,9 @@ mpt cli --help
 本地构建和验证：
 
 ```sh
-uv build --out-dir storage/package/mpt-dist
-python -m pip install ./storage/package/mpt-dist/mpt-1.3.10-py3-none-any.whl
+dist_dir=$(mktemp -d)
+uv build --out-dir "$dist_dir"
+python -m pip install "$dist_dir"/*.whl
 mpt --help
 mpt webui
 mpt cli --help
@@ -32,10 +33,10 @@ mpt cli --help
 
 ## 发布前检查
 
+在同一个终端中检查上一步生成的 wheel 和 sdist：
+
 ```sh
-uvx twine check --strict \
-  storage/package/mpt-dist/mpt-1.3.10-py3-none-any.whl \
-  storage/package/mpt-dist/mpt-1.3.10.tar.gz
+uvx twine check --strict "$dist_dir"/*.whl "$dist_dir"/*.tar.gz
 ```
 
 检查 PyPI 说明页、发行包元数据和依赖可安装性，并在新虚拟环境中完成视频生成。

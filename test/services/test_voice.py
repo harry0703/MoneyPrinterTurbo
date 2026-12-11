@@ -17,7 +17,11 @@ from unittest.mock import patch
 # add project root to python path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
+import requests
+
 from app.utils import utils
+from app.providers.tts import azure, elevenlabs, fish_audio, gemini, mimo, minimax, self_hosted, siliconflow
+from app.providers.tts.voices import parse_voice_name
 from app.services import voice as vs
 from app.services import task as task_service
 from pydub import AudioSegment
@@ -56,7 +60,7 @@ class TestVoiceService(unittest.TestCase):
         self.loop.close()
 
     def test_get_all_azure_voices(self):
-        voices = vs.get_all_azure_voices()
+        voices = azure.get_all_azure_voices()
         # 数据已从内联字符串迁移到 azure_voices.json，确保仍能完整加载
         self.assertEqual(len(voices), 331)
         # 结果应为 "Name-Gender" 格式且已排序
@@ -65,18 +69,18 @@ class TestVoiceService(unittest.TestCase):
             self.assertTrue(v.endswith("-Male") or v.endswith("-Female"))
 
     def test_get_all_azure_voices_filtered(self):
-        filtered = vs.get_all_azure_voices(filter_locals=["zh-CN", "en-US"])
+        filtered = azure.get_all_azure_voices(filter_locals=["zh-CN", "en-US"])
         self.assertTrue(len(filtered) > 0)
         self.assertTrue(
             all(v.startswith(("zh-CN", "en-US")) for v in filtered)
         )
 
     def test_get_gemini_voices_matches_documented_catalog(self):
-        voices = vs.get_gemini_voices()
+        voices = gemini.get_gemini_voices()
 
         self.assertEqual(len(voices), 30)
         self.assertEqual(
-            [name for name, _style in vs.GEMINI_TTS_VOICES],
+            [name for name, _style in gemini.GEMINI_TTS_VOICES],
             [
                 "Zephyr", "Puck", "Charon", "Kore", "Fenrir", "Leda",
                 "Orus", "Aoede", "Callirrhoe", "Autonoe", "Enceladus",
@@ -93,10 +97,10 @@ class TestVoiceService(unittest.TestCase):
 
     def test_parse_gemini_voice_name_supports_new_and_legacy_labels(self):
         self.assertEqual(
-            vs.parse_gemini_voice_name("gemini:Achernar-Soft"), "Achernar"
+            gemini.parse_gemini_voice_name("gemini:Achernar-Soft"), "Achernar"
         )
-        self.assertEqual(vs.parse_gemini_voice_name("gemini:Charon-Male"), "Charon")
-        self.assertEqual(vs.parse_gemini_voice_name("Charon-Male"), "")
+        self.assertEqual(gemini.parse_gemini_voice_name("gemini:Charon-Male"), "Charon")
+        self.assertEqual(gemini.parse_gemini_voice_name("Charon-Male"), "")
 
     def test_no_voice_tts_generates_silent_audio_and_subtitle_timeline(self):
         """
@@ -211,7 +215,7 @@ class TestVoiceService(unittest.TestCase):
         """
         sentinel = object()
 
-        with patch.object(vs, "azure_tts_v1", return_value=sentinel) as azure_tts_v1:
+        with patch.object(azure, "azure_tts_v1", return_value=sentinel) as azure_tts_v1:
             result = vs.tts(
                 text="empty voice should still use the default TTS path",
                 voice_name="",
@@ -234,7 +238,7 @@ class TestVoiceService(unittest.TestCase):
             self.skipTest("siliconflow_api_key is not configured")
 
         voice_name = "siliconflow:FunAudioLLM/CosyVoice2-0.5B:alex-Male"
-        voice_name = vs.parse_voice_name(voice_name)
+        voice_name = parse_voice_name(voice_name)
         
         async def _do():
             parts = voice_name.split(":")
@@ -247,7 +251,7 @@ class TestVoiceService(unittest.TestCase):
                 full_voice = f"{model}:{voice}"
                 voice_file = f"{temp_dir}/tts-siliconflow-{voice}.mp3"
                 subtitle_file = f"{temp_dir}/tts-siliconflow-{voice}.srt"
-                sub_maker = vs.siliconflow_tts(
+                sub_maker = siliconflow.siliconflow_tts(
                     text=text_zh, model=model, voice=full_voice, voice_file=voice_file, voice_rate=voice_rate, voice_volume=voice_volume
                 )
                 if not sub_maker:
@@ -266,11 +270,11 @@ class TestVoiceService(unittest.TestCase):
     )
     def test_azure_tts_v1(self):
         voice_name = "zh-CN-XiaoyiNeural-Female"
-        voice_name = vs.parse_voice_name(voice_name)
+        voice_name = parse_voice_name(voice_name)
 
         voice_file = f"{temp_dir}/tts-azure-v1-{voice_name}.mp3"
         subtitle_file = f"{temp_dir}/tts-azure-v1-{voice_name}.srt"
-        sub_maker = vs.azure_tts_v1(
+        sub_maker = azure.azure_tts_v1(
             text=text_zh, voice_name=voice_name, voice_file=voice_file, voice_rate=voice_rate
         )
         if not sub_maker:
@@ -317,10 +321,10 @@ class TestVoiceService(unittest.TestCase):
                 return "1\n00:00:00,000 --> 00:00:01,000\nlegacy\n"
 
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(
-            vs.edge_tts, "Communicate", _LegacyCommunicate
-        ), patch.object(vs.edge_tts, "SubMaker", _FakeSubMaker):
+            azure.edge_tts, "Communicate", _LegacyCommunicate
+        ), patch.object(azure.edge_tts, "SubMaker", _FakeSubMaker):
             voice_file = str(Path(tmp_dir) / "legacy-edge-tts.mp3")
-            sub_maker = vs.azure_tts_v1(
+            sub_maker = azure.azure_tts_v1(
                 text="legacy edge tts compatibility",
                 voice_name="zh-CN-XiaoyiNeural-Female",
                 voice_file=voice_file,
@@ -358,10 +362,10 @@ class TestVoiceService(unittest.TestCase):
                 return "1\n00:00:00,000 --> 00:00:01,000\nhello\n" if self.events else ""
 
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(
-            vs.edge_tts, "Communicate", _BoundaryOnlyCommunicate
-        ), patch.object(vs.edge_tts, "SubMaker", _FakeSubMaker):
+            azure.edge_tts, "Communicate", _BoundaryOnlyCommunicate
+        ), patch.object(azure.edge_tts, "SubMaker", _FakeSubMaker):
             voice_file = Path(tmp_dir) / "boundary-only.mp3"
-            result = vs.azure_tts_v1(
+            result = azure.azure_tts_v1(
                 text="hello",
                 voice_name="en-US-AriaNeural-Female",
                 voice_file=str(voice_file),
@@ -400,15 +404,15 @@ class TestVoiceService(unittest.TestCase):
                 return ""
 
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(
-            vs.edge_tts, "Communicate", _HangingCommunicate
-        ), patch.object(vs.edge_tts, "SubMaker", _FakeSubMaker), patch.object(
+            azure.edge_tts, "Communicate", _HangingCommunicate
+        ), patch.object(azure.edge_tts, "SubMaker", _FakeSubMaker), patch.object(
             vs.config,
             "app",
             dict(vs.config.app, edge_tts_timeout=0.05),
         ):
             voice_file = Path(tmp_dir) / "hanging-edge-tts.mp3"
             started_at = time.monotonic()
-            sub_maker = vs.azure_tts_v1(
+            sub_maker = azure.azure_tts_v1(
                 text="帮我生成一个花开花落的视频",
                 voice_name="en-AU-NatashaNeural-Female",
                 voice_file=str(voice_file),
@@ -429,12 +433,12 @@ class TestVoiceService(unittest.TestCase):
             self.skipTest("Azure speech key or region is not configured")
 
         voice_name = "zh-CN-XiaoxiaoMultilingualNeural-V2-Female"
-        voice_name = vs.parse_voice_name(voice_name)
+        voice_name = parse_voice_name(voice_name)
 
         async def _do():
             voice_file = f"{temp_dir}/tts-azure-v2-{voice_name}.mp3"
             subtitle_file = f"{temp_dir}/tts-azure-v2-{voice_name}.srt"
-            sub_maker = vs.azure_tts_v2(
+            sub_maker = azure.azure_tts_v2(
                 text=text_zh,
                 voice_name=voice_name,
                 voice_file=voice_file,
@@ -450,7 +454,7 @@ class TestVoiceService(unittest.TestCase):
 
     def test_azure_tts_v2_ssml_applies_rate_and_escapes_text(self):
         """Azure V2 必须通过 SSML 应用语速，并避免用户文案破坏 XML。"""
-        ssml = vs._build_azure_v2_ssml(
+        ssml = azure._build_azure_v2_ssml(
             text='A < B & "quoted"',
             voice_name="zh-CN-XiaoxiaoMultilingualNeural",
             voice_rate=1.8,
@@ -463,7 +467,7 @@ class TestVoiceService(unittest.TestCase):
     def test_tts_forwards_rate_to_azure_v2(self):
         """统一 TTS 入口不能在分发 Azure V2 时丢失 voice_rate。"""
         voice_name = "zh-CN-XiaoxiaoMultilingualNeural-V2-Female"
-        with patch.object(vs, "azure_tts_v2", return_value=object()) as mock_tts:
+        with patch.object(azure, "azure_tts_v2", return_value=object()) as mock_tts:
             result = vs.tts(
                 text="语速测试",
                 voice_name=voice_name,
@@ -483,7 +487,7 @@ class TestVoiceService(unittest.TestCase):
         """Gemini 下拉框的官方风格描述不能成为 API voice_name 的一部分。"""
         sentinel = object()
 
-        with patch.object(vs, "gemini_tts", return_value=sentinel) as gemini_tts:
+        with patch.object(gemini, "gemini_tts", return_value=sentinel) as gemini_tts:
             result = vs.tts(
                 text="Test the updated voice catalog.",
                 voice_name="gemini:Achernar-Soft",
@@ -516,7 +520,7 @@ class TestVoiceService(unittest.TestCase):
             (bytes(4800), 24000, bytes(4800)),
         ):
             with self.subTest(sample_rate=sample_rate):
-                segment = vs._decode_gemini_tts_audio(data)
+                segment = gemini._decode_gemini_tts_audio(data)
                 self.assertEqual(segment.frame_rate, sample_rate)
                 self.assertEqual(segment.channels, 1)
                 self.assertEqual(segment.sample_width, 2)
@@ -589,7 +593,7 @@ class TestVoiceService(unittest.TestCase):
             "app",
             dict(vs.config.app, gemini_api_key="test-key"),
         ):
-            sub_maker = vs.gemini_tts(
+            sub_maker = gemini.gemini_tts(
                 text=text,
                 voice_name="Zephyr",
                 voice_rate=1.0,
@@ -672,7 +676,7 @@ class TestVoiceService(unittest.TestCase):
         fake_client = _FakeClient()
 
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(
-            vs,
+            mimo,
             "OpenAI",
             return_value=fake_client,
         ) as openai_client, patch(
@@ -690,7 +694,7 @@ class TestVoiceService(unittest.TestCase):
             ),
         ):
             voice_file = str(Path(tmp_dir) / "mimo-tts.mp3")
-            sub_maker = vs.mimo_tts(
+            sub_maker = mimo.mimo_tts(
                 text="小米语音合成测试。第二句话。",
                 voice_name="冰糖",
                 voice_rate=1.0,
@@ -723,7 +727,7 @@ class TestVoiceService(unittest.TestCase):
         self.assertEqual(getattr(sub_maker, "subs", []), ["小米语音合成测试", "第二句话"])
         self.assertEqual(len(getattr(sub_maker, "offset", [])), 2)
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_minimax_tts_uses_regional_endpoint_and_hex_audio(self):
         class _Response:
             status_code, text = 200, ""
@@ -746,17 +750,17 @@ class TestVoiceService(unittest.TestCase):
             return _Response()
 
         settings = {
-            "api_key": "test-key", "base_url": vs.MINIMAX_TTS_CN_URL,
+            "api_key": "test-key", "base_url": minimax.MINIMAX_TTS_CN_URL,
             "model_id": "speech-2.8-turbo", "voice_id": "male-qn-qingse",
             "sample_rate": 32000, "bitrate": 128000, "audio_format": "mp3", "channel": 1,
         }
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(
             vs.config, "minimax_tts", settings
-        ), patch.object(vs.requests, "post", side_effect=_post), patch.object(
-            vs, "AudioFileClip", return_value=_Clip()
+        ), patch.object(requests, "post", side_effect=_post), patch.object(
+            minimax, "AudioFileClip", return_value=_Clip()
         ):
             voice_file = str(Path(tmp_dir) / "minimax.mp3")
-            result = vs.minimax_tts("Speech test.", "male-qn-qingse", 1.2, voice_file, 1.5)
+            result = minimax.minimax_tts("Speech test.", "male-qn-qingse", 1.2, voice_file, 1.5)
             self.assertEqual(Path(voice_file).read_bytes(), b"audio")
 
         self.assertIsNotNone(result)
@@ -767,7 +771,7 @@ class TestVoiceService(unittest.TestCase):
         self.assertEqual(captured["json"]["voice_setting"]["voice_id"], "male-qn-qingse")
         self.assertEqual(captured["json"]["audio_setting"]["format"], "mp3")
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_minimax_tts_reuses_cn_llm_key_and_endpoint(self):
         """TTS 未单独配置时，应复用同区域的 MiniMax LLM 凭证和地址。"""
         class _Response:
@@ -791,8 +795,8 @@ class TestVoiceService(unittest.TestCase):
             return _Response()
 
         settings = {
-            "api_key": "", "base_url": vs.MINIMAX_TTS_GLOBAL_URL,
-            "model_id": vs.MINIMAX_TTS_DEFAULT_MODEL, "audio_format": "mp3",
+            "api_key": "", "base_url": minimax.MINIMAX_TTS_GLOBAL_URL,
+            "model_id": minimax.MINIMAX_TTS_DEFAULT_MODEL, "audio_format": "mp3",
         }
         app_settings = {
             "minimax_api_key": "shared-cn-key",
@@ -801,13 +805,13 @@ class TestVoiceService(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(
             vs.config, "minimax_tts", settings
         ), patch.object(vs.config, "app", app_settings), patch.object(
-            vs.requests, "post", side_effect=_post
-        ), patch.object(vs, "AudioFileClip", return_value=_Clip()):
+            requests, "post", side_effect=_post
+        ), patch.object(minimax, "AudioFileClip", return_value=_Clip()):
             voice_file = str(Path(tmp_dir) / "minimax.mp3")
-            result = vs.minimax_tts("测试。", "male-qn-qingse", 1.0, voice_file)
+            result = minimax.minimax_tts("测试。", "male-qn-qingse", 1.0, voice_file)
 
         self.assertIsNotNone(result)
-        self.assertEqual(captured["url"], vs.MINIMAX_TTS_CN_URL)
+        self.assertEqual(captured["url"], minimax.MINIMAX_TTS_CN_URL)
         self.assertEqual(captured["headers"]["Authorization"], "Bearer shared-cn-key")
 
     def test_get_minimax_voice_catalog_normalizes_all_voice_types(self):
@@ -816,12 +820,18 @@ class TestVoiceService(unittest.TestCase):
         class _Response:
             status_code, text = 200, ""
 
+            def close(self):
+                pass
+
             @staticmethod
             def json():
                 return {
                     "system_voice": [
                         {"voice_id": "system-1", "voice_name": "系统音色"},
                         {"voice_id": "", "voice_name": "无效音色"},
+                        None,
+                        {"voice_id": {"bad": "identity"}},
+                        {"voice_id": "system-2", "voice_name": "  "},
                     ],
                     "voice_cloning": [
                         {"voice_id": "clone-1", "voice_name": "我的克隆音色"},
@@ -831,10 +841,10 @@ class TestVoiceService(unittest.TestCase):
                     "base_resp": {"status_code": "0"},
                 }
 
-        with patch.object(vs.requests, "post", return_value=_Response()) as post:
-            catalog = vs.get_minimax_voice_catalog(
+        with patch.object(requests, "post", return_value=_Response()) as post:
+            catalog = minimax.get_minimax_voice_catalog(
                 api_key="test-key",
-                endpoint=vs.MINIMAX_TTS_CN_URL,
+                endpoint=minimax.MINIMAX_TTS_CN_URL,
             )
 
         post.assert_called_once_with(
@@ -845,6 +855,7 @@ class TestVoiceService(unittest.TestCase):
                 "Content-Type": "application/json",
             },
             timeout=30,
+            allow_redirects=False,
         )
         self.assertEqual(
             catalog,
@@ -852,6 +863,11 @@ class TestVoiceService(unittest.TestCase):
                 {
                     "voice_id": "system-1",
                     "voice_name": "系统音色",
+                    "voice_type": "system",
+                },
+                {
+                    "voice_id": "system-2",
+                    "voice_name": "system-2",
                     "voice_type": "system",
                 },
                 {
@@ -873,6 +889,9 @@ class TestVoiceService(unittest.TestCase):
         class _Response:
             status_code, text = 200, ""
 
+            def close(self):
+                pass
+
             @staticmethod
             def json():
                 return {
@@ -882,11 +901,56 @@ class TestVoiceService(unittest.TestCase):
                     }
                 }
 
-        with patch.object(vs.requests, "post", return_value=_Response()):
+        with patch.object(requests, "post", return_value=_Response()):
             with self.assertRaisesRegex(RuntimeError, "invalid api key"):
-                vs.get_minimax_voice_catalog(api_key="invalid-key")
+                minimax.get_minimax_voice_catalog(api_key="invalid-key")
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    def test_minimax_voice_catalog_rejects_malformed_envelope_or_groups(self):
+        cases = (
+            ([], "invalid response envelope"),
+            ({"base_resp": []}, "invalid response envelope"),
+            ({"base_resp": {"status_code": False}}, "unknown error"),
+            ({"base_resp": {"status_code": 0}, "system_voice": {}}, "invalid system_voice list"),
+            ({"base_resp": {"status_code": 0}, "system_voice": [None, {"voice_id": 7}]}, "no valid voice IDs"),
+        )
+        for payload, expected in cases:
+            with self.subTest(payload=payload), patch.object(
+                requests, "post", return_value=SimpleNamespace(
+                    status_code=200, close=lambda: None, json=lambda: payload,
+                ),
+            ), self.assertRaisesRegex(RuntimeError, expected):
+                minimax.get_minimax_voice_catalog(api_key="fake-key")
+
+    def test_minimax_voice_catalog_accepts_an_explicit_empty_catalog(self):
+        with patch.object(requests, "post", return_value=SimpleNamespace(
+            status_code=200, close=lambda: None, json=lambda: {"base_resp": {"status_code": 0}, "system_voice": []},
+        )):
+            self.assertEqual(minimax.get_minimax_voice_catalog(api_key="fake-key"), [])
+
+    def test_minimax_voice_catalog_omits_credentials_from_errors(self):
+        api_key = "test-secret-key"
+        for response, expected in (
+            (SimpleNamespace(status_code=401, text=api_key, close=lambda: None), r"HTTP status 401"),
+            (SimpleNamespace(status_code=200, close=lambda: None, json=lambda: {
+                "base_resp": {"status_code": 1004, "status_msg": f"invalid key {api_key}"},
+            }), r"invalid key \[redacted\]"),
+        ):
+            with self.subTest(status=response.status_code), patch.object(
+                requests, "post", return_value=response,
+            ), self.assertRaisesRegex(RuntimeError, expected) as error:
+                minimax.get_minimax_voice_catalog(api_key=api_key)
+            self.assertNotIn(api_key, str(error.exception))
+
+    def test_minimax_whitespace_key_falls_back_to_shared_or_environment(self):
+        with patch.object(vs.config, "minimax_tts", {"api_key": "  "}), patch.dict(
+            os.environ, {"MINIMAX_API_KEY": " env-key "},
+        ):
+            with patch.object(vs.config, "app", {"minimax_api_key": " shared-key "}):
+                self.assertEqual(minimax.get_minimax_tts_api_key(), "shared-key")
+            with patch.object(vs.config, "app", {"minimax_api_key": "  "}):
+                self.assertEqual(minimax.get_minimax_tts_api_key(), "env-key")
+
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_minimax_tts_does_not_leave_invalid_audio_output(self):
         """响应音频无法解析时，不应覆盖已有文件或留下临时文件。"""
         class _Response:
@@ -897,17 +961,17 @@ class TestVoiceService(unittest.TestCase):
                 return {"data": {"audio": b"invalid-audio".hex(), "status": 2}, "base_resp": {"status_code": 0}}
 
         settings = {
-            "api_key": "test-key", "base_url": vs.MINIMAX_TTS_GLOBAL_URL,
-            "model_id": vs.MINIMAX_TTS_DEFAULT_MODEL, "audio_format": "mp3",
+            "api_key": "test-key", "base_url": minimax.MINIMAX_TTS_GLOBAL_URL,
+            "model_id": minimax.MINIMAX_TTS_DEFAULT_MODEL, "audio_format": "mp3",
         }
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(
             vs.config, "minimax_tts", settings
-        ), patch.object(vs.requests, "post", return_value=_Response()), patch.object(
-            vs, "AudioFileClip", side_effect=OSError("invalid audio")
+        ), patch.object(requests, "post", return_value=_Response()), patch.object(
+            minimax, "AudioFileClip", side_effect=OSError("invalid audio")
         ):
             voice_path = Path(tmp_dir) / "minimax.mp3"
             voice_path.write_bytes(b"existing-audio")
-            result = vs.minimax_tts("Speech test.", "English_expressive_narrator", 1.0, str(voice_path))
+            result = minimax.minimax_tts("Speech test.", "English_expressive_narrator", 1.0, str(voice_path))
 
             self.assertIsNone(result)
             self.assertEqual(voice_path.read_bytes(), b"existing-audio")
@@ -915,11 +979,11 @@ class TestVoiceService(unittest.TestCase):
 
     def test_minimax_voice_helpers_and_dispatch(self):
         with patch.object(vs.config, "minimax_tts", {"voice_id": "narrator"}):
-            self.assertEqual(vs.get_minimax_voices(), ["minimax:narrator"])
-        self.assertEqual(vs.get_minimax_voices("custom-voice"), ["minimax:custom-voice"])
+            self.assertEqual(minimax.get_minimax_voices(), ["minimax:narrator"])
+        self.assertEqual(minimax.get_minimax_voices("custom-voice"), ["minimax:custom-voice"])
         self.assertTrue(vs.is_minimax_voice("minimax:narrator"))
         sentinel = object()
-        with patch.object(vs, "minimax_tts", return_value=sentinel) as implementation:
+        with patch.object(minimax, "minimax_tts", return_value=sentinel) as implementation:
             result = vs.tts("test", "minimax:narrator", 1.0, "voice.mp3", 1.0)
         self.assertIs(result, sentinel)
         implementation.assert_called_once_with("test", "narrator", 1.0, "voice.mp3", 1.0)
@@ -939,22 +1003,22 @@ class TestVoiceService(unittest.TestCase):
             {"voices": ["narrator-Male", "chatterbox:host"]},
         ):
             self.assertEqual(
-                vs.get_chatterbox_voices(),
+                self_hosted.get_chatterbox_voices(),
                 ["chatterbox:narrator-Male", "chatterbox:host"],
             )
 
         # a comma-separated string is also accepted (TOML-friendly)
         with patch.object(vs.config, "chatterbox", {"voices": "alpha, beta ,"}):
             self.assertEqual(
-                vs.get_chatterbox_voices(),
+                self_hosted.get_chatterbox_voices(),
                 ["chatterbox:alpha", "chatterbox:beta"],
             )
 
         # with nothing configured the dropdown still gets a usable default
         with patch.object(vs.config, "chatterbox", {}):
-            self.assertEqual(vs.get_chatterbox_voices(), ["chatterbox:default-Female"])
+            self.assertEqual(self_hosted.get_chatterbox_voices(), ["chatterbox:default-Female"])
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_chatterbox_tts_posts_to_openai_compatible_endpoint(self):
         """Success path: POST /audio/speech, write audio, return legacy SubMaker."""
 
@@ -987,12 +1051,12 @@ class TestVoiceService(unittest.TestCase):
                 "model_id": "chatterbox",
             },
         ), patch.object(
-            vs.requests, "post", side_effect=_fake_post
+            requests, "post", side_effect=_fake_post
         ) as post, patch.object(
-            vs, "AudioFileClip", return_value=_FakeClip()
+            self_hosted, "AudioFileClip", return_value=_FakeClip()
         ):
             voice_file = str(Path(tmp_dir) / "chatterbox.mp3")
-            sub_maker = vs.chatterbox_tts(
+            sub_maker = self_hosted.chatterbox_tts(
                 text="Hello world. Second sentence.",
                 voice="default",
                 voice_file=voice_file,
@@ -1020,8 +1084,8 @@ class TestVoiceService(unittest.TestCase):
         """Missing base_url short-circuits without any network call."""
         with patch.object(
             vs.config, "chatterbox", {"base_url": ""}
-        ), patch.object(vs.requests, "post") as post:
-            result = vs.chatterbox_tts(
+        ), patch.object(requests, "post") as post:
+            result = self_hosted.chatterbox_tts(
                 text="hi", voice="default", voice_file="unused.mp3"
             )
         self.assertIsNone(result)
@@ -1038,10 +1102,10 @@ class TestVoiceService(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir, patch.object(
             vs.config, "chatterbox", {"base_url": "http://localhost:4123/v1"}
         ), patch.object(
-            vs.requests, "post", return_value=_FakeResponse()
+            requests, "post", return_value=_FakeResponse()
         ) as post:
             voice_file = str(Path(tmp_dir) / "chatterbox.mp3")
-            result = vs.chatterbox_tts(
+            result = self_hosted.chatterbox_tts(
                 text="hi", voice="default", voice_file=voice_file
             )
         self.assertIsNone(result)
@@ -1060,7 +1124,7 @@ class TestVoiceService(unittest.TestCase):
 
         return _BrokenClip
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_elevenlabs_tts_audio_clip_closed_on_duration_error(self):
         """AudioFileClip.close() must be called even when reading .duration raises."""
         close_calls: list = []
@@ -1086,10 +1150,10 @@ class TestVoiceService(unittest.TestCase):
                     "elevenlabs",
                     {"api_key": "test-key", "model_id": "eleven_multilingual_v2"},
                 ),
-                patch.object(vs.requests, "post", return_value=_OkResponse()),
-                patch.object(vs, "AudioFileClip", side_effect=lambda _: BrokenClip()),
+                patch.object(requests, "post", return_value=_OkResponse()),
+                patch.object(elevenlabs, "AudioFileClip", side_effect=lambda _: BrokenClip()),
             ):
-                result = vs.elevenlabs_tts("Hello world.", "voice-id", out)
+                result = elevenlabs.elevenlabs_tts("Hello world.", "voice-id", out)
         finally:
             if os.path.exists(out):
                 os.remove(out)
@@ -1097,7 +1161,7 @@ class TestVoiceService(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(close_calls, "AudioFileClip.close() was never called")
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_chatterbox_tts_audio_clip_closed_on_duration_error(self):
         """AudioFileClip.close() must be called even when reading .duration raises."""
         close_calls: list = []
@@ -1117,10 +1181,10 @@ class TestVoiceService(unittest.TestCase):
                     "chatterbox",
                     {"base_url": "http://localhost:4123", "api_key": "", "model_id": "chatterbox"},
                 ),
-                patch.object(vs.requests, "post", return_value=_OkResponse()),
-                patch.object(vs, "AudioFileClip", side_effect=lambda _: BrokenClip()),
+                patch.object(requests, "post", return_value=_OkResponse()),
+                patch.object(self_hosted, "AudioFileClip", side_effect=lambda _: BrokenClip()),
             ):
-                result = vs.chatterbox_tts("Hello world.", "default", out)
+                result = self_hosted.chatterbox_tts("Hello world.", "default", out)
         finally:
             if os.path.exists(out):
                 os.remove(out)
@@ -1128,7 +1192,7 @@ class TestVoiceService(unittest.TestCase):
         self.assertIsNone(result)
         self.assertTrue(close_calls, "AudioFileClip.close() was never called")
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_fish_audio_tts_audio_clip_closed_on_duration_error(self):
         """AudioFileClip.close() must be called even when reading .duration raises."""
         close_calls: list = []
@@ -1148,10 +1212,10 @@ class TestVoiceService(unittest.TestCase):
                     "fish_audio",
                     {"api_key": "test-key", "model": "s2.1-pro-free"},
                 ),
-                patch.object(vs.requests, "post", return_value=_OkResponse()),
-                patch.object(vs, "AudioFileClip", side_effect=lambda _: BrokenClip()),
+                patch.object(requests, "post", return_value=_OkResponse()),
+                patch.object(fish_audio, "AudioFileClip", side_effect=lambda _: BrokenClip()),
             ):
-                result = vs.fish_audio_tts("Hello world.", out)
+                result = fish_audio.fish_audio_tts("Hello world.", out)
         finally:
             if os.path.exists(out):
                 os.remove(out)
@@ -1838,21 +1902,21 @@ class TestVoiceService(unittest.TestCase):
         # Rates near but not exactly 1.0 round to 0 percent. edge-tts rejects
         # an unsigned "0%" (ValueError: Invalid rate '0%'), so the helper must
         # emit a sign-prefixed "+0%". Regression test for that crash.
-        self.assertEqual(vs.convert_rate_to_percent(1.0), "+0%")
-        self.assertEqual(vs.convert_rate_to_percent(1.004), "+0%")
-        self.assertEqual(vs.convert_rate_to_percent(0.997), "+0%")
-        self.assertEqual(vs.convert_rate_to_percent(1.5), "+50%")
-        self.assertEqual(vs.convert_rate_to_percent(0.8), "-20%")
+        self.assertEqual(azure.convert_rate_to_percent(1.0), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(1.004), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(0.997), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(1.5), "+50%")
+        self.assertEqual(azure.convert_rate_to_percent(0.8), "-20%")
 
     def test_convert_rate_to_percent_invalid_values_default_to_normal(self):
         # API 和批处理脚本可能把空语速传成 0、None 或空字符串；这些都不应让
         # edge-tts 收到 -100% 或触发异常，而是按正常语速处理。
-        self.assertEqual(vs.convert_rate_to_percent(0), "+0%")
-        self.assertEqual(vs.convert_rate_to_percent(0.0), "+0%")
-        self.assertEqual(vs.convert_rate_to_percent(None), "+0%")
-        self.assertEqual(vs.convert_rate_to_percent(""), "+0%")
-        self.assertEqual(vs.convert_rate_to_percent(float("nan")), "+0%")
-        self.assertEqual(vs.convert_rate_to_percent(float("inf")), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(0), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(0.0), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(None), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(""), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(float("nan")), "+0%")
+        self.assertEqual(azure.convert_rate_to_percent(float("inf")), "+0%")
 
     def test_edge_voices_with_a_script_subtag_pass_edge_tts_validation(self):
         # edge-tts only expands short names like en-US-AriaNeural; the listed
@@ -1864,7 +1928,7 @@ class TestVoiceService(unittest.TestCase):
             ("zh-CN-liaoning-XiaobeiNeural", f"{prefix} (zh-CN-liaoning, XiaobeiNeural)"),
         ):
             with self.subTest(short_name=short_name):
-                communicate = vs.create_edge_tts_communicate("word", short_name, "+0%")
+                communicate = azure.create_edge_tts_communicate("word", short_name, "+0%")
                 self.assertEqual(communicate.tts_config.voice, full_name)
 
 
@@ -1898,10 +1962,10 @@ class TestElevenLabsVoice(unittest.TestCase):
         self.assertFalse(vs.is_elevenlabs_voice(None))
 
     def test_get_elevenlabs_voices_empty_api_key(self):
-        result = vs.get_elevenlabs_voices("")
-        self.assertEqual(result, [])
+        result = elevenlabs.get_elevenlabs_voices("")
+        self.assertIsNone(result)
 
-    @patch("app.services.voice.requests.get")
+    @patch("requests.get")
     def test_get_elevenlabs_voices_success(self, mock_get):
         mock_get.return_value.status_code = 200
         mock_get.return_value.json.return_value = {
@@ -1910,7 +1974,7 @@ class TestElevenLabsVoice(unittest.TestCase):
                 {"voice_id": "def456", "name": "Rachel"},
             ]
         }
-        result = vs.get_elevenlabs_voices("fake-api-key")
+        result = elevenlabs.get_elevenlabs_voices("fake-api-key")
         self.assertEqual(result, [
             "elevenlabs:abc123:Adam",
             "elevenlabs:def456:Rachel",
@@ -1919,32 +1983,32 @@ class TestElevenLabsVoice(unittest.TestCase):
         call_kwargs = mock_get.call_args
         self.assertIn("xi-api-key", call_kwargs.kwargs.get("headers", {}))
 
-    @patch("app.services.voice.requests.get")
+    @patch("requests.get")
     def test_get_elevenlabs_voices_http_error(self, mock_get):
         mock_get.return_value.status_code = 401
         mock_get.return_value.text = "Unauthorized"
-        result = vs.get_elevenlabs_voices("bad-key")
-        self.assertEqual(result, [])
+        result = elevenlabs.get_elevenlabs_voices("bad-key")
+        self.assertIsNone(result)
 
-    @patch("app.services.voice.requests.get")
+    @patch("requests.get")
     def test_get_elevenlabs_voices_does_not_forward_key_on_redirect(self, mock_get):
         mock_get.return_value.status_code = 302
         mock_get.return_value.text = "moved"
 
-        self.assertEqual(vs.get_elevenlabs_voices("secret-key"), [])
+        self.assertIsNone(elevenlabs.get_elevenlabs_voices("secret-key"))
         self.assertEqual(mock_get.call_args.kwargs["allow_redirects"], False)
 
-    @patch("app.services.voice.requests.get")
+    @patch("requests.get")
     def test_get_elevenlabs_voices_network_error(self, mock_get):
         import requests as req_lib
         mock_get.side_effect = req_lib.exceptions.ConnectionError("timeout")
-        result = vs.get_elevenlabs_voices("fake-key")
-        self.assertEqual(result, [])
+        result = elevenlabs.get_elevenlabs_voices("fake-key")
+        self.assertIsNone(result)
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
-    @patch("app.services.voice.requests.post")
-    @patch("app.services.voice.AudioFileClip")
-    @patch("app.services.voice.config")
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
+    @patch("requests.post")
+    @patch("app.providers.tts.elevenlabs.AudioFileClip")
+    @patch("app.providers.tts.elevenlabs.config")
     def test_elevenlabs_tts_success(self, mock_config, mock_clip_cls, mock_post):
         mock_config.elevenlabs.get.return_value = "fake-api-key"
         mock_post.return_value.status_code = 200
@@ -1957,7 +2021,7 @@ class TestElevenLabsVoice(unittest.TestCase):
             out_path = f.name
 
         try:
-            result = vs.elevenlabs_tts("Hello world", "abc123", out_path)
+            result = elevenlabs.elevenlabs_tts("Hello world", "abc123", out_path)
             self.assertIsNotNone(result)
             self.assertTrue(hasattr(result, "subs"))
             self.assertTrue(hasattr(result, "offset"))
@@ -1965,7 +2029,7 @@ class TestElevenLabsVoice(unittest.TestCase):
             if os.path.exists(out_path):
                 os.remove(out_path)
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_elevenlabs_tts_rejects_oversize_audio_without_replacing_existing_file(self):
         """A paid 200 response can be much larger than usable speech."""
         response = SimpleNamespace(
@@ -1978,20 +2042,20 @@ class TestElevenLabsVoice(unittest.TestCase):
             output = Path(tmp_dir) / "voice.mp3"
             output.write_bytes(b"previous-valid-audio")
             with (
-                patch.object(vs, "get_elevenlabs_api_key", return_value="test-key"),
-                patch.object(vs.requests, "post", return_value=response) as post,
-                patch.object(vs, "AudioFileClip") as clip,
-                patch.object(vs, "_ELEVENLABS_TTS_MAX_AUDIO_BYTES", 5, create=True),
+                patch.object(elevenlabs, "get_elevenlabs_api_key", return_value="test-key"),
+                patch.object(requests, "post", return_value=response) as post,
+                patch.object(elevenlabs, "AudioFileClip") as clip,
+                patch.object(elevenlabs, "_ELEVENLABS_TTS_MAX_AUDIO_BYTES", 5, create=True),
             ):
                 clip.return_value.duration = 1.0
-                result = vs.elevenlabs_tts("Hello", "voice-id", str(output))
+                result = elevenlabs.elevenlabs_tts("Hello", "voice-id", str(output))
 
             self.assertIsNone(result)
             self.assertEqual(output.read_bytes(), b"previous-valid-audio")
             self.assertEqual(post.call_count, 1)
             self.assertEqual(sorted(path.name for path in Path(tmp_dir).iterdir()), ["voice.mp3"])
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_elevenlabs_tts_decode_failure_preserves_existing_file(self):
         """A corrupt successful response must not publish a partial final MP3."""
         response = SimpleNamespace(
@@ -2004,11 +2068,11 @@ class TestElevenLabsVoice(unittest.TestCase):
             output = Path(tmp_dir) / "voice.mp3"
             output.write_bytes(b"previous-valid-audio")
             with (
-                patch.object(vs, "get_elevenlabs_api_key", return_value="test-key"),
-                patch.object(vs.requests, "post", return_value=response) as post,
-                patch.object(vs, "AudioFileClip", side_effect=OSError("bad mp3")),
+                patch.object(elevenlabs, "get_elevenlabs_api_key", return_value="test-key"),
+                patch.object(requests, "post", return_value=response) as post,
+                patch.object(elevenlabs, "AudioFileClip", side_effect=OSError("bad mp3")),
             ):
-                result = vs.elevenlabs_tts("Hello", "voice-id", str(output))
+                result = elevenlabs.elevenlabs_tts("Hello", "voice-id", str(output))
 
             self.assertIsNone(result)
             self.assertEqual(output.read_bytes(), b"previous-valid-audio")
@@ -2024,29 +2088,29 @@ class TestElevenLabsVoice(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             output = Path(tmp_dir) / "voice.mp3"
             with (
-                patch.object(vs, "get_elevenlabs_api_key", return_value="secret-key"),
-                patch.object(vs.requests, "post", return_value=response) as post,
+                patch.object(elevenlabs, "get_elevenlabs_api_key", return_value="secret-key"),
+                patch.object(requests, "post", return_value=response) as post,
             ):
-                self.assertIsNone(vs.elevenlabs_tts("Hello", "voice-id", str(output)))
+                self.assertIsNone(elevenlabs.elevenlabs_tts("Hello", "voice-id", str(output)))
 
             self.assertEqual(post.call_count, 1)
             self.assertEqual(post.call_args.kwargs["allow_redirects"], False)
             self.assertFalse(output.exists())
             response.close.assert_called_once()
 
-    @patch("app.services.voice.config")
+    @patch("app.providers.tts.elevenlabs.config")
     def test_elevenlabs_tts_no_api_key(self, mock_config):
         mock_config.elevenlabs.get.return_value = ""
         # Key 解析包含环境变量回退，测试必须显式清空宿主环境，避免开发机或 CI
         # 恰好设置 ELEVENLABS_API_KEY 后改变“未配置”的测试前提。
         with patch.dict(os.environ, {}, clear=True):
-            result = vs.elevenlabs_tts("Hello", "abc123", "/tmp/test.mp3")
+            result = elevenlabs.elevenlabs_tts("Hello", "abc123", "/tmp/test.mp3")
         self.assertIsNone(result)
 
-    @patch("app.services.voice.config")
+    @patch("app.providers.tts.elevenlabs.config")
     def test_elevenlabs_tts_empty_text(self, mock_config):
         mock_config.elevenlabs.get.return_value = "fake-key"
-        result = vs.elevenlabs_tts("  ", "abc123", "/tmp/test.mp3")
+        result = elevenlabs.elevenlabs_tts("  ", "abc123", "/tmp/test.mp3")
         self.assertIsNone(result)
 
     def test_elevenlabs_api_key_prefers_config(self):
@@ -2054,14 +2118,14 @@ class TestElevenLabsVoice(unittest.TestCase):
             patch.object(vs.config, "elevenlabs", {"api_key": "config-key"}),
             patch.dict(os.environ, {"ELEVENLABS_API_KEY": "env-key"}),
         ):
-            self.assertEqual(vs.get_elevenlabs_api_key(), "config-key")
+            self.assertEqual(elevenlabs.get_elevenlabs_api_key(), "config-key")
 
     def test_elevenlabs_api_key_falls_back_to_environment(self):
         with (
             patch.object(vs.config, "elevenlabs", {"api_key": ""}),
             patch.dict(os.environ, {"ELEVENLABS_API_KEY": " env-key "}),
         ):
-            self.assertEqual(vs.get_elevenlabs_api_key(), "env-key")
+            self.assertEqual(elevenlabs.get_elevenlabs_api_key(), "env-key")
 
     def test_elevenlabs_api_key_matches_music_service(self):
         """TTS 和配乐共用同一账号配置，两条生成链路必须解析出相同 Key。"""
@@ -2081,12 +2145,12 @@ class TestElevenLabsVoice(unittest.TestCase):
                     patch.dict(os.environ, {"ELEVENLABS_API_KEY": env_key}),
                 ):
                     self.assertEqual(
-                        vs.get_elevenlabs_api_key(),
+                        elevenlabs.get_elevenlabs_api_key(),
                         elevenlabs_music.get_api_key(),
                     )
 
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_siliconflow_subtitle_spans_full_audio_duration(self):
         """Last subtitle entry must end at the actual audio end, not truncated early.
 
@@ -2107,12 +2171,12 @@ class TestElevenLabsVoice(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as tmp_dir,
-            patch.object(vs.requests, "post", return_value=fake_response),
-            patch.object(vs, "AudioFileClip", return_value=fake_clip),
+            patch.object(requests, "post", return_value=fake_response),
+            patch.object(siliconflow, "AudioFileClip", return_value=fake_clip),
             patch.object(vs.config, "siliconflow", {"api_key": "test-key"}),
         ):
             voice_file = str(Path(tmp_dir) / "test.mp3")
-            sub_maker = vs.siliconflow_tts(
+            sub_maker = siliconflow.siliconflow_tts(
                 text=(
                     "First sentence. Second sentence. "
                     "Third sentence. Fourth sentence."
@@ -2142,15 +2206,15 @@ class TestElevenLabsVoice(unittest.TestCase):
 
         def stalled_post(_url, **kwargs):
             timeouts.append(kwargs.get("timeout"))
-            raise vs.requests.exceptions.ConnectTimeout("could not connect")
+            raise requests.exceptions.ConnectTimeout("could not connect")
 
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            patch.object(vs.requests, "post", side_effect=stalled_post),
+            patch.object(requests, "post", side_effect=stalled_post),
             patch.object(vs.config, "siliconflow", {"api_key": "test-key"}),
         ):
             voice_file = str(Path(temp_dir) / "narration.mp3")
-            result = vs.siliconflow_tts(
+            result = siliconflow.siliconflow_tts(
                 text="An example narration",
                 model="FunAudioLLM/CosyVoice2-0.5B",
                 voice="FunAudioLLM/CosyVoice2-0.5B:alex",
@@ -2166,31 +2230,31 @@ class TestElevenLabsVoice(unittest.TestCase):
         """A lost POST response may still have created billable speech remotely."""
         settings = {
             "api_key": "test-key",
-            "model_id": vs.MINIMAX_TTS_DEFAULT_MODEL,
+            "model_id": minimax.MINIMAX_TTS_DEFAULT_MODEL,
             "audio_format": "mp3",
         }
         cases = (
-            ("elevenlabs", lambda path: vs.elevenlabs_tts("Hello", "voice", path)),
-            ("fish", lambda path: vs.fish_audio_tts("Hello", path)),
+            ("elevenlabs", lambda path: elevenlabs.elevenlabs_tts("Hello", "voice", path)),
+            ("fish", lambda path: fish_audio.fish_audio_tts("Hello", path)),
             (
                 "minimax",
-                lambda path: vs.minimax_tts("Hello", "voice", 1.0, path),
+                lambda path: minimax.minimax_tts("Hello", "voice", 1.0, path),
             ),
             (
                 "siliconflow",
-                lambda path: vs.siliconflow_tts(
+                lambda path: siliconflow.siliconflow_tts(
                     "Hello", "model", "voice", 1.0, path
                 ),
             ),
         )
         with (
             tempfile.TemporaryDirectory() as tmp_dir,
-            patch.object(vs.requests, "post", side_effect=vs.requests.exceptions.ReadTimeout("response lost")) as post,
-            patch.object(vs, "get_elevenlabs_api_key", return_value="test-key"),
-            patch.object(vs, "get_fish_audio_api_key", return_value="test-key"),
-            patch.object(vs, "get_minimax_tts_api_key", return_value="test-key"),
-            patch.object(vs, "get_minimax_tts_endpoint", return_value="https://example.test/v1/t2a_v2"),
-            patch.object(vs.config, "fish_audio", {"model": vs.FISH_AUDIO_DEFAULT_MODEL}),
+            patch.object(requests, "post", side_effect=requests.exceptions.ReadTimeout("response lost")) as post,
+            patch.object(elevenlabs, "get_elevenlabs_api_key", return_value="test-key"),
+            patch.object(fish_audio, "get_fish_audio_api_key", return_value="test-key"),
+            patch.object(minimax, "get_minimax_tts_api_key", return_value="test-key"),
+            patch.object(minimax, "get_minimax_tts_endpoint", return_value="https://example.test/v1/t2a_v2"),
+            patch.object(vs.config, "fish_audio", {"model": fish_audio.FISH_AUDIO_DEFAULT_MODEL}),
             patch.object(vs.config, "minimax_tts", settings),
             patch.object(vs.config, "siliconflow", {"api_key": "test-key"}),
         ):
@@ -2201,18 +2265,18 @@ class TestElevenLabsVoice(unittest.TestCase):
                     self.assertIsNone(result)
                     post.assert_called_once()
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_siliconflow_tts_rejects_invalid_success_audio(self):
         """HTTP 200 with corrupt audio must not become a fake 10-second success."""
         fake_response = SimpleNamespace(status_code=200, content=b"invalid mp3")
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            patch.object(vs.requests, "post", return_value=fake_response) as post,
-            patch.object(vs, "AudioFileClip", side_effect=OSError("invalid audio")),
+            patch.object(requests, "post", return_value=fake_response) as post,
+            patch.object(siliconflow, "AudioFileClip", side_effect=OSError("invalid audio")),
             patch.object(vs.config, "siliconflow", {"api_key": "test-key"}),
         ):
             voice_file = str(Path(temp_dir) / "narration.mp3")
-            result = vs.siliconflow_tts(
+            result = siliconflow.siliconflow_tts(
                 text="An example narration",
                 model="FunAudioLLM/CosyVoice2-0.5B",
                 voice="FunAudioLLM/CosyVoice2-0.5B:alex",
@@ -2224,18 +2288,18 @@ class TestElevenLabsVoice(unittest.TestCase):
         self.assertIsNone(result)
         post.assert_called_once()
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_siliconflow_tts_invalid_audio_preserves_existing_narration(self):
         fake_response = SimpleNamespace(status_code=200, content=b"invalid mp3")
         with (
             tempfile.TemporaryDirectory() as temp_dir,
-            patch.object(vs.requests, "post", return_value=fake_response),
-            patch.object(vs, "AudioFileClip", side_effect=OSError("invalid audio")),
+            patch.object(requests, "post", return_value=fake_response),
+            patch.object(siliconflow, "AudioFileClip", side_effect=OSError("invalid audio")),
             patch.object(vs.config, "siliconflow", {"api_key": "test-key"}),
         ):
             voice_file = Path(temp_dir) / "narration.mp3"
             voice_file.write_bytes(b"previous valid narration")
-            result = vs.siliconflow_tts(
+            result = siliconflow.siliconflow_tts(
                 text="An example narration",
                 model="FunAudioLLM/CosyVoice2-0.5B",
                 voice="FunAudioLLM/CosyVoice2-0.5B:alex",
@@ -2247,7 +2311,7 @@ class TestElevenLabsVoice(unittest.TestCase):
             self.assertEqual(voice_file.read_bytes(), b"previous valid narration")
             self.assertEqual(list(Path(temp_dir).iterdir()), [voice_file])
 
-    @patch("app.services.voice._validate_remote_tts_audio", new=lambda _path: None)
+    @patch("app.providers.tts.audio.validate_remote_tts_audio", new=lambda _path: None)
     def test_siliconflow_tts_publishes_only_after_audio_validation(self):
         fake_response = SimpleNamespace(status_code=200, content=b"new mp3")
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -2261,11 +2325,11 @@ class TestElevenLabsVoice(unittest.TestCase):
                 return SimpleNamespace(duration=2.5, close=lambda: None)
 
             with (
-                patch.object(vs.requests, "post", return_value=fake_response),
-                patch.object(vs, "AudioFileClip", side_effect=validate_audio),
+                patch.object(requests, "post", return_value=fake_response),
+                patch.object(siliconflow, "AudioFileClip", side_effect=validate_audio),
                 patch.object(vs.config, "siliconflow", {"api_key": "test-key"}),
             ):
-                result = vs.siliconflow_tts(
+                result = siliconflow.siliconflow_tts(
                     text="An example narration",
                     model="FunAudioLLM/CosyVoice2-0.5B",
                     voice="FunAudioLLM/CosyVoice2-0.5B:alex",

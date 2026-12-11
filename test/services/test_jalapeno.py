@@ -13,6 +13,7 @@ import cli
 from app.config import config
 from app.models.llm_provider import get_llm_provider
 from app.models.schema import MaterialInfo, VideoParams
+from app.providers.llm.adapters import openai as openai_adapter
 from app.services import jalapeno_video as provider, llm, material, state, task
 from app.services import volcengine_seedance as seedance
 
@@ -77,7 +78,7 @@ def test_llm_uses_real_sdk_and_provider_defaults(
         jalapeno_base_url=base,
         jalapeno_model_name=model,
     )
-    with patch.object(llm, "OpenAI", client):
+    with patch.object(openai_adapter, "OpenAI", client):
         assert llm._generate_response("测试", app_config=settings) == "测试成功"
     assert len(received) == 1
     assert str(received[0].url) == expected_url
@@ -207,7 +208,7 @@ def test_video_request_uses_explicit_endpoint_without_mutating_ark_config():
     assert items[0].source_info["provider"] == "jalapeno"
 
 
-@pytest.mark.parametrize("status", [301, 500, 503])
+@pytest.mark.parametrize("status", [301, 408, 500, 503])
 def test_uncertain_submission_does_not_retry_or_poll(status):
     with (
         patch.object(
