@@ -268,6 +268,36 @@ class TestSubtitleService(unittest.TestCase):
         self.assertIn("00:00:00,100 --> 00:00:00,400", items[0][1])
         self.assertIn("00:00:00,400 --> 00:00:00,800", items[1][1])
 
+    def test_word_level_keeps_words_with_no_display_time(self):
+        words = [
+            SimpleNamespace(start=0.5, end=0.72, word=" it,"),
+            SimpleNamespace(start=0.84, end=0.84, word=" it"),
+            SimpleNamespace(start=0.84, end=0.94, word=" is"),
+            SimpleNamespace(start=0.94, end=0.94, word="今"),
+            SimpleNamespace(start=0.94, end=0.94, word="天"),
+            SimpleNamespace(start=0.94, end=1.2, word="好"),
+            SimpleNamespace(start=1.2, end=1.2, word="！"),
+        ]
+        segment = SimpleNamespace(start=0.5, end=1.2, words=words)
+        unaligned = SimpleNamespace(
+            start=1.5, end=2.0,
+            words=[SimpleNamespace(start=1.5, end=1.5001, word=" next")],
+        )
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        with tempfile.TemporaryDirectory() as tmp_dir, patch.object(subtitle, "model") as model:
+            model.transcribe.return_value = ([segment, unaligned], info)
+            path = str(Path(tmp_dir) / "words.srt")
+            subtitle.create("audio.mp3", path, word_level=True)
+            self.assertEqual(
+                subtitle.file_to_subtitles(path),
+                [
+                    (1, "00:00:00,500 --> 00:00:00,720", "it,"),
+                    (2, "00:00:00,840 --> 00:00:00,940", "it is"),
+                    (3, "00:00:00,940 --> 00:00:01,200", "今天好！"),
+                    (4, "00:00:01,500 --> 00:00:02,000", "next"),
+                ],
+            )
+
     def test_create_falls_back_to_segment_when_word_alignment_is_missing(self):
         """Whisper may return a segment with no aligned words in either mode."""
 
