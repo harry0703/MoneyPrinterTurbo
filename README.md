@@ -313,6 +313,17 @@
 - [x] 发布时可由 LLM 生成标题、文案和话题标签，并配置 YouTube 可见性与是否面向儿童
 - [x] 提供独立 CLI 的[本地视频项目](docs/video-projects.md)，支持场景修改、版本比较和复用未变更的渲染产物
 
+### 视频生成机制
+
+MoneyPrinterTurbo 是一个自动化剪辑流水线，默认并不是文生视频生成模型。一次典型生成流程如下：
+
+1. **脚本** — 由 LLM 服务商根据主题生成脚本和画面关键词，或由你提供完整自定义脚本。
+2. **素材** — 默认流程搜索现有的库存视频素材（Pexels、Pixabay、Coverr），使用你上传的本地图片/视频，或使用你在其他工具生成的素材。生成式素材是可选的，需通过已配置的素材来源接入：云端文生视频服务商（如 WaveSpeed、Seedance 或 OFox）、OpenAI 兼容文生图网关、内置的[本地 SDXL 图像服务器](docs/local-image-server/README.md)或 OpenAI - Codex 图像生成（见[视频与图片素材](#视频与图片素材)）。
+3. **配音与字幕** — TTS 生成解说配音（Edge TTS 无需 API Key），字幕由 TTS 时间戳或 Whisper 转录生成。
+4. **剪辑与渲染** — 裁剪片段时长以匹配解说、排列顺序、加字幕、混背景音乐，并渲染为最终的竖屏/横屏/方形视频。
+
+因此在默认流程中，画面是*检索后剪辑组合*的，而不是由 Seedance、Wan、Kling 或 Sora 等模型逐帧生成的。如果你选择上述生成式素材来源，则由对应服务商生成片段，再通过同一条流水线剪辑。本地文生视频生成未内置；如需本地生成，可将文生图来源指向本地 OpenAI 兼容图像服务器（如内置的本地 SDXL 服务器），由 MoneyPrinterTurbo 为静态图添加运动效果，或将本地生成的片段作为本地素材导入。
+
 ## 作品展示 🎬
 
 以下示例均由 MoneyPrinterTurbo 实际生成。
@@ -715,6 +726,15 @@ Trying to load the model directly from the local cache, if it exists.
 ```
 
 解决方法：[查看如何从 Hugging Face 手动下载模型](#字幕生成)
+
+</details>
+
+<details>
+<summary>可以使用自己的素材、产品图或一致的虚拟角色吗？</summary>
+
+自己的素材（包括产品图和自有视频片段）可以使用：将素材来源切换为本地上传，在 WebUI 中上传图片/视频（或使用 CLI/API 传入本地文件）。上传文件保存在 `storage/local_videos` 目录，并像库存素材一样被剪辑进视频。
+
+MoneyPrinterTurbo 不能从文本生成一致的自定义角色（如 3D 吉祥物）。如需反复出现同一角色，请将该角色的图片/视频作为本地素材提供，或在支持参考图的生成式素材服务商中使用。
 
 </details>
 
