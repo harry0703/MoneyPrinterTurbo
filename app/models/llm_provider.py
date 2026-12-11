@@ -51,6 +51,7 @@ from app.providers.llm.definitions import (
     impact_relay,
     brocoding,
     inference_net,
+    airub,
     ollama,
     claude_code,
     oneapi,
@@ -119,6 +120,7 @@ _PROVIDER_ENTRIES = (
     (impact_relay.PROVIDER, "gateway"),
     (brocoding.PROVIDER, "gateway"),
     (inference_net.PROVIDER, "gateway"),
+    (airub.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (claude_code.PROVIDER, "account"),

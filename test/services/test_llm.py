@@ -763,6 +763,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             inference_net.model_docs_url, "https://inference.net/models"
         )
+        airub = get_llm_provider("airub")
+        self.assertEqual(airub.default_model, "gpt-5.4-mini")
+        self.assertEqual(airub.default_base_url, "https://api.airub.ru/v1")
+        self.assertEqual(airub.adapter, "openai_compatible")
+        self.assertTrue(airub.requires_api_key)
+        self.assertEqual(airub.api_key_url, "https://airub.ru/cabinet/keys")
+        self.assertEqual(airub.model_docs_url, "https://airub.ru/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -850,6 +857,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "impact_relay",
                 "brocoding",
                 "inference_net",
+                "airub",
                 "ollama",
                 "claude_code",
                 "oneapi",
