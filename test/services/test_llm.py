@@ -794,6 +794,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             [
                 "moonshot",
                 "kimi_code",
+                "kilo",
                 "openai",
                 "openai_codex",
                 "openai_chatgpt",

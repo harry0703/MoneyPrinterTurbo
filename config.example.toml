@@ -579,6 +579,13 @@ impact_relay_api_key = ""
 impact_relay_base_url = ""
 impact_relay_model_name = ""
 
+# Kilo, an OpenAI-compatible gateway with free access to 25+ models (MiniMax, Llama, Qwen, etc.).
+# API key: https://kilo.ai/
+# Model list: https://kilo.ai/models
+kilo_api_key = ""
+kilo_base_url = ""
+kilo_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
