@@ -379,6 +379,8 @@
     "llm_provider_tips.brocoding": "##### Brocoding 配置说明\n- **API Key**: 登录后在 [Brocoding API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID\n\nBrocoding 是预付费、兼容 OpenAI 接口的模型网关，一个 API Key 可调用 Claude、GPT、Gemini、DeepSeek、GLM、Kimi 等模型，按 token 计费，无订阅。接口说明见 [Brocoding 文档](https://brocod.ing/docs)。",
     "llm_provider_label.inference_net": "Inference.net",
     "llm_provider_tips.inference_net": "##### Inference.net 配置说明\n- **API Key**: 登录后在 [Inference.net API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `moonshotai/kimi-k3.1-pro`、`glm-5.3` 和 `glm-5.3-flash`\n\nInference.net 提供兼容 OpenAI 接口的推理 API，支持开源及托管模型。接口说明见 [Inference.net 文档](https://inference.net/docs)。",
+    "llm_provider_label.aigrow": "AIGROW",
+    "llm_provider_tips.aigrow": "##### AIGROW 配置说明\n- **API Key**: 在 [AIGROW]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；[模型列表]({model_docs_url}) 列出全部模型 ID 及按 token 计费的价格（无需 Key）\n\nAIGROW 是预充值、兼容 OpenAI 接口的模型 API，一个 API Key 可调用 Claude、GPT、Gemini、Grok、Qwen 和 Kimi 模型，模型 ID 不带厂商前缀，例如 `claude-haiku-5.5`、`gpt-6.2-sol`。无免费额度。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",

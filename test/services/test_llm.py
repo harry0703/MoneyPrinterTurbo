@@ -763,6 +763,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             inference_net.model_docs_url, "https://inference.net/models"
         )
+        aigrow = get_llm_provider("aigrow")
+        self.assertEqual(aigrow.default_model, "claude-haiku-5.5")
+        self.assertEqual(aigrow.default_base_url, "https://aigrow.gg/v1")
+        self.assertEqual(aigrow.adapter, "openai_compatible")
+        self.assertTrue(aigrow.requires_api_key)
+        self.assertEqual(aigrow.api_key_url, "https://aigrow.gg/dashboard/api")
+        self.assertEqual(aigrow.model_docs_url, "https://aigrow.gg/v1/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -850,6 +857,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "impact_relay",
                 "brocoding",
                 "inference_net",
+                "aigrow",
                 "ollama",
                 "claude_code",
                 "oneapi",
