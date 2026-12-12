@@ -25,6 +25,8 @@ from khatt.fonts import font_path as khatt_font_path
 from khatt.video import TextClip as ShapedTextClip
 from loguru import logger
 
+from app import paths
+
 # 阿拉伯字母相关的 Unicode 区块：基本区、补充区、扩展 A/B 以及表现形式 A/B
 # （不含 U+FEFF 字节顺序标记）。
 _ARABIC_SCRIPT_RANGES = (
@@ -118,6 +120,10 @@ def direction_mark(text: str) -> str:
     return RLM if is_rtl_paragraph(text) else LRM
 
 
+def _bundled_devanagari_font_dirs() -> list[Path]:
+    return [paths.resource_directory("fonts")]
+
+
 def _system_devanagari_font_dirs() -> list[Path]:
     dirs: list[Path] = []
     if sys.platform == "win32":
@@ -150,14 +156,15 @@ def _find_devanagari_fallback_font(
 ) -> str | None:
     """在本地字体目录或系统字体目录中查找能绘制缺失天城文字符的字体。"""
     search_dirs: list[Path] = []
-    for raw_dir in extra_dirs:
+    for raw_dir in (
+        *extra_dirs,
+        *_bundled_devanagari_font_dirs(),
+        *_system_devanagari_font_dirs(),
+    ):
         if raw_dir:
             path = Path(raw_dir)
             if path not in search_dirs:
                 search_dirs.append(path)
-    for sys_dir in _system_devanagari_font_dirs():
-        if sys_dir not in search_dirs:
-            search_dirs.append(sys_dir)
 
     seen: set[Path] = set()
     for directory in search_dirs:
@@ -201,7 +208,7 @@ def resolve_font(font_path: str, text: str) -> tuple[str, bool]:
     if any(_is_arabic_char(char) for char in missing):
         return str(khatt_font_path(FALLBACK_FONT)), True
     missing_devanagari = "".join(char for char in missing if _is_devanagari_char(char))
-    if missing_devanagari:
+    if missing_devanagari and not any(_is_arabic_char(char) for char in text):
         extra_dirs = (Path(font_path).parent,) if font_path else ()
         fallback = _find_devanagari_fallback_font(missing_devanagari, extra_dirs=extra_dirs)
         if fallback:
@@ -209,19 +216,78 @@ def resolve_font(font_path: str, text: str) -> tuple[str, bool]:
     return font_path, False
 
 
-def fallback_fonts(shaped_font: str, font_path: str) -> list[str]:
+def cue_font(shaped_font: str, font_path: str, text: str) -> str:
+    """为单条字幕选择主字体。
+
+    同一视频既包含阿拉伯文又包含天城文时，``video_font`` 会为阿拉伯文选定
+    ``noto-naskh``；纯天城文字幕改用能绘制天城文的字体，避免被主字体拖累为
+    空白或使用不匹配的行高。混合字幕仍以 ``shaped_font`` 为主字体并由
+    :func:`fallback_fonts` 补全缺失文字。
+    """
+    if any(_is_arabic_char(char) for char in text):
+        try:
+            missing = khatt.missing_characters(text, shaped_font)
+        except (KeyError, ValueError):
+            missing = []
+        if not any(_is_arabic_char(char) for char in missing):
+            return shaped_font
+        resolved, _ = resolve_font(font_path, text)
+        return resolved
+
+    missing_devanagari = "".join(char for char in text if _is_devanagari_char(char))
+    if missing_devanagari:
+        try:
+            missing = khatt.missing_characters(missing_devanagari, shaped_font)
+        except (KeyError, ValueError):
+            missing = list(missing_devanagari)
+        if any(_is_devanagari_char(char) for char in missing):
+            resolved, _ = resolve_font(font_path, text)
+            return resolved
+    return shaped_font
+
+
+def fallback_fonts(
+    shaped_font: str, font_path: str, text: str | None = None
+) -> list[str]:
     """绘制整形字幕时，``shaped_font`` 画不出的字符改用哪些字体。
 
     改用后备字体时，同一条字幕中后备字体没有的字符（例如阿拉伯文或天城文
     后面的中文）仍由用户所选字体绘制，khatt 按字符逐段回退，不会丢字。
     """
-    if not font_path or shaped_font == font_path:
-        return []
-    try:
-        khatt_font_path(font_path)
-    except (KeyError, ValueError):
-        return []  # 所选字体无法读取，resolve_font 已经提示过
-    return [font_path]
+    fallbacks: list[str] = []
+    if font_path and shaped_font != font_path:
+        try:
+            khatt_font_path(font_path)
+        except (KeyError, ValueError):
+            pass  # 所选字体无法读取，resolve_font 已经提示过
+        else:
+            fallbacks.append(font_path)
+
+    if text:
+        covered = [shaped_font, *fallbacks]
+        try:
+            remaining = khatt.missing_characters(
+                text, covered[0], fallback_fonts=covered[1:]
+            )
+        except (KeyError, ValueError):
+            remaining = []
+        if any(_is_arabic_char(char) for char in remaining):
+            arabic_fallback = str(khatt_font_path(FALLBACK_FONT))
+            if arabic_fallback not in covered:
+                fallbacks.append(arabic_fallback)
+                covered.append(arabic_fallback)
+        missing_devanagari = "".join(
+            char for char in remaining if _is_devanagari_char(char)
+        )
+        if missing_devanagari:
+            extra_dirs = (Path(font_path).parent,) if font_path else ()
+            devanagari_fallback = _find_devanagari_fallback_font(
+                missing_devanagari, extra_dirs=extra_dirs
+            )
+            if devanagari_fallback and devanagari_fallback not in covered:
+                fallbacks.append(devanagari_fallback)
+
+    return fallbacks
 
 
 def video_font(font_path: str, subtitles: Iterable[str]) -> str:
@@ -230,10 +296,11 @@ def video_font(font_path: str, subtitles: Iterable[str]) -> str:
     逐条字幕各自选择字体时，同一视频中的字幕可能在两种字体之间来回切换，
     因此按全部字幕一次确定；字体回退和无法绘制的字符各提示一次。
     """
-    text = "".join(subtitle for subtitle in subtitles if needs_shaping(subtitle))
+    text = "\n".join(subtitle for subtitle in subtitles if needs_shaping(subtitle))
     if not text:
         return font_path
     font, fell_back = resolve_font(font_path, text)
+    logged_devanagari_fallback = False
     if fell_back:
         if any(_is_arabic_char(char) for char in text) and font == str(
             khatt_font_path(FALLBACK_FONT)
@@ -243,13 +310,23 @@ def video_font(font_path: str, subtitles: Iterable[str]) -> str:
                 f"for Arabic-script subtitles: {font_path}"
             )
         else:
+            logged_devanagari_fallback = True
             logger.warning(
                 f"subtitle font has no Devanagari glyphs, using {Path(font).name} "
                 f"for Devanagari subtitles: {font_path}"
             )
-    skipped = khatt.missing_characters(
-        text, font, fallback_fonts=fallback_fonts(font, font_path)
-    )
+    fallbacks = fallback_fonts(font, font_path, text=text)
+    if not logged_devanagari_fallback and any(_is_devanagari_char(char) for char in text):
+        arabic_fallback = str(khatt_font_path(FALLBACK_FONT))
+        devanagari_fonts = [
+            path for path in fallbacks if path not in (font_path, arabic_fallback)
+        ]
+        if devanagari_fonts:
+            logger.warning(
+                f"subtitle font has no Devanagari glyphs, using {Path(devanagari_fonts[0]).name} "
+                f"for Devanagari subtitles: {font_path}"
+            )
+    skipped = khatt.missing_characters(text, font, fallback_fonts=fallbacks)
     if skipped:
         # 例如表情符号：后备字体和所选字体都没有这些字形，绘制时会被跳过。
         logger.warning(
@@ -263,7 +340,7 @@ def supports_text(font_path: str, text: str) -> bool:
     """实际绘制 ``text`` 的字体（必要时为后备字体加所选字体）能否画出其中全部字符。"""
     font, _ = resolve_font(font_path, text)
     return not khatt.missing_characters(
-        text, font, fallback_fonts=fallback_fonts(font, font_path)
+        text, font, fallback_fonts=fallback_fonts(font, font_path, text=text)
     )
 
 
@@ -278,20 +355,24 @@ def text_width(
 
 
 def text_clip(native, *, shaped_font: str | None = None, **kwargs):
-    """创建字幕 TextClip：阿拉伯字母文本由 khatt 绘制，其余交给 ``native``。
+    """创建字幕 TextClip：复杂文字文本由 khatt 绘制，其余交给 ``native``。
 
-    ``native`` 是调用方使用的 MoviePy ``TextClip``，非阿拉伯字母文本原样
-    交给它，与改动前完全相同。其余参数与 MoviePy 2.2 的 ``TextClip`` 一致。
-    ``shaped_font`` 是绘制阿拉伯字母文本的字体（见 :func:`video_font`），
-    省略时按 ``font`` 和本段文本确定；它画不出的字符由 ``font`` 绘制。
+    ``native`` 是调用方使用的 MoviePy ``TextClip``，其余文本原样交给它，与改动前
+    完全相同。其余参数与 MoviePy 2.2 的 ``TextClip`` 一致。``shaped_font`` 是绘制
+    整形文本的字体（见 :func:`video_font`），省略时按 ``font`` 和本段文本确定；
+    单条纯天城文字幕在整条视频主字体不支持天城文时会自动选用天城文后备字体，
+    其余缺字由 :func:`fallback_fonts` 补全。
     """
     text = kwargs.get("text")
     if not needs_shaping(text):
         return native(**kwargs)
     font = kwargs.get("font") or ""
-    if shaped_font is None:
-        shaped_font, _ = resolve_font(font, text)
+    active_font = (
+        resolve_font(font, text)[0]
+        if shaped_font is None
+        else cue_font(shaped_font, font, text)
+    )
     return ShapedTextClip(
-        **{**kwargs, "font": shaped_font},
-        fallback_fonts=fallback_fonts(shaped_font, font),
+        **{**kwargs, "font": active_font},
+        fallback_fonts=fallback_fonts(active_font, font, text=text),
     )

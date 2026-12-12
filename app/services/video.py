@@ -1369,7 +1369,7 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         selected_font = font
         font, _ = subtitle_shaping.resolve_font(font, text)
         if fallbacks is None:
-            fallbacks = subtitle_shaping.fallback_fonts(font, selected_font)
+            fallbacks = subtitle_shaping.fallback_fonts(font, selected_font, text=text)
         if text.strip():
             direction_mark = subtitle_shaping.direction_mark(text)
     shaped_font_path = font
@@ -1703,8 +1703,16 @@ def generate_video(
         params.stroke_width = int(params.stroke_width)
         phrase = subtitle_item[1]
         shaped = subtitle_shaping.needs_shaping(phrase)
-        clip_font = shaped_font if shaped else font_path
-        clip_fallbacks = subtitle_shaping.fallback_fonts(shaped_font, font_path) if shaped else []
+        clip_font = (
+            subtitle_shaping.cue_font(shaped_font, font_path, phrase)
+            if shaped
+            else font_path
+        )
+        clip_fallbacks = (
+            subtitle_shaping.fallback_fonts(clip_font, font_path, text=phrase)
+            if shaped
+            else []
+        )
         max_width = video_width * 0.9
         bg_color = resolve_subtitle_background_color()
         rounded_bg_enabled = bool(

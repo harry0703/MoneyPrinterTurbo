@@ -89,12 +89,15 @@ def test_non_devanagari_text_still_uses_moviepy_native():
     assert calls == [kwargs]
 
 
-def test_missing_devanagari_without_fallback_keeps_selected_font(monkeypatch):
+def test_missing_devanagari_without_fallback_keeps_selected_font(monkeypatch, tmp_path):
+    isolated_font = tmp_path / "Charm-Regular.ttf"
+    isolated_font.write_bytes((FONT_DIR / "Charm-Regular.ttf").read_bytes())
+    monkeypatch.setattr(subtitle_shaping, "_bundled_devanagari_font_dirs", lambda: [])
     monkeypatch.setattr(subtitle_shaping, "_system_devanagari_font_dirs", lambda: [])
-    font, fell_back = subtitle_shaping.resolve_font(DEFAULT_FONT, "नमस्ते")
-    assert font == DEFAULT_FONT
+    font, fell_back = subtitle_shaping.resolve_font(str(isolated_font), "नमस्ते")
+    assert font == str(isolated_font)
     assert fell_back is False
-    assert not vd.subtitle_font_supports_text(DEFAULT_FONT, "नमस्ते")
+    assert not vd.subtitle_font_supports_text(str(isolated_font), "नमस्ते")
 
 
 @requires_devanagari_font
@@ -242,3 +245,98 @@ def test_devanagari_subtitles_route_through_khatt_in_generate_video():
     assert [call.kwargs["text"] for call in moviepy_calls] == ["Hello world", "你好世界"]
     assert (frames[0] >= 250).all(axis=2).any()
     assert sum("Devanagari subtitles" in msg for msg in messages) == 1
+
+
+STYLES = [
+    {},
+    {"text_background_color": "#000000"},
+    {"text_background_color": "#000000", "rounded_subtitle_background": True},
+]
+STYLE_IDS = ["no-background", "background", "rounded-background"]
+
+
+def _render_cues(subtitles, frame_times, font_name="STHeitiMedium.ttc", **param_overrides):
+    srt = "".join(
+        f"{index}\n00:00:0{index - 1},000 --> 00:00:0{index},000\n{text}\n\n"
+        for index, text in enumerate(subtitles, start=1)
+    )
+    frames = []
+
+    def write(clip, *_args, **_kwargs):
+        for t in frame_times:
+            frames.append(clip.get_frame(t))
+
+    params = vd.VideoParams(
+        video_subject="test",
+        video_aspect="9:16",
+        subtitle_enabled=True,
+        font_name=font_name,
+        font_size=60,
+        stroke_width=2,
+        bgm_type="",
+        **param_overrides,
+    )
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        subtitle_path = Path(tmp_dir) / "subtitle.srt"
+        subtitle_path.write_text(srt, encoding="utf-8")
+        source = ColorClip((1080, 1920), color=(20, 30, 60), duration=len(subtitles))
+        with (
+            patch.object(vd, "_open_video_clip_quietly", return_value=source),
+            patch.object(vd, "AudioFileClip", return_value=_FakeAudio()),
+            patch.object(
+                subtitle_shaping, "ShapedTextClip", wraps=ShapedTextClip
+            ) as khatt_renderer,
+            patch.object(vd, "_write_videofile_with_codec_fallback", side_effect=write),
+            patch.object(vd, "_get_configured_video_codec", return_value="libx264"),
+            patch.object(vd.utils, "font_dir", return_value=str(FONT_DIR)),
+        ):
+            vd.generate_video(
+                video_path="combined.mp4",
+                audio_path="voice.mp3",
+                subtitle_path=str(subtitle_path),
+                output_file=str(Path(tmp_dir) / "final.mp4"),
+                params=params,
+            )
+    return frames, khatt_renderer
+
+
+def test_hindi_renders_using_bundled_font_without_system_fonts(monkeypatch):
+    monkeypatch.setattr(subtitle_shaping, "_system_devanagari_font_dirs", lambda: [])
+    frames, khatt_renderer = _render_cues([HINDI_SAMPLE], frame_times=[0.5])
+    assert (frames[0] >= 250).all(axis=2).any()
+    calls = [
+        call for call in khatt_renderer.call_args_list if "size" in call.kwargs and "color" in call.kwargs
+    ]
+    assert len(calls) == 1
+    assert Path(calls[0].kwargs["font"]).name == "NotoSansDevanagari-Regular.ttf"
+
+
+@pytest.mark.filterwarnings("error::khatt.UnsupportedCharacterWarning")
+@pytest.mark.parametrize("overrides", STYLES, ids=STYLE_IDS)
+def test_arabic_and_hindi_separate_cues_both_render(overrides):
+    frames, khatt_renderer = _render_cues(
+        ["مرحبا بالعالم", HINDI_SAMPLE], frame_times=[0.5, 1.5], **overrides
+    )
+    assert (frames[0] >= 250).all(axis=2).any()  # Arabic cue rendered
+    assert (frames[1] >= 250).all(axis=2).any()  # Hindi cue rendered (not blank)
+    calls = [
+        call for call in khatt_renderer.call_args_list if "size" in call.kwargs and "color" in call.kwargs
+    ]
+    assert len(calls) == 2
+
+
+@pytest.mark.filterwarnings("error::khatt.UnsupportedCharacterWarning")
+def test_arabic_and_hindi_in_same_cue_both_render():
+    mixed = "مرحبا इतिहास"
+    assert vd.subtitle_font_supports_text(DEFAULT_FONT, mixed)
+    mixed_clip = subtitle_shaping.text_clip(
+        TextClip, text=mixed, font=DEFAULT_FONT, font_size=80, color="white"
+    )
+    arabic_only = subtitle_shaping.text_clip(
+        TextClip, text="مرحبا", font=DEFAULT_FONT, font_size=80, color="white"
+    )
+    hindi_only = subtitle_shaping.text_clip(
+        TextClip, text="इतिहास", font=DEFAULT_FONT, font_size=80, color="white"
+    )
+    assert ink_width(mixed_clip) > ink_width(arabic_only)
+    assert ink_width(mixed_clip) > ink_width(hindi_only)
