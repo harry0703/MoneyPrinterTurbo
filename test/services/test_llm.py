@@ -770,6 +770,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(airub.requires_api_key)
         self.assertEqual(airub.api_key_url, "https://airub.ru/cabinet/keys")
         self.assertEqual(airub.model_docs_url, "https://airub.ru/models")
+        infer = get_llm_provider("infer")
+        self.assertEqual(infer.default_model, "infer/gpt-6.2-sol:low-cost")
+        self.assertEqual(infer.default_base_url, "https://infer.flow7.org/v1")
+        self.assertEqual(infer.adapter, "openai_compatible")
+        self.assertTrue(infer.requires_api_key)
+        self.assertEqual(infer.api_key_url, "https://infer.flow7.org/app#/keys")
+        self.assertEqual(infer.model_docs_url, "https://infer.flow7.org/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -858,6 +865,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "brocoding",
                 "inference_net",
                 "airub",
+                "infer",
                 "ollama",
                 "claude_code",
                 "oneapi",
@@ -1250,6 +1258,69 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\npollinations")
+
+    def test_infer_requires_its_own_api_key(self):
+        """Infer 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "infer",
+                "infer_api_key": "",
+                "infer_base_url": "",
+                "infer_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_infer_uses_default_base_url_and_model_id(self):
+        """Infer 使用默认地址，模型 ID（含线路后缀）原样发送。"""
+        config.app.update(
+            {
+                "llm_provider": "infer",
+                "infer_api_key": "infer-test-key",
+                "infer_base_url": "",
+                "infer_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\ninfer")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="infer-test-key",
+            base_url="https://infer.flow7.org/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "infer/gpt-6.2-sol:low-cost",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\ninfer")
 
     def test_anthropic_uses_openai_compatible_chat_completions(self):
         """Claude 走 Anthropic 的 OpenAI 兼容端点，不需要额外适配器分支。"""

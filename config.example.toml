@@ -597,6 +597,14 @@ airub_api_key = ""
 airub_base_url = ""
 airub_model_name = ""
 
+# Infer, a prepaid OpenAI-compatible API for GPT, Claude, Gemini and Grok models. The model ID suffix picks the route: :low-cost, :balanced and :stable are discounted routes, :official is the lab's own API.
+# API key: https://infer.flow7.org/app#/keys
+# Model list: https://infer.flow7.org/models
+# Docs: https://infer.flow7.org/docs
+infer_api_key = ""
+infer_base_url = ""
+infer_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

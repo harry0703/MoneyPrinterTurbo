@@ -381,6 +381,8 @@
     "llm_provider_tips.inference_net": "##### Inference.net 配置说明\n- **API Key**: 登录后在 [Inference.net API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `moonshotai/kimi-k3.1-pro`、`glm-5.3` 和 `glm-5.3-flash`\n\nInference.net 提供兼容 OpenAI 接口的推理 API，支持开源及托管模型。接口说明见 [Inference.net 文档](https://inference.net/docs)。",
     "llm_provider_label.airub": "airub",
     "llm_provider_tips.airub": "##### airub 配置说明\n- **API Key**: 登录后在 [airub API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `claude-sonnet-5-5`、`gemini-4-argon` 和 `grok-4.7`\n\nairub 是可在俄罗斯使用、兼容 OpenAI 接口的模型网关，一个 API Key 可调用 GPT、Claude、Gemini、Grok 等模型，以卢布付款（银行卡、SBP，企业可对公转账）。接口说明见 [airub 文档](https://airub.ru/docs)。",
+    "llm_provider_label.infer": "Infer",
+    "llm_provider_tips.infer": "##### Infer 配置说明\n- **API Key**: 登录后在 [Infer API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `infer/claude-opus-5-5:low-cost`\n\nInfer 是预付费、兼容 OpenAI 接口的模型 API，可调用 GPT、Claude、Gemini、Grok 等模型，按 token 从同一钱包余额计费。模型 ID 的后缀用于选择线路：`:low-cost`、`:balanced`、`:stable` 为折扣线路，`:official` 为模型厂商的官方 API。接口说明见 [Infer 文档](https://infer.flow7.org/docs)。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",
