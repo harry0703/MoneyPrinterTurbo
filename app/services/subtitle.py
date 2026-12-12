@@ -370,6 +370,12 @@ def _end_of_script_line_in_cue(
     return end, False
 
 
+def _split_cue_times(timing):
+    # The SRT writer accepts both spaces and tabs around the timing arrow.
+    start, end = timing.split("-->", 1)
+    return start.strip(), end.strip()
+
+
 def _srt_time_to_seconds(value):
     hours, minutes, seconds = value.strip().replace(",", ".").split(":")
     return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
@@ -394,7 +400,7 @@ def _cut_cues(subtitle_items, first, last, cut_at):
 
     number, times, text = subtitle_items[index]
     text = text.strip()
-    start, end = times.split(" --> ")
+    start, end = _split_cue_times(times)
     position = min(max(cut_at - offset, 0), len(text))
     rest = text[position:].strip()
     if not rest:
@@ -450,8 +456,7 @@ def _align(script_lines, subtitle_items, cut_cues):
             subtitle_index += 1
         else:
             combined_subtitle = subtitle_line
-            start_time = subtitle_items[subtitle_index][1].split(" --> ")[0]
-            end_time = subtitle_items[subtitle_index][1].split(" --> ")[1]
+            start_time, end_time = _split_cue_times(subtitle_items[subtitle_index][1])
             next_subtitle_index = subtitle_index + 1
 
             while next_subtitle_index < len(subtitle_items):
@@ -460,7 +465,7 @@ def _align(script_lines, subtitle_items, cut_cues):
                     script_line, combined_subtitle + " " + next_subtitle
                 ) > similarity(script_line, combined_subtitle):
                     combined_subtitle += " " + next_subtitle
-                    end_time = subtitle_items[next_subtitle_index][1].split(" --> ")[1]
+                    _, end_time = _split_cue_times(subtitle_items[next_subtitle_index][1])
                     next_subtitle_index += 1
                 else:
                     break
