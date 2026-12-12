@@ -35,6 +35,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("wavespeed", "ai_video", "WaveSpeed", "wavespeed_api_keys"),
     MaterialProviderSpec("muapi", "ai_video", "MuAPI"),
     MaterialProviderSpec("useapi", "ai_video", "useapi.net AI Video", label_key="useapi.net AI Video"),
+    MaterialProviderSpec("yir", "ai_video", "Yir AI Video", label_key="Yir AI Video"),
     MaterialProviderSpec(
         "openai_image", "ai_image", "OpenAI-compatible Image API",
         label_key="OpenAI Compatible Text-to-Image",
