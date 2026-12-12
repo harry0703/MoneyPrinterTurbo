@@ -597,6 +597,14 @@ airub_api_key = ""
 airub_base_url = ""
 airub_model_name = ""
 
+# bf16.ai, an OpenAI-compatible gateway for video scripts and stock footage search terms.
+# API key: https://bf16.ai/dashboard/keys
+# Model list: https://bf16.ai/models
+# Docs: https://bf16.ai/docs
+bf16_api_key = ""
+bf16_base_url = ""
+bf16_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
