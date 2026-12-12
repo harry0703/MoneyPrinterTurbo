@@ -826,6 +826,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(beatapi.requires_api_key)
         self.assertEqual(beatapi.api_key_url, "https://beatapi.io/dashboard/apikeys")
         self.assertEqual(beatapi.model_docs_url, "https://docs.beatapi.io/text-api")
+        aigrow = get_llm_provider("aigrow")
+        self.assertEqual(aigrow.default_model, "claude-haiku-5.5")
+        self.assertEqual(aigrow.default_base_url, "https://aigrow.gg/v1")
+        self.assertEqual(aigrow.adapter, "openai_compatible")
+        self.assertTrue(aigrow.requires_api_key)
+        self.assertEqual(aigrow.api_key_url, "https://aigrow.gg/dashboard/api")
+        self.assertEqual(aigrow.model_docs_url, "https://aigrow.gg/v1/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -924,6 +931,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "atlara",
                 "hopscotch",
                 "beatapi",
+                "aigrow",
                 "ollama",
                 "claude_code",
                 "oneapi",
@@ -2348,6 +2356,29 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(arguments["api_key"], "fixture-key")
         self.assertEqual(arguments["base_url"], "https://api.kunavo.com/v1")
         self.assertEqual(arguments["model_name"], "claude-haiku-4-5")
+
+    def test_aigrow_uses_its_own_key_and_chat_defaults(self):
+        settings = {
+            "llm_provider": "aigrow",
+            "openai_api_key": "unrelated-key",
+            "aigrow_base_url": "",
+            "aigrow_model_name": "",
+        }
+        with patch.object(openai_adapter, "generate", return_value="OK") as generate:
+            error = llm._generate_response("Write a script", app_config=settings)
+            self.assertIn("api_key is not set", error)
+            generate.assert_not_called()
+
+            settings["aigrow_api_key"] = "fixture-key"
+            result = llm._generate_response("Write a script", app_config=settings)
+
+        self.assertEqual(result, "OK")
+        generate.assert_called_once()
+        arguments = generate.call_args.kwargs
+        self.assertEqual(arguments["adapter"], "openai_compatible")
+        self.assertEqual(arguments["api_key"], "fixture-key")
+        self.assertEqual(arguments["base_url"], "https://aigrow.gg/v1")
+        self.assertEqual(arguments["model_name"], "claude-haiku-5.5")
 
     def test_api_route_provider_uses_openai_compatible_client(self):
         """
