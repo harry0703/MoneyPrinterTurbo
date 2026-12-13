@@ -770,6 +770,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(airub.requires_api_key)
         self.assertEqual(airub.api_key_url, "https://airub.ru/cabinet/keys")
         self.assertEqual(airub.model_docs_url, "https://airub.ru/models")
+        bf16 = get_llm_provider("bf16")
+        self.assertEqual(bf16.default_model, "qwen/qwen4-35b-a3b-uncensored")
+        self.assertEqual(bf16.default_base_url, "https://api.bf16.ai/v1")
+        self.assertEqual(bf16.adapter, "openai_compatible")
+        self.assertTrue(bf16.requires_api_key)
+        self.assertEqual(bf16.api_key_url, "https://bf16.ai/dashboard/keys")
+        self.assertEqual(bf16.model_docs_url, "https://bf16.ai/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -858,6 +865,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "brocoding",
                 "inference_net",
                 "airub",
+                "bf16",
                 "ollama",
                 "claude_code",
                 "oneapi",
