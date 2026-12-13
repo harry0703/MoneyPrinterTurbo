@@ -120,6 +120,44 @@ def direction_mark(text: str) -> str:
     return RLM if is_rtl_paragraph(text) else LRM
 
 
+def _prepare_khatt_text(text: str | None) -> str:
+    """在混合方向行中保护 LTR 附标，避免被 khatt 并入相邻的 RTL 分段。
+
+    khatt 在拆分视觉方向段时，若非 RTL 组合标记（如天城文的 ``ै``、``े``）
+    处于空白、标点或行尾之前且同行另一侧存在 RTL 字符，会被归入相邻的 RTL
+    分段并因字体不含该附标而被丢弃。在这样的附标簇末尾补一个 LRM（U+200E）
+    可让它留在所属 LTR 分段内，同时不改变视觉词序，也不影响纯 RTL 或纯 LTR 文本。
+    """
+    if not text or not _has_rtl_chars(text):
+        return text or ""
+    lines: list[str] = []
+    for line in text.splitlines(keepends=True):
+        if not _has_rtl_chars(line):
+            lines.append(line)
+            continue
+        buf: list[str] = []
+        in_ltr = False
+        length = len(line)
+        for index, char in enumerate(line):
+            buf.append(char)
+            direction = unicodedata.bidirectional(char)
+            if direction in ("L", "EN", "AN"):
+                in_ltr = char != LRM
+            elif direction == "NSM":
+                if in_ltr:
+                    next_char = line[index + 1] if index + 1 < length else ""
+                    next_dir = unicodedata.bidirectional(next_char) if next_char else ""
+                    if next_char != LRM and next_dir not in ("NSM", "BN", "L", "EN", "AN"):
+                        buf.append(LRM)
+                        in_ltr = False
+            elif direction == "BN" and char not in (LRM, RLM):
+                continue
+            else:
+                in_ltr = False
+        lines.append("".join(buf))
+    return "".join(lines)
+
+
 def _bundled_devanagari_font_dirs() -> list[Path]:
     return [paths.resource_directory("fonts")]
 
@@ -189,8 +227,9 @@ def resolve_font(font_path: str, text: str) -> tuple[str, bool]:
     只在所选字体缺少阿拉伯字母或天城文字形时才回退；缺少的若只是表情符号等
     其他字符，保持用户选择的字体，由 khatt 按原有方式跳过并给出警告。
     """
+    prepared = _prepare_khatt_text(text)
     try:
-        missing = khatt.missing_characters(text, font_path)
+        missing = khatt.missing_characters(prepared, font_path)
     except (KeyError, ValueError) as exc:
         # 字体文件不存在或 khatt 无法读取时，仍然保证字幕可读。
         if any(_is_devanagari_char(char) for char in text) and not any(
@@ -224,9 +263,10 @@ def cue_font(shaped_font: str, font_path: str, text: str) -> str:
     空白或使用不匹配的行高。混合字幕仍以 ``shaped_font`` 为主字体并由
     :func:`fallback_fonts` 补全缺失文字。
     """
+    prepared = _prepare_khatt_text(text)
     if any(_is_arabic_char(char) for char in text):
         try:
-            missing = khatt.missing_characters(text, shaped_font)
+            missing = khatt.missing_characters(prepared, shaped_font)
         except (KeyError, ValueError):
             missing = []
         if not any(_is_arabic_char(char) for char in missing):
@@ -264,10 +304,11 @@ def fallback_fonts(
             fallbacks.append(font_path)
 
     if text:
+        prepared = _prepare_khatt_text(text)
         covered = [shaped_font, *fallbacks]
         try:
             remaining = khatt.missing_characters(
-                text, covered[0], fallback_fonts=covered[1:]
+                prepared, covered[0], fallback_fonts=covered[1:]
             )
         except (KeyError, ValueError):
             remaining = []
@@ -326,7 +367,9 @@ def video_font(font_path: str, subtitles: Iterable[str]) -> str:
                 f"subtitle font has no Devanagari glyphs, using {Path(devanagari_fonts[0]).name} "
                 f"for Devanagari subtitles: {font_path}"
             )
-    skipped = khatt.missing_characters(text, font, fallback_fonts=fallbacks)
+    skipped = khatt.missing_characters(
+        _prepare_khatt_text(text), font, fallback_fonts=fallbacks
+    )
     if skipped:
         # 例如表情符号：后备字体和所选字体都没有这些字形，绘制时会被跳过。
         logger.warning(
@@ -340,7 +383,9 @@ def supports_text(font_path: str, text: str) -> bool:
     """实际绘制 ``text`` 的字体（必要时为后备字体加所选字体）能否画出其中全部字符。"""
     font, _ = resolve_font(font_path, text)
     return not khatt.missing_characters(
-        text, font, fallback_fonts=fallback_fonts(font, font_path, text=text)
+        _prepare_khatt_text(text),
+        font,
+        fallback_fonts=fallback_fonts(font, font_path, text=text),
     )
 
 
@@ -349,7 +394,10 @@ def text_width(
 ) -> int:
     """按整形后的实际字形测量单行文本宽度（像素）；``fallbacks`` 见 :func:`fallback_fonts`。"""
     left, _, right, _ = khatt.text_bbox(
-        text, font=font_path, size_px=int(font_size), fallback_fonts=list(fallbacks)
+        _prepare_khatt_text(text),
+        font=font_path,
+        size_px=int(font_size),
+        fallback_fonts=list(fallbacks),
     )
     return right - left
 
@@ -373,6 +421,6 @@ def text_clip(native, *, shaped_font: str | None = None, **kwargs):
         else cue_font(shaped_font, font, text)
     )
     return ShapedTextClip(
-        **{**kwargs, "font": active_font},
+        **{**kwargs, "text": _prepare_khatt_text(text), "font": active_font},
         fallback_fonts=fallback_fonts(active_font, font, text=text),
     )

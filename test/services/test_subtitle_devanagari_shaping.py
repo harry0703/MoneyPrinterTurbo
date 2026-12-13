@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import functools
 import tempfile
+import tomllib
 from pathlib import Path
 from unittest.mock import patch
 
@@ -50,6 +51,10 @@ def ink_box(clip):
 def ink_width(clip):
     left, _, right, _ = ink_box(clip)
     return right - left
+
+
+def ink_pixels(clip):
+    return int((clip.mask.get_frame(0) > 0.5).sum())
 
 
 @pytest.mark.parametrize(
@@ -340,3 +345,61 @@ def test_arabic_and_hindi_in_same_cue_both_render():
     )
     assert ink_width(mixed_clip) > ink_width(arabic_only)
     assert ink_width(mixed_clip) > ink_width(hindi_only)
+
+
+@pytest.mark.filterwarnings("error::khatt.UnsupportedCharacterWarning")
+@pytest.mark.parametrize(
+    ("with_mark", "without_mark"),
+    [
+        ("مرحبا है", "مرحبا ह"),
+        ("مرحبا नमस्ते", "مرحبا नमस्त"),
+        ("नमस्ते مرحبا", "नमस्त مرحبا"),
+        ("مرحبا है!", "مرحبا ह!"),
+        ("مرحبا मैं", "مرحبا म"),
+    ],
+)
+def test_arabic_and_hindi_trailing_vowel_marks_in_same_line_are_not_dropped(
+    with_mark, without_mark
+):
+    assert vd.subtitle_font_supports_text(DEFAULT_FONT, with_mark)
+    marked = subtitle_shaping.text_clip(
+        TextClip, text=with_mark, font=DEFAULT_FONT, font_size=100, color="white"
+    )
+    plain = subtitle_shaping.text_clip(
+        TextClip, text=without_mark, font=DEFAULT_FONT, font_size=100, color="white"
+    )
+    # Trailing Devanagari vowel marks (ै/े) sit above the headline and add ink.
+    assert ink_box(marked)[1] < ink_box(plain)[1]
+    assert ink_pixels(marked) > ink_pixels(plain)
+
+
+@pytest.mark.filterwarnings("error::khatt.UnsupportedCharacterWarning")
+@pytest.mark.parametrize("overrides", STYLES, ids=STYLE_IDS)
+def test_arabic_and_hindi_trailing_marks_in_same_cue_through_generate_video(overrides):
+    messages = []
+    sink = logger.add(lambda message: messages.append(str(message)), level="WARNING")
+    try:
+        frames, _ = _render_cues(
+            ["مرحبا है", "مرحبا नमस्ते"], frame_times=[0.5, 1.5], **overrides
+        )
+    finally:
+        logger.remove(sink)
+    assert (frames[0] >= 250).all(axis=2).any()
+    assert (frames[1] >= 250).all(axis=2).any()
+    assert not any("skipped" in msg for msg in messages)
+
+
+def test_noto_devanagari_ofl_license_is_bundled_and_packaged():
+    license_path = FONT_DIR / "NotoSansDevanagari-OFL.txt"
+    assert license_path.is_file()
+    license_text = license_path.read_text(encoding="utf-8")
+    assert "Copyright 2022 The Noto Project Authors" in license_text
+    assert "SIL OPEN FONT LICENSE Version 1.1" in license_text
+
+    pyproject = tomllib.loads((Path(__file__).resolve().parents[2] / "pyproject.toml").read_text(encoding="utf-8"))
+    targets = pyproject["tool"]["hatch"]["build"]["targets"]
+    assert (
+        targets["wheel"]["force-include"]["resource/fonts/NotoSansDevanagari-OFL.txt"]
+        == "app/_assets/resource/fonts/NotoSansDevanagari-OFL.txt"
+    )
+    assert "/resource/fonts/NotoSansDevanagari-OFL.txt" in targets["sdist"]["include"]
