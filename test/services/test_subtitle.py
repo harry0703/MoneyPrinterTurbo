@@ -420,6 +420,36 @@ class TestSubtitleService(unittest.TestCase):
         self.assertEqual(items[0][1], "00:00:00,100 --> 00:00:02,000")
         self.assertEqual(items[0][2], "Hello world")
 
+    def test_correct_merges_cues_with_tabs_around_timing_arrows(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text(
+                "1\n00:00:00,100\t-->\t00:00:01,000\nHello\n\n"
+                "2\n00:00:01,000  -->\t00:00:02,000\nworld\n\n",
+                encoding="utf-8",
+            )
+            subtitle.correct(str(path), "Hello world")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [(1, "00:00:00,100 --> 00:00:02,000", "Hello world")],
+            )
+
+    def test_correct_splits_a_cue_with_tabs_around_the_timing_arrow(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text(
+                "1\n00:00:00,000\t-->\t00:00:02,200\nHello world\n\n",
+                encoding="utf-8",
+            )
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, "00:00:00,000 --> 00:00:01,000", "Hello"),
+                    (2, "00:00:01,000 --> 00:00:02,200", "World"),
+                ],
+            )
+
     def test_correct_removes_transcription_after_script_ends(self):
         """Whisper's trailing hallucinations must not appear as final captions."""
         original_srt = (
