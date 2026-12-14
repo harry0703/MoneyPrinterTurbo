@@ -47,9 +47,10 @@ def test_settings_defaults_overrides_and_connection_button(language):
         assert values.get("apinebula_model_name", "") == ""
         assert values.get("apinebula_base_url", "") == ""
         tips = "\n".join(item.value for item in app.markdown)
-        assert "https://apinebula.ai/ref/luDuqJIb" in tips
+        assert "](https://apinebula.ai/)" in tips
         assert "https://apinebula.ai/zh/pricing" in tips
-        assert "gpt-6.1-sol" in tips and "MPT" in tips
+        assert "gpt-6.1-sol" in tips and "**MPT**" not in tips
+        assert "apinebula.ai/ref/" not in tips
         assert "{default_" not in tips
         if language == "de":
             assert "APINEBULA Configuration" not in tips
