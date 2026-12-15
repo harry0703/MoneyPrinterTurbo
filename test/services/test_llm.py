@@ -777,6 +777,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(bf16.requires_api_key)
         self.assertEqual(bf16.api_key_url, "https://bf16.ai/dashboard/keys")
         self.assertEqual(bf16.model_docs_url, "https://bf16.ai/models")
+        kunavo = get_llm_provider("kunavo")
+        self.assertEqual(kunavo.default_model, "claude-haiku-4-5")
+        self.assertEqual(kunavo.default_base_url, "https://api.kunavo.com/v1")
+        self.assertEqual(kunavo.adapter, "openai_compatible")
+        self.assertTrue(kunavo.requires_api_key)
+        self.assertEqual(kunavo.api_key_url, "https://kunavo.com/app/keys")
+        self.assertEqual(kunavo.model_docs_url, "https://kunavo.com/models")
         ruapi = get_llm_provider("ruapi")
         self.assertEqual(ruapi.default_model, "deepseek-flash")
         self.assertEqual(ruapi.default_base_url, "https://www.ruapi.ai/v1")
@@ -873,6 +880,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "inference_net",
                 "airub",
                 "bf16",
+                "kunavo",
                 "ruapi",
                 "ollama",
                 "claude_code",
@@ -1908,6 +1916,28 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nopenrouter")
+
+    def test_kunavo_uses_its_own_key_and_chat_defaults(self):
+        settings = {
+            "llm_provider": "kunavo",
+            "openai_api_key": "unrelated-key",
+            "kunavo_base_url": "",
+            "kunavo_model_name": "",
+        }
+        with patch.object(openai_adapter, "generate", return_value="OK") as generate:
+            error = llm._generate_response("Write a script", app_config=settings)
+            self.assertIn("api_key is not set", error)
+            generate.assert_not_called()
+
+            settings["kunavo_api_key"] = "fixture-key"
+            result = llm._generate_response("Write a script", app_config=settings)
+
+        self.assertEqual(result, "OK")
+        generate.assert_called_once()
+        arguments = generate.call_args.kwargs
+        self.assertEqual(arguments["api_key"], "fixture-key")
+        self.assertEqual(arguments["base_url"], "https://api.kunavo.com/v1")
+        self.assertEqual(arguments["model_name"], "claude-haiku-4-5")
 
     def test_api_route_provider_uses_openai_compatible_client(self):
         """

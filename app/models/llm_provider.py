@@ -53,6 +53,7 @@ from app.providers.llm.definitions import (
     inference_net,
     airub,
     bf16,
+    kunavo,
     ruapi,
     ollama,
     claude_code,
@@ -124,6 +125,7 @@ _PROVIDER_ENTRIES = (
     (inference_net.PROVIDER, "gateway"),
     (airub.PROVIDER, "gateway"),
     (bf16.PROVIDER, "gateway"),
+    (kunavo.PROVIDER, "gateway"),
     (ruapi.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
