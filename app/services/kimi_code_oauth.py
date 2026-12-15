@@ -166,13 +166,16 @@ def request_device_code(region: str) -> dict:
         headers=_identity_headers(),
         data={"client_id": client_id()},
         timeout=30,
+        allow_redirects=False,
     )
-    if response.status_code != 200:
-        raise ValueError(
-            f"kimi_code: device code request failed "
-            f"({response.status_code}): {response.text[:300]}"
-        )
-    data = _json_or_raise(response, "device authorization")
+    try:
+        if response.status_code != 200:
+            raise ValueError(
+                f"kimi_code: device code request failed (HTTP {response.status_code})"
+            )
+        data = _json_or_raise(response, "device authorization")
+    finally:
+        response.close()
     for field in ("device_code", "user_code", "verification_uri_complete"):
         if not data.get(field):
             raise ValueError(f"kimi_code: device authorization missing '{field}'")
@@ -182,12 +185,15 @@ def request_device_code(region: str) -> dict:
 
 def _json_or_raise(response, what: str) -> dict:
     try:
-        return response.json()
+        data = response.json()
     except ValueError:
         raise ValueError(
             f"kimi_code: {what} returned a non-JSON response "
-            f"(HTTP {response.status_code}): {response.text[:200]}"
+            f"(HTTP {response.status_code})"
         ) from None
+    if not isinstance(data, dict):
+        raise ValueError(f"kimi_code: {what} returned an invalid response")
+    return data
 
 
 def poll_token(region: str, device_code: str) -> dict:
@@ -210,9 +216,16 @@ def poll_token(region: str, device_code: str) -> dict:
             "grant_type": "urn:ietf:params:oauth:grant-type:device_code",
         },
         timeout=30,
+        allow_redirects=False,
     )
-    data = _json_or_raise(response, "token endpoint")
-    if data.get("access_token"):
+    try:
+        status = response.status_code
+        if 300 <= status < 400:
+            raise ValueError(f"kimi_code: token request rejected redirect (HTTP {status})")
+        data = _json_or_raise(response, "token endpoint")
+    finally:
+        response.close()
+    if status == 200 and isinstance(data.get("access_token"), str) and data["access_token"].strip():
         return data
     error = data.get("error", "")
     if error == "authorization_pending":
@@ -225,32 +238,44 @@ def poll_token(region: str, device_code: str) -> dict:
         return {"expired": True}
     if error == "access_denied":
         return {"denied": True}
-    raise ValueError(
-        f"kimi_code: token request failed: "
-        f"{data.get('error_description') or data.get('error') or data}"
-    )
+    # Never include arbitrary OAuth response bodies or echoed device codes.
+    raise ValueError(f"kimi_code: token request failed (HTTP {status})")
 
 
-def _refresh(region: str, refresh_token: str) -> dict:
+def _refresh(region: str, refresh_token: str, *, timeout: float = 30) -> dict:
     url = f"{_REGIONS[region]['auth_base']}/api/oauth/token"
-    response = trace_http_call(
-        "POST", requests.post,
-        url,
-        headers=_identity_headers(),
-        data={
-            "client_id": client_id(),
-            "refresh_token": refresh_token,
-            "grant_type": "refresh_token",
-        },
-        timeout=30,
-    )
-    data = _json_or_raise(response, "token refresh")
-    if not data.get("access_token"):
-        raise ValueError(
-            f"kimi_code: token refresh failed: "
-            f"{data.get('error_description') or data.get('error') or data}"
+    try:
+        response = trace_http_call(
+            "POST", requests.post,
+            url,
+            headers=_identity_headers(),
+            data={
+                "client_id": client_id(),
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+            timeout=timeout,
+            allow_redirects=False,
         )
-    return data
+    except requests.RequestException as error:
+        # Network exceptions may echo credentials or the request body.
+        raise ValueError(
+            f"kimi_code: token refresh failed ({type(error).__name__})"
+        ) from None
+    try:
+        if response.status_code != 200:
+            raise ValueError(
+                f"kimi_code: token refresh failed (HTTP {response.status_code})"
+            )
+        try:
+            data = response.json()
+        except ValueError:
+            raise ValueError("kimi_code: token refresh failed (invalid JSON)") from None
+        if not isinstance(data, dict) or not isinstance(data.get("access_token"), str) or not data["access_token"].strip():
+            raise ValueError("kimi_code: token refresh failed (missing access token)")
+        return data
+    finally:
+        response.close()
 
 
 def store_token_bundle(
@@ -308,20 +333,26 @@ def authorized_region() -> str:
         return str(_cfg(_K_REGION, "") or "")
 
 
-def get_valid_access_token() -> str:
-    """返回有效 token；串行续期，并拒绝在登录／断开之后返回的旧响应。"""
+def get_valid_credentials(*, deadline: float | None = None) -> tuple[str, str]:
+    """一起返回有效 token 和签发区域，避免换号时混用两份凭证状态。"""
     with _credentials_lock:
         access = str(_cfg(_K_ACCESS, "")).strip()
         expires_at = float(_cfg(_K_EXPIRES_AT, 0) or 0)
         if access and time.time() < expires_at - _EXPIRY_MARGIN_SECONDS:
-            return access
-    with _refresh_lock:
+            return access, str(_cfg(_K_REGION, "") or "")
+    if deadline is None:
+        _refresh_lock.acquire()
+    else:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0 or not _refresh_lock.acquire(timeout=remaining):
+            raise TimeoutError("kimi_code: token refresh budget exhausted")
+    try:
         # 排队期间可能已有请求续期，因此重新读取完整凭据状态。
         with _credentials_lock:
             access = str(_cfg(_K_ACCESS, "")).strip()
             expires_at = float(_cfg(_K_EXPIRES_AT, 0) or 0)
             if access and time.time() < expires_at - _EXPIRY_MARGIN_SECONDS:
-                return access
+                return access, str(_cfg(_K_REGION, "") or "")
             refresh = str(_cfg(_K_REFRESH, "")).strip()
             if not refresh:
                 raise ValueError(
@@ -331,14 +362,22 @@ def get_valid_access_token() -> str:
             region = str(_cfg(_K_REGION, "") or "china")
             generation = _authorization_generation
         logger.info("kimi_code: refreshing access token")
-        payload = _refresh(region, refresh)
+        if deadline is None:
+            payload = _refresh(region, refresh)
+        else:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError("kimi_code: token refresh budget exhausted")
+            payload = _refresh(region, refresh, timeout=min(30, remaining))
         store_token_bundle(
             region,
             payload,
             expected_generation=generation,
             expected_refresh_token=refresh,
         )
-        return payload["access_token"]
+        return payload["access_token"], region
+    finally:
+        _refresh_lock.release()
 
 
 def coerce_timeout(value) -> float:

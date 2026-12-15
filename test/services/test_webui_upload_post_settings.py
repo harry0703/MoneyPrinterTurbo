@@ -28,12 +28,17 @@ def test_webui_upload_post_setup_guide_links_to_required_pages():
         app.session_state["settings_dialog_target_tab"] = "publish"
         app.run()
 
-        setup_guide = next(
+        setup_guides = [
             item
-            for item in app.info
+            for item in app.markdown
             if "https://app.upload-post.com/api-keys" in item.value
+        ]
+        assert len(setup_guides) == 2
+        assert all("https://app.upload-post.com/manage-users" in item.value for item in setup_guides)
+        assert any(
+            "Username" in item.value and "https://app.upload-post.com/manage-users" in item.value
+            for item in app.caption
         )
-        assert "https://app.upload-post.com/manage-users" in setup_guide.value
 
 
 def test_webui_upload_post_checkboxes_stay_decoupled():

@@ -1,8 +1,11 @@
 import math
 from unittest.mock import patch
 
+import requests
+
 import pytest
 
+from app.providers.tts import siliconflow
 from app.services import voice
 
 
@@ -35,9 +38,9 @@ def test_siliconflow_gain_is_decibels_for_linear_volume(
 
     with (
         patch.dict(voice.config.siliconflow, {"api_key": "test-key"}),
-        patch.object(voice.requests, "post", side_effect=fake_post),
+        patch.object(requests, "post", side_effect=fake_post),
     ):
-        voice.siliconflow_tts(
+        siliconflow.siliconflow_tts(
             "hello",
             "FunAudioLLM/CosyVoice2-0.5B",
             "FunAudioLLM/CosyVoice2-0.5B:alex",
@@ -63,9 +66,9 @@ def test_siliconflow_speed_is_numeric_when_rate_is_null(
 
     with (
         patch.dict(voice.config.siliconflow, {"api_key": "test-key"}),
-        patch.object(voice.requests, "post", side_effect=fake_post),
+        patch.object(requests, "post", side_effect=fake_post),
     ):
-        voice.siliconflow_tts(
+        siliconflow.siliconflow_tts(
             "hello",
             "FunAudioLLM/CosyVoice2-0.5B",
             "FunAudioLLM/CosyVoice2-0.5B:alex",

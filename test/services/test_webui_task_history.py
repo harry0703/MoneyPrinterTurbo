@@ -1,69 +1,18 @@
-import ast
 import json
-import os
-import re
-from collections.abc import Mapping
-from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
 
-from app.models import const
-
-
-ROOT_DIR = Path(__file__).parent.parent.parent
-WEBUI_MAIN = ROOT_DIR / "webui" / "Main.py"
-TASK_HISTORY_HELPERS = {
-    "_find_final_task_video",
-    "_build_video_download_name",
-    "_build_restore_upload_requirements",
-    "_get_unmet_restore_upload_requirements",
-}
-TASK_HISTORY_CONSTANTS = {
-    "_FINAL_VIDEO_PATTERN",
-    "_DOWNLOAD_FILENAME_INVALID_PATTERN",
-    "_WINDOWS_RESERVED_FILENAMES",
-    "VOICE_MODE_TTS",
-    "VOICE_MODE_UPLOAD",
-    "VOICE_MODE_NONE",
-}
-
-
-def _load_task_history_helpers():
-    """
-    从 WebUI 入口中隔离加载不依赖 Streamlit 的任务历史纯函数。
-
-    直接导入 Main.py 会执行整套页面渲染。测试只编译目标常量和函数，既验证
-    合并后的真实实现，也避免为了单元测试重新拆出一个只有少量函数的生产模块。
-    """
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    selected_nodes = []
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id in TASK_HISTORY_CONSTANTS
-            for target in node.targets
-        ):
-            selected_nodes.append(node)
-        elif isinstance(node, ast.FunctionDef) and node.name in TASK_HISTORY_HELPERS:
-            selected_nodes.append(node)
-
-    namespace = {"os": os, "re": re, "Mapping": Mapping}
-    module = ast.fix_missing_locations(ast.Module(body=selected_nodes, type_ignores=[]))
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
-    return namespace
-
-
-TASK_HISTORY_NAMESPACE = _load_task_history_helpers()
-find_final_task_video = TASK_HISTORY_NAMESPACE["_find_final_task_video"]
-build_video_download_name = TASK_HISTORY_NAMESPACE["_build_video_download_name"]
-windows_reserved_filenames = TASK_HISTORY_NAMESPACE["_WINDOWS_RESERVED_FILENAMES"]
-build_restore_upload_requirements = TASK_HISTORY_NAMESPACE[
-    "_build_restore_upload_requirements"
-]
-get_unmet_restore_upload_requirements = TASK_HISTORY_NAMESPACE[
-    "_get_unmet_restore_upload_requirements"
-]
+from webui.features.tasks import history, restore
+from webui.features.tasks.history import (
+    _build_video_download_name as build_video_download_name,
+    _find_final_task_video as find_final_task_video,
+    _WINDOWS_RESERVED_FILENAMES as windows_reserved_filenames,
+)
+from webui.features.tasks.restore import (
+    _build_restore_upload_requirements as build_restore_upload_requirements,
+    _get_unmet_restore_upload_requirements as get_unmet_restore_upload_requirements,
+)
 
 
 def test_find_final_task_video_ignores_intermediate_files(tmp_path):
@@ -75,7 +24,7 @@ def test_find_final_task_video_ignores_intermediate_files(tmp_path):
     ):
         (tmp_path / file_name).touch()
 
-    assert find_final_task_video(str(tmp_path)) == ""
+    assert find_final_task_video(tmp_path.name, root=tmp_path.parent) == ""
 
 
 def test_find_final_task_video_returns_first_numbered_output(tmp_path):
@@ -84,7 +33,7 @@ def test_find_final_task_video_returns_first_numbered_output(tmp_path):
     (tmp_path / "final-2.mp4").touch()
     (tmp_path / "final-1.mp4").touch()
 
-    assert find_final_task_video(str(tmp_path)) == str(tmp_path / "final-1.mp4")
+    assert find_final_task_video(tmp_path.name, root=tmp_path.parent) == str(tmp_path / "final-1.mp4")
 
 
 def test_build_video_download_name_uses_subject_and_output_index():
@@ -231,41 +180,82 @@ def test_restore_requirements_allow_replacing_upload_with_other_voice_modes():
 
 
 @pytest.mark.parametrize("payload", [[], {"params": []}, {"script": []}])
-def test_history_scan_skips_non_object_script_payload(tmp_path, payload):
+def test_history_scan_skips_non_object_script_payload(tmp_path, payload, monkeypatch):
     """One malformed historical artifact must not break the task panel."""
     tasks_root = tmp_path / "tasks"
     task_dir = tasks_root / "broken-task"
     task_dir.mkdir(parents=True)
     (task_dir / "script.json").write_text(json.dumps(payload), encoding="utf-8")
 
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    selected = [
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name in {"_safe_load_task_script", "_scan_history_tasks"}
-    ]
-    namespace = {
-        "os": os,
-        "json": json,
-        "logger": MagicMock(),
-        "utils": SimpleNamespace(task_dir=lambda: str(tasks_root)),
-        "const": const,
-        "_find_final_task_video": lambda _task_path: "",
-    }
-    module = ast.fix_missing_locations(ast.Module(body=selected, type_ignores=[]))
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
+    monkeypatch.setattr(history, "utils", SimpleNamespace(task_dir=lambda: str(tasks_root)))
+    tasks = history._scan_history_tasks()
 
-    history = namespace["_scan_history_tasks"]()
-
-    assert len(history) == 1
-    assert history[0]["task_id"] == "broken-task"
-    assert history[0]["subject"] == "broken-task"
+    assert len(tasks) == 1
+    assert tasks[0]["task_id"] == "broken-task"
+    assert tasks[0]["subject"] == "broken-task"
 
 
 def test_find_final_task_video_ignores_directories_and_broken_links(tmp_path):
     (tmp_path / "final-1.mp4").mkdir()
     (tmp_path / "final-2.mp4").symlink_to(tmp_path / "missing.mp4")
-    assert find_final_task_video(str(tmp_path)) == ""
+    assert find_final_task_video(tmp_path.name, root=tmp_path.parent) == ""
     (tmp_path / "final-3.mp4").touch()
-    assert find_final_task_video(str(tmp_path)) == str(tmp_path / "final-3.mp4")
+    assert find_final_task_video(tmp_path.name, root=tmp_path.parent) == str(tmp_path / "final-3.mp4")
+
+
+def test_load_restore_payload_uses_saved_script_and_terms(tmp_path, monkeypatch):
+    root = tmp_path / "tasks"
+    task = root / "task-1"
+    task.mkdir(parents=True)
+    (task / "script.json").write_text(
+        json.dumps({
+            "params": {
+                "video_subject": "Saved subject",
+                "video_script": "old",
+                "video_terms": "old",
+                "video_source": "local",
+                "custom_audio_file": "/previous/audio.wav",
+            },
+            "script": "Generated script",
+            "search_terms": ["mountains", "river"],
+        }),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(restore, "utils", SimpleNamespace(task_dir=lambda: str(root)))
+    payload = restore._load_task_restore_payload("task-1")
+    assert payload["task_id"] == "task-1"
+    assert payload["subject"] == "Saved subject"
+    assert payload["params"]["video_script"] == "Generated script"
+    assert payload["params"]["video_terms"] == ["mountains", "river"]
+    assert build_restore_upload_requirements(payload["params"])["local_materials"]
+    assert build_restore_upload_requirements(payload["params"])["custom_audio"]
+
+
+def test_load_restore_payload_rejects_paths_outside_task_root(tmp_path, monkeypatch):
+    root = tmp_path / "tasks"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "script.json").write_text(
+        json.dumps({"params": {"video_subject": "not a task"}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(restore, "utils", SimpleNamespace(task_dir=lambda: str(root)))
+    assert restore._load_task_restore_payload("../outside") is None
+    assert restore._load_task_restore_payload(str(outside)) is None
+    assert restore._load_task_restore_payload("missing") is None
+    try:
+        (root / "linked-task").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        return
+    assert restore._load_task_restore_payload("linked-task") is None
+
+
+@pytest.mark.parametrize("params", [[], {"video_subject": "Invalid", "video_count": 0}])
+def test_load_restore_payload_rejects_invalid_params(tmp_path, monkeypatch, params):
+    task = tmp_path / "task-1"
+    task.mkdir()
+    (task / "script.json").write_text(
+        json.dumps({"params": params}), encoding="utf-8"
+    )
+    monkeypatch.setattr(restore, "utils", SimpleNamespace(task_dir=lambda: str(tmp_path)))
+    assert restore._load_task_restore_payload("task-1") is None

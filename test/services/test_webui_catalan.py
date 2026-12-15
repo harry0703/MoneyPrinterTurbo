@@ -6,7 +6,9 @@ from streamlit.testing.v1 import AppTest
 
 from app.config import config
 from app.services import state as sm
-from app.services import version_checker, voice
+from app.providers.tts import azure
+from app.services import version_checker
+from webui.features.audio import voice_select
 
 
 WEBUI_MAIN = Path(__file__).resolve().parents[2] / "webui" / "Main.py"
@@ -72,11 +74,21 @@ def test_catalan_language_switch_preserves_script_and_script_language(catalan_ap
 
 def test_catalan_builtin_voices_and_settings_dialog(catalan_app):
     """两种内置音色可供选择；设置弹窗可使用新语言正常打开。"""
-    assert set(voice.get_all_azure_voices(["ca-ES"])) >= {
+    assert set(azure.get_all_azure_voices(["ca-ES"])) >= {
         "ca-ES-EnricNeural-Male", "ca-ES-JoanaNeural-Female",
     }
     app = catalan_app
-    assert any("Joana" in option for item in app.selectbox for option in item.options)
+    # The enhanced picker now replaces the native selectbox. Check exactly the
+    # IDs, labels and selection supplied to the real component boundary.
+    with patch.object(
+        voice_select, "voice_selectbox", side_effect=lambda data, *_args, **_kwargs: (data["value"], False)
+    ) as picker:
+        app.run()
+    payload = picker.call_args.args[0]
+    assert payload["value"] == "ca-ES-JoanaNeural-Female"
+    options = {item["value"]: item for item in payload["options"]}
+    assert options["ca-ES-JoanaNeural-Female"]["label"] == "Joana"
+    assert options["ca-ES-EnricNeural-Male"]["label"] == "Enric"
     next(item for item in app.button if item.key == "open_settings_dialog_button").click().run()
     assert not app.exception
     assert any(tab.label == "Model de llenguatge" for tab in app.tabs)

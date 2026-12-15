@@ -12,9 +12,13 @@ from app.config import config
 from app.controllers.manager.memory_manager import InMemoryTaskManager
 from app.models import const
 from app.models.schema import VideoParams
+from app.providers.tts.registry import TTS_CONFIG_SECTIONS
 from app.services import state as sm
 from app.services import task as tm
-from app.services import aigei, codex_image, hiapi_video, jalapeno_video, modelflare_video, volcengine_seedance
+from app.services import (
+    aigei, codex_image, hiapi_video, infistar_video, jalapeno_video,
+    material_billing, modelflare_video, volcengine_seedance,
+)
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
 from app.utils.logging_utils import (
     format_log_record,
@@ -56,6 +60,8 @@ def _submission_signature(
     params, references, request, endpoint, preview, codex_image_context=None,
     aigei_charge_signature=None, modelflare_charge_signature=None,
     hiapi_video_settings=None,
+    infistar_charge_signature=None, material_charge_signature=None,
+    uploaded_audio_digests=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -64,11 +70,17 @@ def _submission_signature(
         # 两个标签页会为相同报价输入各自生成一个幂等 ID；它不是内容差异。
         # 保留账号、模型、输入行和报价版本，以首个已确认请求继续执行。
         request_inputs.pop("client_request_id", None)
+    params_identity = params.model_dump(mode="json", warnings=False)
+    if uploaded_audio_digests:
+        # 上传音频的 UUID 路径只用于隔离任务，查重依据实存内容及扩展名。
+        for field in ("custom_audio_file", "bgm_file"):
+            if params_identity[field] and (digest := uploaded_audio_digests.get(field)):
+                params_identity[field] = {"uploaded_audio": digest}
     payload = {
-        "params": params.model_dump(mode="json", warnings=False),
+        "params": params_identity,
         "settings": {
             name: config.snapshot_config_with_pending(getattr(config, name))
-            for name in ("app", "azure", "elevenlabs", "siliconflow", "chatterbox")
+            for name in dict.fromkeys(("app", *TTS_CONFIG_SECTIONS))
         },
         "references": [hashlib.sha256(value or b"").hexdigest() for value in references],
         "request": request_inputs,
@@ -84,6 +96,10 @@ def _submission_signature(
         payload["codex_image"] = asdict(codex_image_context)
     if aigei_charge_signature is not None:
         payload["aigei_charge_signature"] = aigei_charge_signature
+    if infistar_charge_signature is not None:
+        payload["infistar_charge_signature"] = infistar_charge_signature
+    if material_charge_signature is not None:
+        payload["material_charge_signature"] = material_charge_signature
     if modelflare_charge_signature is not None:
         payload["modelflare_charge_signature"] = modelflare_charge_signature
     if hiapi_video_settings is not None:
@@ -132,6 +148,8 @@ def _run_generation(
     aigei_charge_signature: str | None = None,
     modelflare_charge_signature: str | None = None,
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    infistar_charge_signature: str | None = None,
+    material_charge_signature: str | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -161,6 +179,14 @@ def _run_generation(
         # Provider、密钥等进程级配置，造成同一条视频前后使用不同设置。
         with config.runtime_config_lock():
             if (
+                material_charge_signature is not None
+                and material_charge_signature != material_billing.charge_signature(params.video_source)
+            ):
+                return tm._mark_task_failed(
+                    task_id, "preflight",
+                    f"{params.video_source}: material settings changed; review the settings and submit again",
+                )
+            if (
                 aigei_charge_signature is not None
                 and aigei_charge_signature != aigei.key_fingerprint(aigei.api_key())
             ):
@@ -168,6 +194,14 @@ def _run_generation(
                 return tm._mark_task_failed(
                     task_id, "preflight", str(error), details={"error_key": error.key}
                 )
+            if infistar_charge_signature is not None:
+                try:
+                    if infistar_charge_signature != infistar_video.charge_signature():
+                        raise infistar_video.InfistarVideoError(
+                            "Infistar billing settings changed; confirm the charge again"
+                        )
+                except infistar_video.InfistarVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
             if modelflare_charge_signature is not None:
                 try:
                     settings = modelflare_video.video_settings()
@@ -210,6 +244,7 @@ def _run_generation(
             progress=failure["progress"],
             failed_stage=failure["failed_stage"],
             error=failure["error"],
+            generation_finished_at=time.time(),
         )
         logger.exception(
             f"unexpected WebUI generation worker failure, "
@@ -243,6 +278,9 @@ def submit_generation(
     aigei_charge_signature: str | None = None,
     modelflare_charge_signature: str | None = None,
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    infistar_charge_signature: str | None = None,
+    material_charge_signature: str | None = None,
+    uploaded_audio_digests: dict[str, str] | None = None,
 ) -> str:
     """
     登记并提交 WebUI 视频生成任务，调用后立即返回。
@@ -297,6 +335,9 @@ def submit_generation(
         aigei_charge_signature,
         modelflare_charge_signature,
         hiapi_video_settings,
+        infistar_charge_signature,
+        material_charge_signature,
+        uploaded_audio_digests,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -319,6 +360,10 @@ def submit_generation(
             jalapeno_video_endpoint,
             codex_image_context,
             aigei_charge_signature=aigei_charge_signature,
+            **({"material_charge_signature": material_charge_signature}
+               if material_charge_signature is not None else {}),
+            **({"infistar_charge_signature": infistar_charge_signature}
+               if infistar_charge_signature is not None else {}),
             **({"modelflare_charge_signature": modelflare_charge_signature}
                if modelflare_charge_signature is not None else {}),
             **({"hiapi_video_settings": hiapi_video_settings}
@@ -347,6 +392,8 @@ def _enqueue_generation(
     aigei_charge_signature=None,
     modelflare_charge_signature=None,
     hiapi_video_settings=None,
+    infistar_charge_signature=None,
+    material_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -355,6 +402,13 @@ def _enqueue_generation(
         progress=0,
         video_subject=task_params.video_subject or task_params.video_script or task_id,
         generation_submitted_at=submitted_at,
+        generation_finished_at=None,
+        generation_skipped_stages=[
+            stage for stage, skipped in (
+                ("terms", task_params.video_source == "local"),
+                ("subtitle", not task_params.subtitle_enabled),
+            ) if skipped
+        ],
         generation_activity={"phase": "queued", "started_at": submitted_at,
                              "updated_at": submitted_at},
     )
@@ -375,6 +429,10 @@ def _enqueue_generation(
                if jalapeno_video_endpoint is not None else {}),
             **({"aigei_charge_signature": aigei_charge_signature}
                if aigei_charge_signature is not None else {}),
+            **({"material_charge_signature": material_charge_signature}
+               if material_charge_signature is not None else {}),
+            **({"infistar_charge_signature": infistar_charge_signature}
+               if infistar_charge_signature is not None else {}),
             **({"modelflare_charge_signature": modelflare_charge_signature}
                if modelflare_charge_signature is not None else {}),
             **({"hiapi_video_settings": hiapi_video_settings}
@@ -390,6 +448,7 @@ def _enqueue_generation(
             progress=0,
             failed_stage="scheduling",
             error=error,
+            generation_finished_at=time.time(),
         )
         logger.exception(
             f"failed to submit WebUI generation task, task_id={task_id}, error={exc}"

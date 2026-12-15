@@ -8,10 +8,13 @@ import os
 import re
 import shutil
 import sys
+
 from typing import TYPE_CHECKING, Any, Sequence
 from uuid import UUID, uuid4
 
 from loguru import logger
+
+from app.providers.material.registry import CLI_VIDEO_SOURCES
 
 if TYPE_CHECKING:
     from app.models.schema import MaterialInfo, VideoParams
@@ -34,30 +37,6 @@ _PIPELINE_STAGES = ("script", "terms", "audio", "subtitle", "materials", "video"
 _CUSTOM_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 _BATCH_FILE_MAX_BYTES = 1024 * 1024
 _BATCH_TASK_MAX_COUNT = 100
-# 单任务 argparse 和批量清单必须共享同一来源集合。此前两处手工维护导致
-# openai_image 只在单任务入口可用；集中定义后，新增 Provider 不会再次遗漏
-# 批量校验。这里仅包含 CLI 已公开支持的来源，不强行暴露 WebUI 专属流程。
-_CLI_VIDEO_SOURCES = (
-    "pexels",
-    "pixabay",
-    "coverr",
-    "aigei",
-    "wavespeed",
-    "volcengine_seedance",
-    "ofox",
-    "infistar",
-    "modelflare",
-    "hiapi",
-    "jalapeno",
-    "metaso_minimax",
-    "muapi",
-    "useapi",
-    "openai_image",
-    "codex_image",
-    "useapi_image",
-    "local",
-)
-
 
 class _CliHelpFormatter(
     argparse.ArgumentDefaultsHelpFormatter,
@@ -367,7 +346,7 @@ Batch manifests:
     material_group.add_argument(
         "--video-source",
         default="pexels",
-        choices=_CLI_VIDEO_SOURCES,
+        choices=CLI_VIDEO_SOURCES,
         help="video material provider; online providers require matching API keys in config.toml",
     )
     material_group.add_argument(
@@ -1290,9 +1269,9 @@ def _validate_batch_task_params(
     if not params.video_subject.strip() and not params.video_script.strip():
         raise ValueError("one of video_subject or video_script is required")
 
-    if params.video_source not in _CLI_VIDEO_SOURCES:
+    if params.video_source not in CLI_VIDEO_SOURCES:
         raise ValueError(
-            "video_source must be one of: " + ", ".join(_CLI_VIDEO_SOURCES)
+            "video_source must be one of: " + ", ".join(CLI_VIDEO_SOURCES)
         )
     for field_name, value in (
         ("video_aspect", params.video_aspect),

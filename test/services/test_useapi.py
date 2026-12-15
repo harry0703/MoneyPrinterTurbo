@@ -309,6 +309,7 @@ def test_submission_rejections_are_not_retried_and_token_is_redacted():
     [
         (requests.exceptions.ConnectionError("offline"), None),
         (requests.exceptions.ReadTimeout("slow captcha"), None),
+        (None, _response({"error": "request timeout"}, status_code=408)),
         (None, _response({"error": "bad gateway"}, status_code=502)),
         (None, _response({"error": "unavailable"}, status_code=503)),
         (None, _response({"jobid": ""}, status_code=201)),

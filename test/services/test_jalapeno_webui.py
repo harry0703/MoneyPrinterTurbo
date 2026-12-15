@@ -34,7 +34,7 @@ def test_defaults_campaign_links_and_shared_key_are_visible(language):
             app.text_input(key="jalapeno_model_name_input").value
             == "DeepSeek-V4.1-Flash"
         )
-        tips = "\n".join(item.value for item in app.info)
+        tips = "\n".join(item.value for item in app.markdown)
         assert provider.CAMPAIGN_URL in tips and provider.MODELS_URL in tips
         app.session_state["settings_dialog_target_tab"] = "video"
         app.run()

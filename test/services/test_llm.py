@@ -24,6 +24,14 @@ from app.models.llm_provider import (
     normalize_provider_override,
 )
 from app.models.schema import VideoScriptRequest, VideoSocialMetadataRequest
+from app.providers.llm.adapters import claude_code
+from app.providers.llm.adapters import openai as openai_adapter
+from app.providers.llm.response import _normalize_text_response
+from app.providers.llm.transport import (
+    DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS,
+    coerce_subscription_timeout,
+    sanitize_error_message,
+)
 from app.services import llm
 
 RUN_INTEGRATION_TESTS = os.environ.get("MPT_RUN_INTEGRATION_TESTS", "").lower() in {
@@ -39,7 +47,7 @@ class TestScriptPromptOptions(unittest.TestCase):
         归一化只清理首尾空白，不能删除正文内部的换行。双换行用于区分脚本
         段落，单换行也可能是模型按语义返回的字幕行。
         """
-        result = llm._normalize_text_response(
+        result = _normalize_text_response(
             "\n  第一行\n第二行\n\n第三段  \n",
             "openai",
         )
@@ -51,7 +59,7 @@ class TestScriptPromptOptions(unittest.TestCase):
         reasoning 模型可能返回 `<think>...</think>`。脚本生成链路必须只保留
         最终正文，避免思考过程进入字幕和配音。
         """
-        result = llm._normalize_text_response(
+        result = _normalize_text_response(
             "<think>\nI should reason here.\n</think>\n测试成功",
             "minimax",
         )
@@ -63,7 +71,7 @@ class TestScriptPromptOptions(unittest.TestCase):
         如果模型只返回思考块而没有最终答案，应视为空内容，触发重试或明确错误。
         """
         with self.assertRaises(ValueError):
-            llm._normalize_text_response("<think>hidden reasoning</think>", "minimax")
+            _normalize_text_response("<think>hidden reasoning</think>", "minimax")
 
     def test_normalize_text_response_removes_unclosed_think_block(self):
         """
@@ -71,14 +79,14 @@ class TestScriptPromptOptions(unittest.TestCase):
         进入最终脚本；如果清理后没有正文，就应该按空响应处理。
         """
         with self.assertRaises(ValueError):
-            llm._normalize_text_response("<think>hidden reasoning", "minimax")
+            _normalize_text_response("<think>hidden reasoning", "minimax")
 
     def test_normalize_text_response_removes_reasoning_before_unopened_close(self):
         """
         起始 `<think>` 位于对话模板中时，模型输出只包含推理和闭合标签。
         闭合标签之前的推理不能进入脚本；只有推理时同样按空响应处理。
         """
-        result = llm._normalize_text_response(
+        result = _normalize_text_response(
             "The user wants a sea script. Let me plan.\n</think>\n\n"
             "The ocean is vast.\n\nIt covers our planet.",
             "deepseek",
@@ -86,7 +94,7 @@ class TestScriptPromptOptions(unittest.TestCase):
 
         self.assertEqual(result, "The ocean is vast.\n\nIt covers our planet.")
         with self.assertRaises(ValueError):
-            llm._normalize_text_response("hidden reasoning\n</THINK>\n", "ollama")
+            _normalize_text_response("hidden reasoning\n</THINK>\n", "ollama")
 
     def test_build_script_prompt_appends_advanced_requirements(self):
         """
@@ -391,7 +399,7 @@ class TestLLMConnection(unittest.TestCase):
                 )
             )
 
-        with patch.object(llm, "OpenAI", side_effect=create):
+        with patch.object(openai_adapter, "OpenAI", side_effect=create):
             llm.test_connection()
 
         self.assertEqual(
@@ -501,11 +509,11 @@ class TestGenerateResponseTransportLimits(unittest.TestCase):
                 config.app.update({"llm_provider": provider, **settings})
                 with (
                     patch.object(
-                        llm,
+                        openai_adapter,
                         constructor,
                         return_value=self._fake_client(),
                     ) as client_constructor,
-                    patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+                    patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
                 ):
                     result = llm._generate_response(
                         "hello",
@@ -530,9 +538,9 @@ class TestGenerateResponseTransportLimits(unittest.TestCase):
         )
         with (
             patch.object(
-                llm, "OpenAI", return_value=self._fake_client()
+                openai_adapter, "OpenAI", return_value=self._fake_client()
             ) as client_constructor,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("hello")
 
@@ -610,16 +618,6 @@ class TestLiteLLMProvider(unittest.TestCase):
             "https://futureinfra.ai/console/?screen=ai-router",
         )
         self.assertEqual(futureinfra.model_docs_url, "https://futureinfra.ai/ai/")
-        yapi = get_llm_provider("yapi")
-        self.assertEqual(yapi.default_model, "deepseek/deepseek-v4-flash")
-        self.assertEqual(yapi.default_base_url, "https://api.y-api.bestvirtualgoods.com/v1")
-        self.assertEqual(yapi.adapter, "openai_compatible")
-        self.assertTrue(yapi.requires_api_key)
-        self.assertEqual(
-            yapi.api_key_url,
-            "https://y-api.bestvirtualgoods.com/app/keys",
-        )
-        self.assertEqual(yapi.model_docs_url, "https://y-api.bestvirtualgoods.com/models")
         opper = get_llm_provider("opper")
         self.assertEqual(opper.default_model, "gpt-5.4-mini")
         self.assertEqual(opper.default_base_url, "https://api.opper.ai/v3/compat")
@@ -765,6 +763,34 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             inference_net.model_docs_url, "https://inference.net/models"
         )
+        airub = get_llm_provider("airub")
+        self.assertEqual(airub.default_model, "gpt-5.4-mini")
+        self.assertEqual(airub.default_base_url, "https://api.airub.ru/v1")
+        self.assertEqual(airub.adapter, "openai_compatible")
+        self.assertTrue(airub.requires_api_key)
+        self.assertEqual(airub.api_key_url, "https://airub.ru/cabinet/keys")
+        self.assertEqual(airub.model_docs_url, "https://airub.ru/models")
+        bf16 = get_llm_provider("bf16")
+        self.assertEqual(bf16.default_model, "qwen/qwen4-35b-a3b-uncensored")
+        self.assertEqual(bf16.default_base_url, "https://api.bf16.ai/v1")
+        self.assertEqual(bf16.adapter, "openai_compatible")
+        self.assertTrue(bf16.requires_api_key)
+        self.assertEqual(bf16.api_key_url, "https://bf16.ai/dashboard/keys")
+        self.assertEqual(bf16.model_docs_url, "https://bf16.ai/models")
+        kunavo = get_llm_provider("kunavo")
+        self.assertEqual(kunavo.default_model, "claude-haiku-4-5")
+        self.assertEqual(kunavo.default_base_url, "https://api.kunavo.com/v1")
+        self.assertEqual(kunavo.adapter, "openai_compatible")
+        self.assertTrue(kunavo.requires_api_key)
+        self.assertEqual(kunavo.api_key_url, "https://kunavo.com/app/keys")
+        self.assertEqual(kunavo.model_docs_url, "https://kunavo.com/models")
+        ruapi = get_llm_provider("ruapi")
+        self.assertEqual(ruapi.default_model, "deepseek-flash")
+        self.assertEqual(ruapi.default_base_url, "https://www.ruapi.ai/v1")
+        self.assertEqual(ruapi.adapter, "openai_compatible")
+        self.assertTrue(ruapi.requires_api_key)
+        self.assertEqual(ruapi.api_key_url, "https://www.ruapi.ai/console/token?lng=en")
+        self.assertEqual(ruapi.model_docs_url, "https://www.ruapi.ai/pricing?lng=en")
         atlara = get_llm_provider("atlara")
         self.assertEqual(atlara.default_model, "DeepSeek-V4.1-Flash")
         self.assertEqual(atlara.default_base_url, "https://api.atlara.ai/v1")
@@ -772,16 +798,6 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(atlara.requires_api_key)
         self.assertEqual(atlara.api_key_url, "https://cloud.atlara.ai")
         self.assertEqual(atlara.model_docs_url, "https://cloud.atlara.ai/docs")
-        iflytek = get_llm_provider("iflytek")
-        self.assertEqual(iflytek.default_model, "spark-x2.5")
-        self.assertEqual(
-            iflytek.default_base_url,
-            "https://maas-api.cn-huabei-1.xf-yun.com/v2",
-        )
-        self.assertEqual(iflytek.adapter, "openai_compatible")
-        self.assertTrue(iflytek.requires_api_key)
-        self.assertEqual(iflytek.api_key_url, "https://maas.xfyun.cn/")
-        self.assertEqual(iflytek.model_docs_url, "https://maas.xfyun.cn/modelSquare")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -834,7 +850,6 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "grok",
                 "minimax",
                 "mimo",
-                "iflytek",
                 "hiapi",
                 "apixo",
                 "apinebula",
@@ -855,7 +870,6 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "cheaperinference",
                 "requesty",
                 "futureinfra",
-                "yapi",
                 "opper",
                 "onomeo",
                 "empiriolabs",
@@ -871,6 +885,10 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "impact_relay",
                 "brocoding",
                 "inference_net",
+                "airub",
+                "bf16",
+                "kunavo",
+                "ruapi",
                 "atlara",
                 "ollama",
                 "claude_code",
@@ -886,7 +904,7 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
         self.assertEqual(
             get_llm_provider("azure").default_label,
-            "Microsoft Azure OpenAI",
+            "Azure OpenAI",
         )
         shengsuanyun = get_llm_provider("shengsuanyun")
         self.assertEqual(
@@ -1200,7 +1218,7 @@ class TestLiteLLMProvider(unittest.TestCase):
         """移除 ERNIE 后，遗留配置应返回明确错误，不再发起旧 OAuth 请求。"""
         config.app["llm_provider"] = "ernie"
 
-        with patch.object(llm, "OpenAI") as openai_client:
+        with patch.object(openai_adapter, "OpenAI") as openai_client:
             result = llm._generate_response("test")
 
         openai_client.assert_not_called()
@@ -1217,7 +1235,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             }
         )
 
-        with patch.object(llm, "OpenAI") as openai_client:
+        with patch.object(openai_adapter, "OpenAI") as openai_client:
             result = llm._generate_response("test")
 
         openai_client.assert_not_called()
@@ -1247,8 +1265,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -1289,8 +1307,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -1359,7 +1377,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             }
         )
 
-        with patch.object(llm, "OpenAI") as openai_client:
+        with patch.object(openai_adapter, "OpenAI") as openai_client:
             result = llm._generate_response("test")
 
         openai_client.assert_not_called()
@@ -1395,10 +1413,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             chat=types.SimpleNamespace(completions=fake_completions)
         )
 
-        with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
-        ):
+        with patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client:
             result = llm._generate_response("Say hello")
 
         openai_client.assert_called_once_with(
@@ -1508,7 +1523,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             "?api_key=secret-key&token=secret-token&safe=value"
         )
 
-        result = llm._sanitize_error_message(message)
+        result = sanitize_error_message(message)
 
         self.assertIn("https://***:***@proxy.example.com", result)
         self.assertIn("api_key=***", result)
@@ -1527,7 +1542,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             "see https://gw.example.com/status?page=1 or ops@example.com"
         )
 
-        result = llm._sanitize_error_message(message)
+        result = sanitize_error_message(message)
 
         self.assertIn("https://***:***@gw.example.com/v1/chat", result)
         self.assertNotIn("sk-live-SECRET", result)
@@ -1559,7 +1574,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             chat=types.SimpleNamespace(completions=FakeCompletions())
         )
 
-        with patch.object(llm, "OpenAI", return_value=fake_client):
+        with patch.object(openai_adapter, "OpenAI", return_value=fake_client):
             result = llm._generate_response("test")
 
         self.assertIn("Error:", result)
@@ -1729,8 +1744,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -1771,8 +1786,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -1808,8 +1823,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -1850,8 +1865,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -1868,55 +1883,6 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
         self.assertEqual(result, "hello\nevolink")
 
-    def test_iflytek_provider_uses_openai_compatible_client(self):
-        """
-        iFlytek Astron MaaS serves Spark over OpenAI-compatible Chat Completions.
-        Pay-as-you-go is the default; a Token Plan base URL saved by the user
-        must be used as-is because keys from one plan do not work on the other.
-        """
-        config.app["llm_provider"] = "iflytek"
-        config.app["iflytek_api_key"] = "iflytek-key"
-        config.app["iflytek_model_name"] = ""
-
-        class FakeCompletions:
-            def create(self, **kwargs):
-                self.kwargs = kwargs
-                message = types.SimpleNamespace(content="hello\niflytek")
-                choice = types.SimpleNamespace(message=message)
-                return types.SimpleNamespace(choices=[choice])
-
-        for configured_base_url, expected_base_url in (
-            ("", "https://maas-api.cn-huabei-1.xf-yun.com/v2"),
-            (
-                "https://maas-token-api.cn-huabei-1.xf-yun.com/v2",
-                "https://maas-token-api.cn-huabei-1.xf-yun.com/v2",
-            ),
-        ):
-            with self.subTest(base_url=configured_base_url):
-                config.app["iflytek_base_url"] = configured_base_url
-                fake_completions = FakeCompletions()
-                fake_client = types.SimpleNamespace(
-                    chat=types.SimpleNamespace(completions=fake_completions)
-                )
-
-                with (
-                    patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-                    patch.object(llm, "ChatCompletion", types.SimpleNamespace),
-                ):
-                    result = llm._generate_response("Say hello")
-
-                openai_client.assert_called_once_with(
-                    api_key="iflytek-key",
-                    base_url=expected_base_url,
-                )
-                self.assertEqual(
-                    fake_completions.kwargs,
-                    {
-                        "model": "spark-x2.5",
-                        "messages": [{"role": "user", "content": "Say hello"}],
-                    },
-                )
-                self.assertEqual(result, "hello\niflytek")
     def test_openrouter_provider_uses_openai_compatible_client(self):
         """
         OpenRouter exposes OpenAI-compatible Chat Completions through one
@@ -1941,8 +1907,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -1958,6 +1924,28 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nopenrouter")
+
+    def test_kunavo_uses_its_own_key_and_chat_defaults(self):
+        settings = {
+            "llm_provider": "kunavo",
+            "openai_api_key": "unrelated-key",
+            "kunavo_base_url": "",
+            "kunavo_model_name": "",
+        }
+        with patch.object(openai_adapter, "generate", return_value="OK") as generate:
+            error = llm._generate_response("Write a script", app_config=settings)
+            self.assertIn("api_key is not set", error)
+            generate.assert_not_called()
+
+            settings["kunavo_api_key"] = "fixture-key"
+            result = llm._generate_response("Write a script", app_config=settings)
+
+        self.assertEqual(result, "OK")
+        generate.assert_called_once()
+        arguments = generate.call_args.kwargs
+        self.assertEqual(arguments["api_key"], "fixture-key")
+        self.assertEqual(arguments["base_url"], "https://api.kunavo.com/v1")
+        self.assertEqual(arguments["model_name"], "claude-haiku-4-5")
 
     def test_api_route_provider_uses_openai_compatible_client(self):
         """
@@ -1982,8 +1970,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -2024,8 +2012,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -2086,8 +2074,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -2117,8 +2105,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -2255,8 +2243,8 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "OpenAI", return_value=fake_client) as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -2298,9 +2286,9 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
 
         with (
-            patch.object(llm, "AzureOpenAI", return_value=fake_client) as azure_client,
-            patch.object(llm, "OpenAI") as openai_client,
-            patch.object(llm, "ChatCompletion", types.SimpleNamespace),
+            patch.object(openai_adapter, "AzureOpenAI", return_value=fake_client) as azure_client,
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
         ):
             result = llm._generate_response("Say hello")
 
@@ -2320,12 +2308,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(result, "hello\nazure")
 
     def test_unsupported_provider_returns_clear_error(self):
-        config.app["llm_provider"] = "g" + "4f"
-
-        result = llm._generate_response("test")
-
-        self.assertIn("Error:", result)
-        self.assertIn("unsupported llm provider", result)
+        for provider in ("g" + "4f", "iflytek", "yapi"):
+            with self.subTest(provider=provider):
+                config.app["llm_provider"] = provider
+                with patch.object(openai_adapter, "OpenAI") as client:
+                    result = llm._generate_response("test")
+                self.assertEqual(result, f"Error: {provider}: unsupported llm provider")
+                client.assert_not_called()
 
 
 class TestClaudeCodeProvider(unittest.TestCase):
@@ -2363,9 +2352,9 @@ class TestClaudeCodeProvider(unittest.TestCase):
     def test_successful_generation_returns_cli_result_text(self):
         """CLI 返回的 JSON 中只有 result 是正文，其余字段不应泄漏到脚本里。"""
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout=self._cli_payload("Hello world")),
             ) as run,
@@ -2376,15 +2365,15 @@ class TestClaudeCodeProvider(unittest.TestCase):
         self.assertEqual(command[0], "/usr/bin/claude")
         self.assertIn("-p", command)
         self.assertEqual(
-            run.call_args.kwargs["timeout"], llm.CLAUDE_CODE_DEFAULT_TIMEOUT
+            run.call_args.kwargs["timeout"], DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS
         )
 
     def test_generation_disables_tools_and_user_customizations(self):
         """纯文本生成必须关闭全部工具和用户级定制，避免读写文件或加载 skills。"""
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout=self._cli_payload("ok")),
             ) as run,
@@ -2398,7 +2387,7 @@ class TestClaudeCodeProvider(unittest.TestCase):
         self.assertIn("--system-prompt", command)
         self.assertEqual(
             command[command.index("--system-prompt") + 1],
-            llm.CLAUDE_CODE_SYSTEM_PROMPT,
+            claude_code.CLAUDE_CODE_SYSTEM_PROMPT,
         )
 
     def test_prompt_is_sent_through_stdin_not_argv(self):
@@ -2406,9 +2395,9 @@ class TestClaudeCodeProvider(unittest.TestCase):
         参数，多行 prompt 及其后的隔离参数都会丢失，因此 prompt 必须走 stdin。"""
         prompt = "# Role: Generator\n\n## Goals:\nwrite something"
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout=self._cli_payload("ok")),
             ) as run,
@@ -2423,9 +2412,9 @@ class TestClaudeCodeProvider(unittest.TestCase):
     def test_model_name_is_only_passed_when_configured(self):
         """模型名留空时应沿用 CLI 默认模型，而不是硬编码一个可能失效的 ID。"""
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout=self._cli_payload("ok")),
             ) as run,
@@ -2443,18 +2432,18 @@ class TestClaudeCodeProvider(unittest.TestCase):
         """环境里的 API Key 会让 CLI 绕过订阅登录并产生 API 计费，必须剔除。"""
         polluted = {
             "PATH": "/usr/bin",
-            "ANTHROPIC_API_KEY": "sk-ant-api03-should-not-be-used",
+            "ANTHROPIC_API_KEY": "sk-synthetic-api-key",
             "ANTHROPIC_BASE_URL": "https://proxy.example.com",
             "CLAUDE_CODE_USE_BEDROCK": "1",
-            "CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01-subscription",
+            "CLAUDE_CODE_OAUTH_TOKEN": "sk-synthetic-oauth-token",
         }
-        env, removed = llm.build_claude_code_env(polluted)
+        env, removed = claude_code.build_claude_code_env(polluted)
 
         self.assertNotIn("ANTHROPIC_API_KEY", env)
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
         self.assertNotIn("CLAUDE_CODE_USE_BEDROCK", env)
         # 订阅令牌是容器内唯一的鉴权方式，必须保留。
-        self.assertEqual(env["CLAUDE_CODE_OAUTH_TOKEN"], "sk-ant-oat01-subscription")
+        self.assertEqual(env["CLAUDE_CODE_OAUTH_TOKEN"], "sk-synthetic-oauth-token")
         self.assertEqual(env["PATH"], "/usr/bin")
         self.assertCountEqual(
             removed,
@@ -2472,7 +2461,7 @@ class TestClaudeCodeProvider(unittest.TestCase):
             "CLAUDE_CODE_USE_ANTHROPIC_AWS": "1",
             "CLAUDE_CODE_USE_ANTHROPIC_GOOGLE_CLOUD": "1",
         }
-        env, removed = llm.build_claude_code_env({"PATH": "/usr/bin", **switches})
+        env, removed = claude_code.build_claude_code_env({"PATH": "/usr/bin", **switches})
 
         self.assertEqual(env, {"PATH": "/usr/bin"})
         self.assertCountEqual(removed, list(switches))
@@ -2487,7 +2476,7 @@ class TestClaudeCodeProvider(unittest.TestCase):
             "ANTHROPIC_FOUNDRY_RESOURCE": "my-resource",
             "CLAUDE_CODE_SKIP_FOUNDRY_AUTH": "1",
         }
-        env, removed = llm.build_claude_code_env(
+        env, removed = claude_code.build_claude_code_env(
             {"PATH": "/usr/bin", "CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01", **foundry}
         )
 
@@ -2504,7 +2493,7 @@ class TestClaudeCodeProvider(unittest.TestCase):
             "CLAUDE_CODE_SKIP_MANTLE_AUTH": "1",
             "CLAUDE_CODE_SKIP_ANTHROPIC_AWS_AUTH": "1",
         }
-        env, removed = llm.build_claude_code_env({"PATH": "/usr/bin", **bypasses})
+        env, removed = claude_code.build_claude_code_env({"PATH": "/usr/bin", **bypasses})
         self.assertEqual(env, {"PATH": "/usr/bin"})
         self.assertCountEqual(removed, list(bypasses))
 
@@ -2515,13 +2504,13 @@ class TestClaudeCodeProvider(unittest.TestCase):
             "CLAUDE_CONFIG_DIR": "/home/user/.claude",
             "CLAUDE_CODE_OAUTH_TOKEN": "sk-ant-oat01",
         }
-        env, removed = llm.build_claude_code_env(dict(preserved))
+        env, removed = claude_code.build_claude_code_env(dict(preserved))
         self.assertEqual(env, preserved)
         self.assertEqual(removed, [])
 
     def test_unrelated_variables_are_never_removed(self):
         """过滤只针对鉴权和供应商开关，不应影响 PATH、代理等常规变量。"""
-        env, removed = llm.build_claude_code_env(
+        env, removed = claude_code.build_claude_code_env(
             {"PATH": "/usr/bin", "HTTPS_PROXY": "http://proxy:3128", "HOME": "/root"}
         )
         self.assertEqual(
@@ -2531,19 +2520,19 @@ class TestClaudeCodeProvider(unittest.TestCase):
         self.assertEqual(removed, [])
 
     def test_clean_environment_is_left_unchanged(self):
-        env, removed = llm.build_claude_code_env({"PATH": "/usr/bin"})
+        env, removed = claude_code.build_claude_code_env({"PATH": "/usr/bin"})
         self.assertEqual(env, {"PATH": "/usr/bin"})
         self.assertEqual(removed, [])
 
     def test_subprocess_receives_sanitized_environment(self):
         """适配器必须真的把清理后的环境传给子进程，而不只是计算一遍。"""
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.dict(
                 os.environ, {"ANTHROPIC_API_KEY": "sk-ant-api03-x"}, clear=False
             ),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout=self._cli_payload("ok")),
             ) as run,
@@ -2555,15 +2544,15 @@ class TestClaudeCodeProvider(unittest.TestCase):
     # ------------------------------------------------------- timeout config
     def test_timeout_accepts_numeric_and_string_values(self):
         """TOML 里 300 是 int，"300" 是 str，两种写法都必须支持。"""
-        self.assertEqual(llm.coerce_claude_code_timeout(300), 300.0)
-        self.assertEqual(llm.coerce_claude_code_timeout(300.5), 300.5)
-        self.assertEqual(llm.coerce_claude_code_timeout("300"), 300.0)
-        self.assertEqual(llm.coerce_claude_code_timeout("  300  "), 300.0)
+        self.assertEqual(coerce_subscription_timeout(300, "claude_code_timeout"), 300.0)
+        self.assertEqual(coerce_subscription_timeout(300.5, "claude_code_timeout"), 300.5)
+        self.assertEqual(coerce_subscription_timeout("300", "claude_code_timeout"), 300.0)
+        self.assertEqual(coerce_subscription_timeout("  300  ", "claude_code_timeout"), 300.0)
         self.assertEqual(
-            llm.coerce_claude_code_timeout(""), llm.CLAUDE_CODE_DEFAULT_TIMEOUT
+            coerce_subscription_timeout("", "claude_code_timeout"), DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS
         )
         self.assertEqual(
-            llm.coerce_claude_code_timeout(None), llm.CLAUDE_CODE_DEFAULT_TIMEOUT
+            coerce_subscription_timeout(None, "claude_code_timeout"), DEFAULT_SUBSCRIPTION_TIMEOUT_SECONDS
         )
 
     def test_timeout_rejects_non_finite_and_invalid_values(self):
@@ -2583,15 +2572,15 @@ class TestClaudeCodeProvider(unittest.TestCase):
         ):
             with self.subTest(invalid=invalid):
                 with self.assertRaises(ValueError):
-                    llm.coerce_claude_code_timeout(invalid)
+                    coerce_subscription_timeout(invalid, "claude_code_timeout")
 
     def test_integer_timeout_in_config_is_accepted(self):
         """回归测试：int 超时曾触发 'int' object has no attribute 'strip'。"""
         config.app["claude_code_timeout"] = 30
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout=self._cli_payload("ok")),
             ) as run,
@@ -2604,7 +2593,7 @@ class TestClaudeCodeProvider(unittest.TestCase):
         for invalid in (0, False, "0", 0.0):
             with self.subTest(invalid=invalid):
                 config.app["claude_code_timeout"] = invalid
-                with patch.object(llm.shutil, "which", return_value="/usr/bin/claude"):
+                with patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"):
                     response = llm._generate_response("write something")
                 self.assertTrue(response.startswith("Error:"), response)
                 self.assertIn("claude_code_timeout", response)
@@ -2620,7 +2609,7 @@ class TestClaudeCodeProvider(unittest.TestCase):
 
     def test_invalid_timeout_reports_configuration_error(self):
         config.app["claude_code_timeout"] = "soon"
-        with patch.object(llm.shutil, "which", return_value="/usr/bin/claude"):
+        with patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"):
             response = llm._generate_response("write something")
         self.assertIn("claude_code_timeout", response)
         self.assertTrue(response.startswith("Error:"), response)
@@ -2628,8 +2617,8 @@ class TestClaudeCodeProvider(unittest.TestCase):
     # -------------------------------------------------------- failure modes
     def test_missing_cli_reports_actionable_error(self):
         with (
-            patch.object(llm.shutil, "which", return_value=None),
-            patch.object(llm.os.path, "isfile", return_value=False),
+            patch.object(claude_code.shutil, "which", return_value=None),
+            patch.object(claude_code.os.path, "isfile", return_value=False),
         ):
             response = llm._generate_response("write something")
         self.assertIn("claude CLI not found", response)
@@ -2638,9 +2627,9 @@ class TestClaudeCodeProvider(unittest.TestCase):
         """容器内无法执行交互式 /login，错误提示必须给出可用的替代方式。"""
         payload = self._cli_payload("Not logged in · Please run /login", is_error=True)
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout=payload, returncode=1),
             ),
@@ -2656,9 +2645,9 @@ class TestClaudeCodeProvider(unittest.TestCase):
             "Claude usage limit reached. Your limit will reset at 5pm.", is_error=True
         )
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout=payload, returncode=1),
             ),
@@ -2669,11 +2658,11 @@ class TestClaudeCodeProvider(unittest.TestCase):
     def test_timeout_is_reported_with_configured_seconds(self):
         config.app["claude_code_timeout"] = 12
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
-                side_effect=llm.subprocess.TimeoutExpired(cmd="claude", timeout=12),
+                side_effect=claude_code.subprocess.TimeoutExpired(cmd="claude", timeout=12),
             ),
         ):
             response = llm._generate_response("write something")
@@ -2681,9 +2670,9 @@ class TestClaudeCodeProvider(unittest.TestCase):
 
     def test_malformed_output_is_reported_instead_of_crashing(self):
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(stdout="not json at all"),
             ),
@@ -2693,9 +2682,9 @@ class TestClaudeCodeProvider(unittest.TestCase):
 
     def test_empty_output_is_reported(self):
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess, "run", return_value=self._completed(stdout="   ")
+                claude_code.subprocess, "run", return_value=self._completed(stdout="   ")
             ),
         ):
             response = llm._generate_response("write something")
@@ -2704,9 +2693,9 @@ class TestClaudeCodeProvider(unittest.TestCase):
     def test_unsupported_cli_version_reports_upgrade_hint(self):
         """旧版 CLI 没有 --tools / --safe-mode，应提示升级而不是丢出裸 stderr。"""
         with (
-            patch.object(llm.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
             patch.object(
-                llm.subprocess,
+                claude_code.subprocess,
                 "run",
                 return_value=self._completed(
                     stderr="error: unknown option '--safe-mode'", returncode=1
@@ -2715,7 +2704,7 @@ class TestClaudeCodeProvider(unittest.TestCase):
         ):
             response = llm._generate_response("write something")
         self.assertIn("upgrade", response.lower())
-        self.assertIn(llm.CLAUDE_CODE_MIN_CLI_VERSION, response)
+        self.assertIn(claude_code.CLAUDE_CODE_MIN_CLI_VERSION, response)
 
 
 class TestRuntimeEnvironmentDetection(unittest.TestCase):

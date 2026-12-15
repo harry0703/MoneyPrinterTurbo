@@ -1,4 +1,3 @@
-import ast
 import importlib.util
 import io
 import json
@@ -13,6 +12,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from app.models.llm_provider import LLM_PROVIDER_REGISTRY
+from app.providers.material.registry import CLI_VIDEO_SOURCES
 
 
 SKILL_SCRIPT = (
@@ -465,28 +465,8 @@ class TestMptAgentSkill(unittest.TestCase):
         self.assertNotIn("LLM_PROVIDER_OPTIONS_BEGIN", text)
 
     def test_supported_sources_match_the_cli_video_source_list(self):
-        """helper 的来源白名单必须与 cli.py 的 _CLI_VIDEO_SOURCES 同一集合。
-
-        脚本里手抄的这份清单曾经漏掉 wavespeed：CLI 接受该来源，helper 却报
-        "unsupported video source"。期望值从权威常量推导，新增来源时会先失败。
-        """
-        tree = ast.parse(
-            (SKILL_SCRIPT.parents[2] / "cli.py").read_text(encoding="utf-8")
-        )
-        cli_sources = None
-        for node in tree.body:
-            if not isinstance(node, ast.Assign):
-                continue
-            if any(
-                isinstance(target, ast.Name)
-                and target.id == "_CLI_VIDEO_SOURCES"
-                for target in node.targets
-            ):
-                cli_sources = set(ast.literal_eval(node.value))
-                break
-
-        self.assertIsNotNone(cli_sources)
-        self.assertEqual(set(mpt_agent.SUPPORTED_SOURCES), cli_sources)
+        """独立 helper 的来源白名单必须与 CLI 使用的注册集合一致。"""
+        self.assertEqual(set(mpt_agent.SUPPORTED_SOURCES), set(CLI_VIDEO_SOURCES))
 
     def test_seedance_source_requires_key_and_explicit_charge_confirmation(self):
         with tempfile.TemporaryDirectory() as temp_dir:

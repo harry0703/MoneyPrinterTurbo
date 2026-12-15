@@ -100,7 +100,7 @@ def test_ui_keeps_saved_config_without_presenting_it_as_available():
     script = f"""
 import json
 import streamlit as st
-from webui.chatgpt_models import render_chatgpt_model_selector
+from webui.accounts.chatgpt_models import render_chatgpt_model_selector
 tr = json.loads({translations!r})['Translation'].__getitem__
 st.session_state['result'] = render_chatgpt_model_selector('old-model', tr)
 """
@@ -129,7 +129,7 @@ def test_login_ui_uses_browser_link_without_device_code():
         "Translation"
     ]
     script = f"""
-from webui.chatgpt_login import render_chatgpt_login
+from webui.accounts.chatgpt_login import render_chatgpt_login
 render_chatgpt_login({tr!r}.__getitem__)
 """
     status = {
@@ -168,7 +168,7 @@ def test_connected_account_summary_never_shows_an_empty_account_choice(multiple)
         "Translation"
     ]
     script = f"""
-from webui.chatgpt_login import render_chatgpt_login
+from webui.accounts.chatgpt_login import render_chatgpt_login
 render_chatgpt_login({tr!r}.__getitem__)
 """
     profiles = [("active", "active@example.invalid")]
@@ -199,7 +199,7 @@ def test_model_selector_honors_restored_configuration():
     ]
     script = f"""
 import streamlit as st
-from webui.chatgpt_models import render_chatgpt_model_selector
+from webui.accounts.chatgpt_models import render_chatgpt_model_selector
 st.session_state['saved_model'] = render_chatgpt_model_selector(st.session_state.get('saved_model', 'model-a'), {translations!r}.__getitem__)
 """
     with (
@@ -229,7 +229,7 @@ def test_disconnect_action_inside_settings_dialog_clears_connected_state():
     ]
     script = f"""
 import streamlit as st
-from webui.chatgpt_login import render_chatgpt_login
+from webui.accounts.chatgpt_login import render_chatgpt_login
 @st.dialog('Settings')
 def settings():
     render_chatgpt_login({tr!r}.__getitem__)

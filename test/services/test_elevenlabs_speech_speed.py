@@ -10,6 +10,7 @@ import requests
 
 from app.config import config
 from app.models.schema import VideoParams
+from app.providers.tts import elevenlabs
 from app.services import task, voice
 
 
@@ -42,7 +43,7 @@ def test_selected_rate_reaches_real_elevenlabs_http_transport(tmp_path, model, r
         return real_post(f"http://127.0.0.1:{server.server_port}/v1/text-to-speech/fixture", **kwargs)
 
     try:
-        with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": model}), patch.object(task.utils, "task_dir", return_value=str(tmp_path)), patch.object(voice.requests, "post", side_effect=loopback_post):
+        with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": model}), patch.object(task.utils, "task_dir", return_value=str(tmp_path)), patch.object(requests, "post", side_effect=loopback_post):
             output, duration, maker = task.generate_audio("speed", VideoParams(video_subject="Coffee", voice_name="elevenlabs:fixture:Fixture", voice_rate=rate), "Coffee")
         assert output and duration > 0 and maker is not None
         assert len(requests_seen) == 1
@@ -57,8 +58,8 @@ def test_selected_rate_reaches_real_elevenlabs_http_transport(tmp_path, model, r
 
 @pytest.mark.parametrize("rate", [0.24, 4.01, 0.0, -1.0, float("nan"), float("inf"), "invalid"])
 def test_unsupported_rate_is_reported_without_a_paid_request(tmp_path, rate):
-    with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": "eleven_v3"}), patch.object(voice.requests, "post") as post, patch.object(voice.logger, "error") as error:
-        assert voice.elevenlabs_tts("Coffee", "fixture", str(tmp_path / "voice.mp3"), voice_rate=rate) is None
+    with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": "eleven_v3"}), patch.object(requests, "post") as post, patch.object(voice.logger, "error") as error:
+        assert elevenlabs.elevenlabs_tts("Coffee", "fixture", str(tmp_path / "voice.mp3"), voice_rate=rate) is None
     post.assert_not_called()
     assert "0.25" in str(error.call_args)
     assert "4.0" in str(error.call_args)
@@ -66,8 +67,8 @@ def test_unsupported_rate_is_reported_without_a_paid_request(tmp_path, rate):
 
 @pytest.mark.parametrize("model", ["eleven_v4", "eleven_v4_turbo"])
 def test_v4_nonunity_speed_is_reported_without_a_paid_request(tmp_path, model):
-    with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": model}), patch.object(voice.requests, "post") as post, patch.object(voice.logger, "error") as error:
-        assert voice.elevenlabs_tts("Coffee", "fixture", str(tmp_path / "voice.mp3"), voice_rate=1.5) is None
+    with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": model}), patch.object(requests, "post") as post, patch.object(voice.logger, "error") as error:
+        assert elevenlabs.elevenlabs_tts("Coffee", "fixture", str(tmp_path / "voice.mp3"), voice_rate=1.5) is None
     post.assert_not_called()
     assert "does not support" in str(error.call_args)
     assert model in str(error.call_args)
@@ -75,8 +76,8 @@ def test_v4_nonunity_speed_is_reported_without_a_paid_request(tmp_path, model):
 
 @pytest.mark.parametrize("rate", [0.25, 0.5, 0.69, 1.21, 1.5, 2.0, 4.0])
 def test_v2_unsupported_speed_fails_before_synthesis(tmp_path, rate):
-    with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": "eleven_multilingual_v2"}), patch.object(voice.requests, "post") as post, patch.object(voice.logger, "error") as error:
-        assert voice.elevenlabs_tts("Coffee", "fixture", str(tmp_path / "voice.mp3"), voice_rate=rate) is None
+    with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": "eleven_multilingual_v2"}), patch.object(requests, "post") as post, patch.object(voice.logger, "error") as error:
+        assert elevenlabs.elevenlabs_tts("Coffee", "fixture", str(tmp_path / "voice.mp3"), voice_rate=rate) is None
     post.assert_not_called()
     assert "eleven_multilingual_v2" in str(error.call_args)
     assert "0.7" in str(error.call_args) and "1.2" in str(error.call_args)
@@ -108,8 +109,8 @@ def test_invalid_voice_settings_http_response_is_not_retried(tmp_path):
         return real_post(f"http://127.0.0.1:{server.server_port}/speech", **kwargs)
 
     try:
-        with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": "eleven_v3"}), patch.object(voice.requests, "post", side_effect=loopback_post), patch.object(voice.logger, "error") as error:
-            assert voice.elevenlabs_tts("Coffee", "fixture", str(output), voice_rate=1.5) is None
+        with patch.dict(config.elevenlabs, {"api_key": "fixture-key", "model_id": "eleven_v3"}), patch.object(requests, "post", side_effect=loopback_post), patch.object(voice.logger, "error") as error:
+            assert elevenlabs.elevenlabs_tts("Coffee", "fixture", str(output), voice_rate=1.5) is None
         assert len(requests_seen) == 1
         assert output.read_bytes() == b"existing narration"
         assert "invalid_voice_settings" in str(error.call_args_list)

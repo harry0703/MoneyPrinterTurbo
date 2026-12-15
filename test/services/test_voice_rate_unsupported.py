@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch, sentinel
 
 import pytest
 
+from app.providers.tts import azure, gemini, mimo, siliconflow, voxcpm
 from app.services import voice
 
 TEXT = "The ocean covers most of our planet."
@@ -65,7 +66,7 @@ def _narrate_with_mimo(tmp_path, voice_rate):
         choices=[SimpleNamespace(message=SimpleNamespace(audio=audio))]
     )
     with (
-        patch.object(voice, "OpenAI", return_value=client),
+        patch.object(mimo, "OpenAI", return_value=client),
         patch.dict(voice.config.app, {"mimo_api_key": "test-key"}),
     ):
         sub_maker = voice.tts(
@@ -99,18 +100,18 @@ def test_mimo_logs_that_a_requested_speed_is_ignored(tmp_path, logged_warnings):
 
 
 @pytest.mark.parametrize(
-    ("voice_name", "provider_function", "provider"),
+    ("voice_name", "module", "provider_function", "provider"),
     [
-        ("gemini:Zephyr-Bright", "gemini_tts", "Gemini TTS"),
-        ("mimo:mimo_default-Female", "mimo_tts", "MiMo TTS"),
-        ("voxcpm:default", "voxcpm_tts", "VoxCPM"),
+        ("gemini:Zephyr-Bright", gemini, "gemini_tts", "Gemini TTS"),
+        ("mimo:mimo_default-Female", mimo, "mimo_tts", "MiMo TTS"),
+        ("voxcpm:default", voxcpm, "voxcpm_tts", "VoxCPM"),
     ],
 )
 @pytest.mark.parametrize("voice_rate", [0.8, 1.0, None])
 def test_providers_without_a_speed_setting_warn_only_for_another_speed(
-    tmp_path, logged_warnings, voice_name, provider_function, provider, voice_rate
+    tmp_path, logged_warnings, voice_name, module, provider_function, provider, voice_rate
 ):
-    with patch.object(voice, provider_function, return_value=sentinel.narration):
+    with patch.object(module, provider_function, return_value=sentinel.narration):
         result = voice.tts(TEXT, voice_name, voice_rate, str(tmp_path / "voice.mp3"))
 
     assert result is sentinel.narration
@@ -122,17 +123,17 @@ def test_providers_without_a_speed_setting_warn_only_for_another_speed(
 
 
 @pytest.mark.parametrize(
-    ("voice_name", "provider_function"),
+    ("voice_name", "module", "provider_function"),
     [
-        ("en-US-AriaNeural", "azure_tts_v1"),
-        ("siliconflow:FunAudioLLM/CosyVoice2-0.5B:alex-Male", "siliconflow_tts"),
+        ("en-US-AriaNeural", azure, "azure_tts_v1"),
+        ("siliconflow:FunAudioLLM/CosyVoice2-0.5B:alex-Male", siliconflow, "siliconflow_tts"),
     ],
 )
 def test_providers_with_a_speed_setting_get_the_rate_without_a_warning(
-    tmp_path, logged_warnings, voice_name, provider_function
+    tmp_path, logged_warnings, voice_name, module, provider_function
 ):
     with patch.object(
-        voice, provider_function, return_value=sentinel.narration
+        module, provider_function, return_value=sentinel.narration
     ) as synthesize:
         result = voice.tts(TEXT, voice_name, 1.5, str(tmp_path / "voice.mp3"))
 

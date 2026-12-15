@@ -1,0 +1,273 @@
+"""Creation-time video model options, estimates, and charge confirmation scopes."""
+
+import hashlib
+import json
+
+import streamlit as st
+
+from app.config import config
+from app.providers.tts.registry import TTS_PROVIDERS
+from app.services import (
+    hiapi_video, infistar_video, jalapeno_video, material_billing, metaso_minimax, modelflare_video, useapi, voice,
+)
+from app.utils import utils
+from webui.core.settings import _set_runtime_config
+from webui.core.widgets import localized_widget_key, save_setting_from_widget, stable_selectbox
+from webui.features.audio import VOICE_MODE_NONE, VOICE_MODE_UPLOAD
+from webui.features.audio.duration import estimate_voiceover_duration_range
+from webui.settings.material_video import useapi_model_label, useapi_selected_image_model, useapi_selected_model
+
+
+MATERIAL_CHARGE_LABELS = {
+    "wavespeed": "WaveSpeed",
+    "volcengine_seedance": "Volcano Engine Seedance",
+    "ofox": "OFox",
+    "metaso_minimax": "Metaso MiniMax",
+    "muapi": "MuAPI",
+    "useapi": "useapi.net",
+    "useapi_image": "useapi.net",
+}
+
+
+def material_charge_key(source):
+    return f"{'useapi' if source == 'useapi_image' else source}_confirm_charge"
+
+
+def material_charge_scope(signature, params, voice_mode, uploaded_audio_id):
+    """影响预计段数的输入变化后，需要重新确认费用。"""
+    return (
+        signature, params.video_aspect, params.video_clip_duration, params.video_count,
+        utils.normalize_clip_speed(params.video_clip_speed), params.video_subject,
+        params.video_script, str(params.video_terms), voice_mode, params.voice_name,
+        params.voice_rate, uploaded_audio_id,
+    )
+
+
+def estimate_paid_material_count(params, voice_mode, settings):
+    script = (params.video_script or "").strip()
+    if not script or voice_mode == VOICE_MODE_UPLOAD:
+        return None
+    if voice_mode == VOICE_MODE_NONE:
+        seconds = voice.estimate_no_voice_duration(utils.remove_pause_tags(utils.remove_emoji(script)))
+        duration_range = seconds, seconds
+    else:
+        voice_rate = params.voice_rate
+        tts_provider = TTS_PROVIDERS.get(voice.infer_tts_provider(params.voice_name))
+        if tts_provider and tts_provider.speed_help:
+            # 切换到不支持调速的供应商时，配音面板保留先前的语速选项。
+            voice_rate = 1.0
+        duration_range = estimate_voiceover_duration_range(script, voice_rate)
+        if not duration_range:
+            return None
+
+    clip_duration = params.video_clip_duration
+    try:
+        source_duration = material_billing.planned_source_duration(
+            params.video_source, clip_duration, settings,
+        )
+    except useapi.UseAPIError:
+        return None
+    covered = utils.clip_playback_duration(
+        source_duration, clip_duration, utils.normalize_clip_speed(params.video_clip_speed),
+    )
+    low, high = duration_range
+    return (
+        material_billing.required_clip_count(low * params.video_count, covered),
+        material_billing.required_clip_count(high * params.video_count, covered),
+    )
+
+
+def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
+    source = params.video_source
+    settings = config.snapshot_config_with_pending(config.app)
+    label = MATERIAL_CHARGE_LABELS[source]
+    values = {}
+    if source == "metaso_minimax":
+        values["resolution"] = settings.get("metaso_minimax_resolution") or metaso_minimax.DEFAULT_RESOLUTION
+    elif source == "useapi":
+        values["model"] = useapi_model_label(useapi_selected_model(settings), tr=tr)
+    elif source == "useapi_image":
+        values["model"] = useapi.image_model_label(useapi_selected_image_model(settings))
+
+    counts = estimate_paid_material_count(params, voice_mode, settings)
+    if counts:
+        minimum, maximum = counts
+        st.warning(tr(f"{label} Billing Notice").format(min=minimum, max=maximum, **values))
+    elif voice_mode == VOICE_MODE_UPLOAD:
+        if source == "metaso_minimax":
+            st.warning(tr("Metaso MiniMax Billing Notice Uploaded Audio").format(
+                duration=params.video_clip_duration, count=params.video_count, **values,
+            ))
+        else:
+            st.warning(tr("Material Billing Notice Uploaded Audio"))
+    else:
+        st.warning(tr(f"{label} Billing Notice Without Script").format(**values))
+
+    key = material_charge_key(source)
+    scope_key = f"{key}_scope"
+    scope = material_charge_scope(
+        material_billing.charge_signature(source, settings), params, voice_mode,
+        getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get(scope_key) != scope:
+        st.session_state[key] = False
+        st.session_state[scope_key] = scope
+    st.checkbox(tr(f"Confirm {label} Charge"), key=key, help=tr(f"Confirm {label} Charge Help"))
+
+
+def sync_jalapeno_charge_confirmation(params):
+    """接入地址、模型、规格或有效 Key 变化后重新确认，避免沿用过期授权。"""
+    snapshot = config.snapshot_config_with_pending(config.app)
+    signature = jalapeno_charge_signature(params, snapshot)
+    if st.session_state.get("jalapeno_charge_signature") != signature:
+        st.session_state["jalapeno_confirm_charge"] = False
+        st.session_state["jalapeno_charge_signature"] = signature
+
+
+def jalapeno_charge_signature(params, snapshot):
+    """使用同一快照检查费用确认，避免渲染与点击提交之间读取不同配置。"""
+    return hashlib.sha256(json.dumps([
+        jalapeno_video.get_api_key(snapshot),
+        snapshot.get("jalapeno_video_base_url", ""),
+        snapshot.get("jalapeno_video_model", ""),
+        snapshot.get("jalapeno_video_resolution", ""),
+        str(params.video_aspect), params.video_clip_duration, params.video_count,
+        utils.normalize_clip_speed(params.video_clip_speed),
+    ]).encode()).hexdigest()
+
+
+def render_infistar_model_selector(*, tr):
+    """模型顺序固定为 Seedance、MiniMax、可灵；切换模型后重新确认费用。"""
+    snapshot = config.snapshot_config_with_pending(config.app)
+    configured = str(snapshot.get("infistar_video_model", "") or infistar_video.DEFAULT_MODEL)
+    options = list(infistar_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Infistar Video Invalid Model"))
+    model = stable_selectbox(
+        tr("Infistar Video Model"), options=options,
+        default_value=configured, key="infistar_video_model_select",
+        format_func=lambda value: infistar_video.MODELS.get(value, {"label": value})["label"],
+    )
+    if st.session_state.get("infistar_previous_video_model") != model:
+        st.session_state["infistar_confirm_charge"] = False
+        st.session_state["infistar_previous_video_model"] = model
+    _set_runtime_config("app", "infistar_video_model", model)
+    profile = infistar_video.MODELS.get(model)
+    if profile:
+        st.caption(tr("Infistar Video Specification").format(seconds=profile["seconds"], size=profile["size"]))
+        if model == "MiniMax-H3":
+            st.info(tr("Infistar MiniMax Landscape Help"))
+    return model
+
+
+def render_hiapi_model_selector(*, tr):
+    configured = hiapi_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(hiapi_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported HiAPI text-to-video model"))
+    key = "hiapi_video_model_select"
+    model = stable_selectbox(
+        tr("HiAPI Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: hiapi_video.MODELS[value].label if value in hiapi_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "hiapi_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "hiapi_video_model", model)
+    profile = hiapi_video.MODELS.get(model, hiapi_video.MODELS[hiapi_video.DEFAULT_MODEL])
+    st.caption(tr("HiAPI Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, models_url=hiapi_video.MODELS_URL,
+    ))
+    return profile
+
+
+def infistar_charge_scope(signature, params):
+    return (signature, params.video_aspect, params.video_clip_duration,
+            params.video_count, params.video_clip_speed)
+
+
+def render_infistar_charge_confirmation(params, *, tr):
+    try:
+        signature = infistar_video.charge_signature(
+            config.snapshot_config_with_pending(config.app)
+        )
+    except infistar_video.InfistarVideoError as exc:
+        st.session_state["infistar_confirm_charge"] = False
+        st.session_state.pop("infistar_charge_scope", None)
+        st.caption(str(exc))
+        return
+    scope = infistar_charge_scope(signature, params)
+    if st.session_state.get("infistar_charge_scope") != scope:
+        st.session_state["infistar_confirm_charge"] = False
+        st.session_state["infistar_charge_scope"] = scope
+    st.warning(tr("Infistar Video Billing Notice"))
+    st.checkbox(tr("Confirm Infistar Charge"), key="infistar_confirm_charge")
+
+
+def hiapi_charge_scope(settings, params):
+    return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
+            params.video_count, params.video_clip_speed)
+
+
+def render_hiapi_charge_confirmation(params, *, tr):
+    try:
+        settings = hiapi_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except hiapi_video.HiAPIVideoError as exc:
+        st.session_state["hiapi_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = hiapi_charge_scope(settings, params)
+    if st.session_state.get("hiapi_charge_scope") != scope:
+        st.session_state["hiapi_confirm_charge"] = False
+        st.session_state["hiapi_charge_scope"] = scope
+    st.checkbox(tr("Confirm HiAPI Charge"), key="hiapi_confirm_charge")
+
+
+def render_modelflare_model_selector(*, tr):
+    snapshot = config.snapshot_config_with_pending(config.app)
+    configured = modelflare_video.configured_model(snapshot)
+    options = list(modelflare_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+    key = "modelflare_video_model_select"
+    widget_key = localized_widget_key(key)
+    # 配置变动时同步显示，只有用户操作下拉框才保存新模型。
+    if st.session_state.get(widget_key) != configured:
+        st.session_state[widget_key] = configured
+    selected_model = stable_selectbox(
+        tr("Modelflare Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda model: (
+            modelflare_video.MODELS[model].label if model in modelflare_video.MODELS else model
+        ),
+        on_change=save_setting_from_widget,
+        args=("app", "modelflare_video_model", widget_key, str),
+    )
+    profile = modelflare_video.MODELS.get(selected_model)
+    if profile is None:
+        return None
+    st.caption(tr("Modelflare Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, docs_url=modelflare_video.DOCS_URL,
+    ))
+    return profile
+
+
+def modelflare_charge_scope(settings, params):
+    return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
+            params.video_count, params.video_clip_speed)
+
+
+def render_modelflare_charge_confirmation(params, *, tr):
+    snapshot = config.snapshot_config_with_pending(config.app)
+    try:
+        settings = modelflare_video.video_settings(snapshot)
+    except modelflare_video.ModelflareVideoError as exc:
+        st.session_state["modelflare_confirm_charge"] = False
+        st.caption(str(exc))
+        return
+    scope = modelflare_charge_scope(settings, params)
+    if st.session_state.get("modelflare_charge_scope") != scope:
+        st.session_state["modelflare_confirm_charge"] = False
+        st.session_state["modelflare_charge_scope"] = scope
+    st.warning(tr("Modelflare Video Billing Notice"))
+    st.checkbox(tr("Confirm Modelflare Charge"), key="modelflare_confirm_charge")

@@ -14,6 +14,7 @@ from loguru import logger
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from app.config import config
+from app.providers.material import common, coverr, pexels, pixabay, wavespeed
 from app.services import material
 from app.utils import logging_utils
 
@@ -98,8 +99,8 @@ class TestMaterialTlsVerification(unittest.TestCase):
             }
         )
 
-        with patch("app.services.material.requests.get", return_value=fake_response) as get:
-            results = material.search_videos_pexels("cat", minimum_duration=1)
+        with patch("requests.get", return_value=fake_response) as get:
+            results = pexels.search_videos_pexels("cat", minimum_duration=1)
 
         self.assertEqual(len(results), 1)
         self.assertTrue(get.call_args.kwargs["verify"])
@@ -160,8 +161,8 @@ class TestMaterialTlsVerification(unittest.TestCase):
             }
         )
 
-        with patch("app.services.material.requests.get", return_value=fake_response):
-            results = material.search_videos_pexels("cat", minimum_duration=1)
+        with patch("requests.get", return_value=fake_response):
+            results = pexels.search_videos_pexels("cat", minimum_duration=1)
 
         self.assertEqual(
             [item.url for item in results],
@@ -203,8 +204,8 @@ class TestMaterialTlsVerification(unittest.TestCase):
             },
         )
 
-        with patch("app.services.material.requests.get", return_value=fake_response):
-            results = material.search_videos_pixabay("cat", minimum_duration=1)
+        with patch("requests.get", return_value=fake_response):
+            results = pixabay.search_videos_pixabay("cat", minimum_duration=1)
 
         self.assertEqual(
             [item.url for item in results],
@@ -239,8 +240,8 @@ class TestMaterialTlsVerification(unittest.TestCase):
             }
         )
 
-        with patch("app.services.material.requests.get", return_value=fake_response):
-            results = material.search_videos_coverr("cat", minimum_duration=1)
+        with patch("requests.get", return_value=fake_response):
+            results = coverr.search_videos_coverr("cat", minimum_duration=1)
 
         self.assertEqual(
             [item.url for item in results],
@@ -276,8 +277,8 @@ class TestMaterialTlsVerification(unittest.TestCase):
             }
         )
 
-        with patch("app.services.material.requests.get", return_value=fake_response) as get:
-            results = material.search_videos_pixabay(
+        with patch("requests.get", return_value=fake_response) as get:
+            results = pixabay.search_videos_pixabay(
                 "cat",
                 minimum_duration=1,
                 video_aspect=material.VideoAspect.landscape,
@@ -389,29 +390,29 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get",
+            "requests.get",
             return_value=pexels_response,
         ) as get:
-            pexels_results = material.search_videos_pexels(
+            pexels_results = pexels.search_videos_pexels(
                 "city",
                 minimum_duration=1,
                 video_aspect=material.VideoAspect.portrait,
             )
             pexels_url = get.call_args.args[0]
         with patch(
-            "app.services.material.requests.get",
+            "requests.get",
             return_value=pixabay_response,
         ):
-            pixabay_results = material.search_videos_pixabay(
+            pixabay_results = pixabay.search_videos_pixabay(
                 "city",
                 minimum_duration=1,
                 video_aspect=material.VideoAspect.portrait,
             )
         with patch(
-            "app.services.material.requests.get",
+            "requests.get",
             return_value=coverr_response,
         ) as get:
-            coverr_results = material.search_videos_coverr(
+            coverr_results = coverr.search_videos_coverr(
                 "city",
                 minimum_duration=1,
                 video_aspect=material.VideoAspect.portrait,
@@ -431,21 +432,21 @@ class TestMaterialTlsVerification(unittest.TestCase):
     def test_video_aspect_matching_rejects_unknown_dimensions(self):
         """无法确认方向的素材不能进入严格的横竖屏候选列表。"""
         self.assertTrue(
-            material._matches_video_aspect(
+            common._matches_video_aspect(
                 1080,
                 1920,
                 material.VideoAspect.portrait,
             )
         )
         self.assertFalse(
-            material._matches_video_aspect(
+            common._matches_video_aspect(
                 1920,
                 1080,
                 material.VideoAspect.portrait,
             )
         )
         self.assertTrue(
-            material._matches_video_aspect(
+            common._matches_video_aspect(
                 None,
                 None,
                 material.VideoAspect.portrait,
@@ -453,28 +454,28 @@ class TestMaterialTlsVerification(unittest.TestCase):
             )
         )
         self.assertFalse(
-            material._matches_video_aspect(
+            common._matches_video_aspect(
                 None,
                 None,
                 material.VideoAspect.portrait,
             )
         )
         self.assertTrue(
-            material._matches_video_aspect(
+            common._matches_video_aspect(
                 1080,
                 1080,
                 material.VideoAspect.square,
             )
         )
         self.assertFalse(
-            material._matches_video_aspect(
+            common._matches_video_aspect(
                 1080,
                 1920,
                 material.VideoAspect.square,
             )
         )
         self.assertFalse(
-            material._matches_video_aspect(
+            common._matches_video_aspect(
                 float("inf"), 1920, material.VideoAspect.portrait
             )
         )
@@ -492,10 +493,10 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         for aspect, expected_filter in cases:
             with self.subTest(aspect=aspect), patch(
-                "app.services.material.requests.get",
+                "requests.get",
                 return_value=fake_response,
             ) as get:
-                material.search_videos_coverr(
+                coverr.search_videos_coverr(
                     "city",
                     minimum_duration=1,
                     video_aspect=aspect,
@@ -553,19 +554,19 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get",
+            "requests.get",
             return_value=pixabay_response,
         ):
-            pixabay_results = material.search_videos_pixabay(
+            pixabay_results = pixabay.search_videos_pixabay(
                 "city",
                 minimum_duration=1,
                 video_aspect=material.VideoAspect.square,
             )
         with patch(
-            "app.services.material.requests.get",
+            "requests.get",
             return_value=coverr_response,
         ):
-            coverr_results = material.search_videos_coverr(
+            coverr_results = coverr.search_videos_coverr(
                 "city",
                 minimum_duration=1,
                 video_aspect=material.VideoAspect.square,
@@ -592,9 +593,9 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ), patch("app.services.material.logger.info") as log:
-            material.search_videos_pixabay("cat", minimum_duration=1)
+            pixabay.search_videos_pixabay("cat", minimum_duration=1)
 
         logged_messages = " ".join(str(call.args[0]) for call in log.call_args_list)
         self.assertNotIn("pixabay-secret-key", logged_messages)
@@ -618,9 +619,9 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ), patch("app.services.material.logger.error") as log:
-            results = material.search_videos_pixabay("nature", minimum_duration=1)
+            results = pixabay.search_videos_pixabay("nature", minimum_duration=1)
 
         logged_messages = " ".join(str(call.args[0]) for call in log.call_args_list)
         self.assertEqual(results, [])
@@ -647,9 +648,9 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ), patch("app.services.material.logger.error") as log:
-            results = material.search_videos_pixabay("nature", minimum_duration=1)
+            results = pixabay.search_videos_pixabay("nature", minimum_duration=1)
 
         logged_messages = " ".join(str(call.args[0]) for call in log.call_args_list)
         self.assertEqual(results, [])
@@ -675,9 +676,9 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ), patch("app.services.material.logger.error") as log:
-            results = material.search_videos_pixabay("nature", minimum_duration=1)
+            results = pixabay.search_videos_pixabay("nature", minimum_duration=1)
 
         logged_messages = " ".join(str(call.args[0]) for call in log.call_args_list)
         self.assertEqual(results, [])
@@ -698,9 +699,9 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", side_effect=error
+            "requests.get", side_effect=error
         ), patch("app.services.material.logger.error") as log:
-            results = material.search_videos_pixabay("nature", minimum_duration=1)
+            results = pixabay.search_videos_pixabay("nature", minimum_duration=1)
 
         logged_messages = " ".join(str(call.args[0]) for call in log.call_args_list)
         self.assertEqual(results, [])
@@ -722,9 +723,9 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", side_effect=error
+            "requests.get", side_effect=error
         ), patch("app.services.material.logger.error") as log:
-            results = material.search_videos_pixabay("nature", minimum_duration=1)
+            results = pixabay.search_videos_pixabay("nature", minimum_duration=1)
 
         logged_messages = " ".join(str(call.args[0]) for call in log.call_args_list)
         self.assertEqual(results, [])
@@ -750,7 +751,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch(
-                "app.services.material.requests.get", return_value=fake_response
+                "requests.get", return_value=fake_response
             ) as get, patch("app.services.material.VideoFileClip", FakeVideoFileClip), patch("app.services.material.material_upload._validate_video"):
                 video_path = material.save_video(
                     "https://example.com/video.mp4?token=abc", save_dir=temp_dir
@@ -796,7 +797,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
         response = StreamingResponse()
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch(
-                "app.services.material.requests.get", return_value=response
+                "requests.get", return_value=response
             ) as get, patch("app.services.material.VideoFileClip", FakeVideoFileClip), patch("app.services.material.material_upload._validate_video"):
                 video_path = material.save_video(
                     "https://example.com/large.mp4", save_dir=temp_dir
@@ -831,7 +832,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             with (
                 patch(
-                    "app.services.material.requests.get",
+                    "requests.get",
                     return_value=ChunkedResponse(),
                 ),
                 patch("app.services.material.VideoFileClip", FakeVideoFileClip), patch("app.services.material.material_upload._validate_video"),
@@ -899,7 +900,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch(
-                "app.services.material.requests.get",
+                "requests.get",
                 side_effect=[
                     _FakeVideoDownloadResponse(b"first generated scene"),
                     _FakeVideoDownloadResponse(b"second generated scene"),
@@ -930,7 +931,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         response = FailingResponse()
         with tempfile.TemporaryDirectory() as temp_dir:
-            with patch("app.services.material.requests.get", return_value=response):
+            with patch("requests.get", return_value=response):
                 with self.assertRaises(requests.ConnectionError):
                     material.save_video(
                         "https://example.com/interrupted.mp4", save_dir=temp_dir
@@ -950,7 +951,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
             with (
                 patch("app.services.material.MAX_VIDEO_DOWNLOAD_BYTES", 8, create=True),
                 patch(
-                    "app.services.material.requests.get",
+                    "requests.get",
                     return_value=OversizedResponse(b""),
                 ),
             ):
@@ -969,7 +970,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
             with (
                 patch("app.services.material.MAX_VIDEO_DOWNLOAD_BYTES", 8, create=True),
                 patch(
-                    "app.services.material.requests.get",
+                    "requests.get",
                     return_value=StreamingResponse(b""),
                 ),
             ):
@@ -993,7 +994,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch(
-                "app.services.material.requests.get",
+                "requests.get",
                 side_effect=[
                     _FakeVideoDownloadResponse(b"broken"),
                     _FakeVideoDownloadResponse(b"valid"),
@@ -1028,7 +1029,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
             cached_path.write_bytes(b"corrupt")
             with (
                 patch(
-                    "app.services.material.requests.get",
+                    "requests.get",
                     return_value=_FakeVideoDownloadResponse(b"valid"),
                 ) as get,
                 patch("app.services.material.VideoFileClip", FakeVideoFileClip),
@@ -1059,7 +1060,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
             cached_path = Path(temp_dir) / cached_name
             cached_path.write_bytes(b"healthy cached video")
             with (
-                patch("app.services.material.requests.get") as get,
+                patch("requests.get") as get,
                 patch("app.services.material.VideoFileClip", FakeVideoFileClip),
                 patch(
                     "app.services.material.material_upload._validate_video",
@@ -1083,7 +1084,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
             cached_path = Path(temp_dir) / cached_name
             cached_path.write_bytes(b"healthy cached video")
             with (
-                patch("app.services.material.requests.get") as get,
+                patch("requests.get") as get,
                 patch(
                     "app.services.material.VideoFileClip",
                     side_effect=FileNotFoundError("MoviePy FFmpeg is unavailable"),
@@ -1114,7 +1115,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as temp_dir:
             with patch(
-                "app.services.material.requests.get",
+                "requests.get",
                 return_value=_FakeVideoDownloadResponse(b"bad metadata"),
             ), patch("app.services.material.VideoFileClip", FakeVideoFileClip), patch("app.services.material.material_upload._validate_video"):
                 self.assertEqual(
@@ -1253,7 +1254,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         with (
             patch.dict(config.app, {"material_directory": ""}),
-            patch.object(material, "search_videos_pexels", side_effect=fake_search),
+            patch.object(pexels, "search_videos_pexels", side_effect=fake_search),
             patch.object(material, "save_video", side_effect=fake_save_video),
             patch.object(
                 material.material_cache,
@@ -1323,7 +1324,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         with (
             patch.dict(config.app, {"material_directory": ""}),
-            patch.object(material, "search_videos_pexels", side_effect=fake_search),
+            patch.object(pexels, "search_videos_pexels", side_effect=fake_search),
             patch.object(material, "save_video", side_effect=fake_save_video),
             patch.object(
                 material.material_cache,
@@ -1394,7 +1395,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
                 config.app,
                 {"material_directory": "", "material_concurrency": 4},
             ),
-            patch.object(material, "search_videos_pexels", side_effect=fake_search),
+            patch.object(pexels, "search_videos_pexels", side_effect=fake_search),
             patch.object(material, "save_video", side_effect=fake_save_video),
             patch.object(
                 material.material_cache,
@@ -1472,7 +1473,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
                 config.app,
                 {"material_directory": "", "material_concurrency": 4},
             ),
-            patch.object(material, "search_videos_pexels", side_effect=fake_search),
+            patch.object(pexels, "search_videos_pexels", side_effect=fake_search),
             patch.object(material, "save_video", side_effect=fake_save_video),
             patch.object(
                 material.material_cache,
@@ -1525,7 +1526,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
                 config.app,
                 {"material_directory": "", "material_concurrency": 4},
             ),
-            patch.object(material, "search_videos_pexels", return_value=[item]),
+            patch.object(pexels, "search_videos_pexels", return_value=[item]),
             patch.object(
                 material, "save_video", side_effect=RuntimeError("boom")
             ),
@@ -1579,7 +1580,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
                 config.app,
                 {"material_directory": "", "material_concurrency": 1},
             ),
-            patch.object(material, "search_videos_pexels", return_value=items),
+            patch.object(pexels, "search_videos_pexels", return_value=items),
             patch.object(material, "save_video", side_effect=fake_save_video),
             patch.object(
                 material.material_cache,
@@ -1638,7 +1639,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
                 config.app,
                 {"material_directory": "", "material_concurrency": 4},
             ),
-            patch.object(material, "search_videos_pexels", return_value=items),
+            patch.object(pexels, "search_videos_pexels", return_value=items),
             patch.object(material, "save_video", side_effect=fake_save_video),
             patch.object(
                 material.material_cache,
@@ -1690,7 +1691,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
                 config.app,
                 {"material_directory": "", "material_concurrency": concurrency},
             ),
-            patch.object(material, "search_videos_pexels", return_value=items),
+            patch.object(pexels, "search_videos_pexels", return_value=items),
             patch.object(material, "save_video", side_effect=fake_save_video),
             patch.object(
                 material.material_cache,
@@ -1869,7 +1870,7 @@ class TestMaterialTlsVerification(unittest.TestCase):
 
         with (
             patch.dict(config.app, {"material_directory": ""}),
-            patch.object(material, "search_videos_pexels", return_value=[item]),
+            patch.object(pexels, "search_videos_pexels", return_value=[item]),
             patch.object(material, "save_video", return_value="/tmp/a1.mp4"),
             patch.object(
                 material.material_cache,
@@ -1956,9 +1957,9 @@ class TestCoverrProvider(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ) as get:
-            results = material.search_videos_coverr(
+            results = coverr.search_videos_coverr(
                 "nature",
                 minimum_duration=5,
                 video_aspect=material.VideoAspect.landscape,
@@ -1996,9 +1997,9 @@ class TestCoverrProvider(unittest.TestCase):
         fake_response = SimpleNamespace(json=lambda: {"hits": []})
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ) as get:
-            material.search_videos_coverr("nature", minimum_duration=1)
+            coverr.search_videos_coverr("nature", minimum_duration=1)
 
         self.assertTrue(get.call_args.kwargs["verify"])
 
@@ -2011,9 +2012,9 @@ class TestCoverrProvider(unittest.TestCase):
         fake_response = SimpleNamespace(json=lambda: {"hits": []})
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ) as get:
-            material.search_videos_coverr("nature", minimum_duration=1)
+            coverr.search_videos_coverr("nature", minimum_duration=1)
 
         self.assertFalse(get.call_args.kwargs["verify"])
 
@@ -2046,9 +2047,9 @@ class TestCoverrProvider(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ):
-            results = material.search_videos_coverr("x", minimum_duration=5)
+            results = coverr.search_videos_coverr("x", minimum_duration=5)
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].duration, 10)
@@ -2084,9 +2085,9 @@ class TestCoverrProvider(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.get", return_value=fake_response
+            "requests.get", return_value=fake_response
         ):
-            results = material.search_videos_coverr("x", minimum_duration=1)
+            results = coverr.search_videos_coverr("x", minimum_duration=1)
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0].url, "https://example.com/good.mp4")
@@ -2106,18 +2107,18 @@ class TestCoverrProvider(unittest.TestCase):
                 json=lambda: {"error": "rate limited"}
             )
             with patch(
-                "app.services.material.requests.get", return_value=fake_response
+                "requests.get", return_value=fake_response
             ):
-                results = material.search_videos_coverr("x", minimum_duration=1)
+                results = coverr.search_videos_coverr("x", minimum_duration=1)
             self.assertEqual(results, [])
 
         # Subtest B: network exception bubbles up from requests.get
         with self.subTest("network exception"):
             with patch(
-                "app.services.material.requests.get",
+                "requests.get",
                 side_effect=requests.ConnectionError("boom"),
             ):
-                results = material.search_videos_coverr("x", minimum_duration=1)
+                results = coverr.search_videos_coverr("x", minimum_duration=1)
             self.assertEqual(results, [])
 
     # ---------------- Tests for download_videos coverr branch ----------------
@@ -2141,7 +2142,7 @@ class TestCoverrProvider(unittest.TestCase):
         fake_item.duration = 10
 
         with patch(
-            "app.services.material.search_videos_coverr",
+            "app.providers.material.coverr.search_videos_coverr",
             return_value=[fake_item],
         ) as search, patch(
             "app.services.material.save_video",
@@ -2225,11 +2226,11 @@ class TestWaveSpeedProvider(unittest.TestCase):
                 "app.services.material.requests.post", return_value=submit_response
             ) as post,
             patch(
-                "app.services.material.requests.get", side_effect=poll_responses
+                "requests.get", side_effect=poll_responses
             ) as get,
             patch("app.services.material.time.sleep") as sleep,
         ):
-            results = material.generate_videos_wavespeed(
+            results = wavespeed.generate_videos_wavespeed(
                 "sunrise over mountains",
                 minimum_duration=5,
                 video_aspect=material.VideoAspect.portrait,
@@ -2286,9 +2287,9 @@ class TestWaveSpeedProvider(unittest.TestCase):
             patch(
                 "app.services.material.requests.post", return_value=submit_response
             ) as post,
-            patch("app.services.material.requests.get", return_value=poll_response),
+            patch("requests.get", return_value=poll_response),
         ):
-            results = material.generate_videos_wavespeed(
+            results = wavespeed.generate_videos_wavespeed(
                 "city timelapse",
                 minimum_duration=3,
                 video_aspect=material.VideoAspect.landscape,
@@ -2314,9 +2315,9 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
         with (
             patch("app.services.material.requests.post", return_value=submit_response),
-            patch("app.services.material.requests.get", return_value=poll_response),
+            patch("requests.get", return_value=poll_response),
         ):
-            results = material.generate_videos_wavespeed("sunrise", minimum_duration=5)
+            results = wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=5)
 
         self.assertEqual(results, [])
 
@@ -2326,9 +2327,9 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
         with (
             patch("app.services.material.requests.post", return_value=submit_response),
-            patch("app.services.material.requests.get") as get,
+            patch("requests.get") as get,
         ):
-            results = material.generate_videos_wavespeed("sunrise", minimum_duration=5)
+            results = wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=5)
 
         self.assertEqual(results, [])
         get.assert_not_called()
@@ -2347,9 +2348,9 @@ class TestWaveSpeedProvider(unittest.TestCase):
                 rejected = SimpleNamespace(status_code=status, json=unreadable)
                 with (
                     patch("app.services.material.requests.post", return_value=rejected),
-                    patch("app.services.material.requests.get") as get,
+                    patch("requests.get") as get,
                 ):
-                    results = material.generate_videos_wavespeed(
+                    results = wavespeed.generate_videos_wavespeed(
                         "sunrise", minimum_duration=5
                     )
 
@@ -2358,8 +2359,50 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
         accepted = SimpleNamespace(status_code=200, json=unreadable)
         with patch("app.services.material.requests.post", return_value=accepted):
-            with self.assertRaises(material.WaveSpeedUnconfirmedTaskError):
-                material.generate_videos_wavespeed("sunrise", minimum_duration=5)
+            with self.assertRaises(wavespeed.WaveSpeedUnconfirmedTaskError):
+                wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=5)
+
+    def test_wavespeed_ambiguous_response_does_not_poll_or_retry(self):
+        for status, body in (
+            (307, {"code": 200, "data": {"id": "remote"}}),
+            (408, {"code": 408}),
+            (200, {"code": 500}),
+            (200, {"code": 408}),
+            (400, {"code": 408}),
+            (200, {"code": 401, "data": {"id": "remote"}}),
+            (200, []),
+            (200, {}),
+            (200, {"code": 200, "data": {"id": "wavespeed-key"}}),
+        ):
+            with (
+                self.subTest(status=status, body=body),
+                patch.object(wavespeed.requests, "post", return_value=SimpleNamespace(
+                    status_code=status, json=lambda: body
+                )) as post,
+                patch.object(wavespeed.requests, "get") as get,
+                self.assertRaises(wavespeed.WaveSpeedUnconfirmedTaskError),
+            ):
+                wavespeed.generate_videos_wavespeed("sunrise", 5)
+            post.assert_called_once()
+            self.assertFalse(post.call_args.kwargs["allow_redirects"])
+            get.assert_not_called()
+
+    def test_wavespeed_completed_without_outputs_stops_paid_loop(self):
+        submit = self._json_response({"code": 200, "data": {"id": "paid-fixture"}})
+        completed = self._json_response({"code": 200, "data": {"status": "completed", "outputs": []}})
+        with (
+            patch.object(wavespeed.requests, "post", return_value=submit) as post,
+            patch.object(wavespeed.requests, "get", return_value=completed) as get,
+            patch.object(material, "_persist_material_sources") as persist,
+            self.assertRaises(wavespeed.WaveSpeedDownloadError) as caught,
+        ):
+            material.download_videos(
+                "fixture", ["first", "second"], source="wavespeed", audio_duration=10
+            )
+        self.assertEqual(caught.exception.prediction_id, "paid-fixture")
+        post.assert_called_once()
+        self.assertFalse(get.call_args.kwargs["allow_redirects"])
+        persist.assert_called_once_with("fixture", [])
 
     def test_generate_wavespeed_never_retries_submission_on_network_error(self):
         """
@@ -2370,8 +2413,8 @@ class TestWaveSpeedProvider(unittest.TestCase):
             "app.services.material.requests.post",
             side_effect=requests.exceptions.ConnectionError("boom"),
         ) as post:
-            with self.assertRaises(material.WaveSpeedUnconfirmedTaskError):
-                material.generate_videos_wavespeed("sunrise", minimum_duration=5)
+            with self.assertRaises(wavespeed.WaveSpeedUnconfirmedTaskError):
+                wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=5)
 
         self.assertEqual(post.call_count, 1)
 
@@ -2382,8 +2425,8 @@ class TestWaveSpeedProvider(unittest.TestCase):
         )
 
         with patch("app.services.material.requests.post", return_value=submit_response):
-            with self.assertRaises(material.WaveSpeedUnconfirmedTaskError):
-                material.generate_videos_wavespeed("sunrise", minimum_duration=5)
+            with self.assertRaises(wavespeed.WaveSpeedUnconfirmedTaskError):
+                wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=5)
 
     def test_generate_wavespeed_retries_transient_poll_failures_on_same_task(self):
         """
@@ -2408,7 +2451,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
                 "app.services.material.requests.post", return_value=submit_response
             ) as post,
             patch(
-                "app.services.material.requests.get",
+                "requests.get",
                 side_effect=[
                     rate_limited,
                     requests.exceptions.ConnectionError("boom"),
@@ -2417,7 +2460,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
             ) as get,
             patch("app.services.material.time.sleep") as sleep,
         ):
-            results = material.generate_videos_wavespeed("sunrise", minimum_duration=5)
+            results = wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=5)
 
         self.assertEqual(len(results), 1)
         # 只提交一次;三次 GET 全部指向同一个 prediction id
@@ -2438,16 +2481,16 @@ class TestWaveSpeedProvider(unittest.TestCase):
         with (
             patch("app.services.material.requests.post", return_value=submit_response),
             patch(
-                "app.services.material.requests.get",
+                "requests.get",
                 side_effect=requests.exceptions.ConnectionError("boom"),
             ) as get,
             patch("app.services.material.time.sleep"),
         ):
-            with self.assertRaises(material.WaveSpeedUnconfirmedTaskError) as ctx:
-                material.generate_videos_wavespeed("sunrise", minimum_duration=5)
+            with self.assertRaises(wavespeed.WaveSpeedUnconfirmedTaskError) as ctx:
+                wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=5)
 
         self.assertEqual(ctx.exception.prediction_id, "pred-r2")
-        self.assertEqual(get.call_count, material.WAVESPEED_MAX_POLL_RETRIES + 1)
+        self.assertEqual(get.call_count, wavespeed.WAVESPEED_MAX_POLL_RETRIES + 1)
 
     def test_generate_wavespeed_raises_unconfirmed_on_local_wait_timeout(self):
         """本地等待超时,远端任务仍在运行,状态不明,不能继续提交新任务。"""
@@ -2455,18 +2498,18 @@ class TestWaveSpeedProvider(unittest.TestCase):
         processing = self._json_response(
             {"code": 200, "data": {"id": "pred-r3", "status": "processing"}}
         )
-        clock = iter([0.0, 0.0, material.WAVESPEED_RUN_TIMEOUT_SECONDS + 1])
+        clock = iter([0.0, 0.0, wavespeed.WAVESPEED_RUN_TIMEOUT_SECONDS + 1])
 
         with (
             patch("app.services.material.requests.post", return_value=submit_response),
-            patch("app.services.material.requests.get", return_value=processing),
+            patch("requests.get", return_value=processing),
             patch(
                 "app.services.material.time.monotonic", side_effect=lambda: next(clock)
             ),
             patch("app.services.material.time.sleep"),
         ):
-            with self.assertRaises(material.WaveSpeedUnconfirmedTaskError) as ctx:
-                material.generate_videos_wavespeed("sunrise", minimum_duration=5)
+            with self.assertRaises(wavespeed.WaveSpeedUnconfirmedTaskError) as ctx:
+                wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=5)
 
         self.assertEqual(ctx.exception.prediction_id, "pred-r3")
 
@@ -2481,13 +2524,13 @@ class TestWaveSpeedProvider(unittest.TestCase):
         def fake_generate(search_term, minimum_duration, video_aspect):
             if search_term == "term-1":
                 return [first_item]
-            raise material.WaveSpeedUnconfirmedTaskError(
+            raise wavespeed.WaveSpeedUnconfirmedTaskError(
                 "state unknown", prediction_id="pred-stuck"
             )
 
         with (
             patch(
-                "app.services.material.generate_videos_wavespeed",
+                "app.providers.material.wavespeed.generate_videos_wavespeed",
                 side_effect=fake_generate,
             ) as generate,
             patch(
@@ -2495,7 +2538,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
                 return_value="/tmp/1.mp4",
             ),
         ):
-            with self.assertRaises(material.WaveSpeedUnconfirmedTaskError) as ctx:
+            with self.assertRaises(wavespeed.WaveSpeedUnconfirmedTaskError) as ctx:
                 material.download_videos(
                     task_id="test-wavespeed-unconfirmed",
                     search_terms=["term-1", "term-2", "term-3"],
@@ -2513,13 +2556,13 @@ class TestWaveSpeedProvider(unittest.TestCase):
         item = self._generated_item("term-1", "https://cdn.example.com/1.mp4")
         with (
             patch(
-                "app.services.material.generate_videos_wavespeed",
+                "app.providers.material.wavespeed.generate_videos_wavespeed",
                 return_value=[item],
             ) as generate,
             patch("app.services.material.save_video", return_value="") as save,
             patch("app.services.material.time.sleep"),
         ):
-            with self.assertRaises(material.WaveSpeedDownloadError) as ctx:
+            with self.assertRaises(wavespeed.WaveSpeedDownloadError) as ctx:
                 material.download_videos(
                     task_id="test-wavespeed-paid-download-failure",
                     search_terms=["term-1", "term-2"],
@@ -2531,7 +2574,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
         self.assertEqual(ctx.exception.prediction_id, "pred-term-1")
         self.assertEqual(generate.call_count, 1)
         self.assertEqual(
-            save.call_count, material.WAVESPEED_MAX_DOWNLOAD_RETRIES + 1
+            save.call_count, material.GENERATED_VIDEO_MAX_DOWNLOAD_RETRIES + 1
         )
 
     def test_download_videos_wavespeed_retries_original_download_url(self):
@@ -2543,7 +2586,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.generate_videos_wavespeed",
+                "app.providers.material.wavespeed.generate_videos_wavespeed",
                 return_value=[item],
             ) as generate,
             patch(
@@ -2590,7 +2633,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.generate_videos_wavespeed",
+                "app.providers.material.wavespeed.generate_videos_wavespeed",
                 return_value=[generated_item],
             ) as generate,
             patch("app.services.material._search_videos_with_cache") as cached_search,
@@ -2634,9 +2677,9 @@ class TestWaveSpeedProvider(unittest.TestCase):
             patch(
                 "app.services.material.requests.post", return_value=submit_response
             ) as post,
-            patch("app.services.material.requests.get", return_value=poll_response),
+            patch("requests.get", return_value=poll_response),
         ):
-            results = material.generate_videos_wavespeed("sunrise", minimum_duration=1)
+            results = wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=1)
 
         self.assertEqual(post.call_args.kwargs["json"]["duration"], 2)
         # MaterialInfo 记录实际生成时长,时长核算和剪辑按真实素材长度进行
@@ -2660,9 +2703,9 @@ class TestWaveSpeedProvider(unittest.TestCase):
             patch(
                 "app.services.material.requests.post", return_value=submit_response
             ) as post,
-            patch("app.services.material.requests.get", return_value=poll_response),
+            patch("requests.get", return_value=poll_response),
         ):
-            results = material.generate_videos_wavespeed("sunrise", minimum_duration=40)
+            results = wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=40)
 
         self.assertEqual(post.call_args.kwargs["json"]["duration"], 30)
         self.assertEqual(results[0].duration, 30)
@@ -2709,11 +2752,11 @@ class TestWaveSpeedProvider(unittest.TestCase):
                         return_value=submit_response,
                     ) as post,
                     patch(
-                        "app.services.material.requests.get",
+                        "requests.get",
                         return_value=poll_response,
                     ),
                 ):
-                    material.generate_videos_wavespeed(
+                    wavespeed.generate_videos_wavespeed(
                         "sunrise", minimum_duration=requested
                     )
 
@@ -2742,9 +2785,9 @@ class TestWaveSpeedProvider(unittest.TestCase):
             patch(
                 "app.services.material.requests.post", return_value=submit_response
             ) as post,
-            patch("app.services.material.requests.get", return_value=poll_response),
+            patch("requests.get", return_value=poll_response),
         ):
-            material.generate_videos_wavespeed("sunrise", minimum_duration=10)
+            wavespeed.generate_videos_wavespeed("sunrise", minimum_duration=10)
 
         self.assertEqual(post.call_args.kwargs["json"]["duration"], 8)
 
@@ -2778,7 +2821,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.generate_videos_wavespeed",
+                "app.providers.material.wavespeed.generate_videos_wavespeed",
                 side_effect=fake_generate,
             ) as generate,
             patch(
@@ -2818,7 +2861,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.generate_videos_wavespeed",
+                "app.providers.material.wavespeed.generate_videos_wavespeed",
                 side_effect=fake_generate,
             ) as generate,
             patch(
@@ -2842,7 +2885,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
         """NaN/Infinity must not buy a video for every script keyword."""
         for duration in (float("nan"), float("inf"), -float("inf")):
             with self.subTest(duration=duration):
-                with patch("app.services.material.generate_videos_wavespeed") as generate:
+                with patch("app.providers.material.wavespeed.generate_videos_wavespeed") as generate:
                     with self.assertRaisesRegex(ValueError, "finite"):
                         material.download_videos(
                             task_id="test-wavespeed-invalid-duration",
@@ -2855,7 +2898,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
     def test_download_videos_wavespeed_rejects_nonpositive_clip_duration(self):
         """A zero clip duration cannot advance paid coverage."""
-        with patch("app.services.material.generate_videos_wavespeed") as generate:
+        with patch("app.providers.material.wavespeed.generate_videos_wavespeed") as generate:
             with self.assertRaisesRegex(ValueError, "clip duration"):
                 material.download_videos(
                     task_id="test-wavespeed-invalid-clip",
@@ -2869,7 +2912,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
     def test_download_videos_wavespeed_skips_nonpositive_audio_duration(self):
         """An empty narration must not start a paid generation request."""
         with (
-            patch("app.services.material.generate_videos_wavespeed") as generate,
+            patch("app.providers.material.wavespeed.generate_videos_wavespeed") as generate,
             patch("app.services.material._persist_material_sources"),
         ):
             result = material.download_videos(
@@ -2894,7 +2937,7 @@ class TestWaveSpeedProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.generate_videos_wavespeed",
+                "app.providers.material.wavespeed.generate_videos_wavespeed",
                 side_effect=fake_generate,
             ) as generate,
             patch(

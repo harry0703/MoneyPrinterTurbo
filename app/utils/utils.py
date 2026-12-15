@@ -88,6 +88,12 @@ def normalize_clip_speed(value, default: float = 1.0) -> float:
     return min(max(speed, _CLIP_SPEED_MIN), _CLIP_SPEED_MAX)
 
 
+def clip_playback_duration(source_duration: float, max_clip_duration: float,
+                           clip_speed: float) -> float:
+    """用已归一化的播放速度计算一段素材在成片中覆盖的秒数。"""
+    return min(max_clip_duration, source_duration / clip_speed)
+
+
 def root_dir():
     return str(paths.runtime_root())
 

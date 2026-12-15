@@ -8,6 +8,7 @@ from openai import OpenAI
 from app.controllers.v1 import llm as controller
 from app.models.exception import HttpException
 from app.models.schema import VideoScriptRequest, VideoTermsRequest
+from app.providers.llm.adapters import openai as openai_adapter
 from app.services import llm
 
 
@@ -60,7 +61,7 @@ def test_script_stops_after_provider_rejects_request_for_insufficient_balance(
         transport = httpx.MockTransport(reject_billing)
         return OpenAI(**options, http_client=httpx.Client(transport=transport))
 
-    with patch.object(llm, "OpenAI", side_effect=create_client):
+    with patch.object(openai_adapter, "OpenAI", side_effect=create_client):
         script = llm.generate_script(
             "Coffee", app_config={"llm_provider": provider, f"{provider}_api_key": "test-key"}
         )

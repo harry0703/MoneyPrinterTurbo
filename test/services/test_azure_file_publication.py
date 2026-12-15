@@ -10,7 +10,7 @@ from unittest.mock import patch
 import pytest
 
 from app.config import config
-from app.services import voice
+from app.providers.tts import azure as azure_provider
 
 
 @pytest.mark.parametrize("outcome,strict,nested", [("completed", True, False), ("completed", True, True), ("completed", False, False), ("cancelled", False, False), ("error", False, False), ("empty", False, False)])
@@ -25,7 +25,7 @@ def test_public_azure_file_output_preserves_last_success(tmp_path, outcome, stri
         output.write_bytes(previous)
     configured = []
     open_outputs = set()
-    real_remove = voice.os.remove
+    real_remove = azure_provider.os.remove
 
     def remove_after_sdk_release(path):
         assert str(path) not in open_outputs, "SDK still owns the staged output"
@@ -92,8 +92,8 @@ def test_public_azure_file_output_preserves_last_success(tmp_path, outcome, stri
     cognitive = ModuleType("azure.cognitiveservices")
     azure.cognitiveservices = cognitive
     cognitive.speech = sdk
-    with patch.object(voice.os, "remove", side_effect=remove_after_sdk_release), patch.dict(sys.modules, {"azure": azure, "azure.cognitiveservices": cognitive, "azure.cognitiveservices.speech": sdk}), patch.dict(config.azure, {"speech_key": "fixture", "speech_region": "fixture"}):
-        result = voice.azure_tts_v2("Hello", "en-US-AriaNeural-V2", str(output))
+    with patch.object(azure_provider.os, "remove", side_effect=remove_after_sdk_release), patch.dict(sys.modules, {"azure": azure, "azure.cognitiveservices": cognitive, "azure.cognitiveservices.speech": sdk}), patch.dict(config.azure, {"speech_key": "fixture", "speech_region": "fixture"}):
+        result = azure_provider.azure_tts_v2("Hello", "en-US-AriaNeural-V2", str(output))
     if outcome == "completed":
         assert result is not None
         assert result.subs == ["Hello"]

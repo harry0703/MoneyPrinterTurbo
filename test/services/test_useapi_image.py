@@ -7,6 +7,7 @@ import pytest
 import requests
 from PIL import Image
 
+from app.providers.material import image as image_provider
 from app.config import config
 from app.models.schema import MaterialInfo, VideoAspect, VideoParams
 from app.services import material, useapi, state as sm, video
@@ -201,7 +202,7 @@ def test_download_retries_same_link_then_fails_with_job_id():
 
 def test_material_generator_saves_png_with_job_id(tmp_path):
     with patch.object(useapi, "generate_image", return_value=(_png_bytes(), "j-image-1")):
-        items = material.generate_images_useapi(
+        items = image_provider.generate_images_useapi(
             "lake", 4, VideoAspect.portrait, save_dir=str(tmp_path)
         )
     assert len(items) == 1
@@ -215,9 +216,9 @@ def test_material_generator_saves_png_with_job_id(tmp_path):
 
 def test_material_generator_skips_refused_and_undecodable_images(tmp_path):
     with patch.object(useapi, "generate_image", return_value=(None, "")):
-        assert material.generate_images_useapi("a", 3, save_dir=str(tmp_path)) == []
+        assert image_provider.generate_images_useapi("a", 3, save_dir=str(tmp_path)) == []
     with patch.object(useapi, "generate_image", return_value=(b"not an image", "j-bad")):
-        assert material.generate_images_useapi("a", 3, save_dir=str(tmp_path)) == []
+        assert image_provider.generate_images_useapi("a", 3, save_dir=str(tmp_path)) == []
 
 
 def test_on_demand_images_skip_refused_segment_and_stop_when_covered(tmp_path):
@@ -226,7 +227,7 @@ def test_on_demand_images_skip_refused_segment_and_stop_when_covered(tmp_path):
     )
     with (
         patch.object(
-            material, "generate_images_useapi", side_effect=[[], [item], [item]]
+            image_provider, "generate_images_useapi", side_effect=[[], [item], [item]]
         ) as generate,
         patch.object(video, "render_image_zoom_video", return_value="clip.mp4") as render,
         patch.object(material, "_persist_material_sources"),
@@ -250,7 +251,7 @@ def test_on_demand_images_stop_on_unconfirmed_request():
         patch.object(useapi, "generate_image", side_effect=failure) as generate,
         patch.object(material, "_persist_material_sources") as persist,
     ):
-        with pytest.raises(material.UseAPIImageMaterialError):
+        with pytest.raises(image_provider.UseAPIImageMaterialError):
             material.download_videos(
                 "useapi-images",
                 ["one", "two"],

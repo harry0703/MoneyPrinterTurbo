@@ -7,6 +7,7 @@ from unittest.mock import patch
 import pytest
 from PIL import Image
 
+from app.providers.material import image as image_provider
 from app.config import config
 from app.models.schema import ImageMotion, VideoAspect
 from app.services import codex_image, material
@@ -49,7 +50,7 @@ def test_generate_png_and_independent_prompt(image_environment, context, tmp_pat
     with patch.object(
         codex_image, "generate_image", return_value=png_bytes()
     ) as generate:
-        items = material.generate_images_codex(
+        items = image_provider.generate_images_codex(
             "pyramid construction",
             5,
             VideoAspect.landscape,
@@ -81,7 +82,7 @@ def test_nonpositive_duration_never_generates(image_environment, context, durati
         patch.object(material, "_persist_material_sources"),
     ):
         assert download(None, audio_duration=duration) == []
-        assert material.generate_images_codex("term", duration) == []
+        assert image_provider.generate_images_codex("term", duration) == []
     generate.assert_not_called()
     capture.assert_not_called()
 
@@ -131,12 +132,12 @@ def test_failure_never_generates_next_term(image_environment, context, failure):
             generate.side_effect = generation_error
         if failure == "save":
             with patch.object(
-                material, "_save_openai_image_file", side_effect=OSError("private path")
+                image_provider, "_save_openai_image_file", side_effect=OSError("private path")
             ):
-                with pytest.raises(material.CodexImageMaterialError) as error:
+                with pytest.raises(image_provider.CodexImageMaterialError) as error:
                     download(context)
         else:
-            with pytest.raises(material.CodexImageMaterialError) as error:
+            with pytest.raises(image_provider.CodexImageMaterialError) as error:
                 download(context)
     assert generate.call_count == 1
     assert render.call_count == (1 if failure == "render" else 0)
@@ -164,7 +165,7 @@ def test_account_change_while_rendering_cannot_publish(image_environment, contex
         patch.object(material, "_render_openai_image_video", side_effect=render),
         patch.object(material, "_persist_material_sources") as persist,
     ):
-        with pytest.raises(material.CodexImageMaterialError) as error:
+        with pytest.raises(image_provider.CodexImageMaterialError) as error:
             download(context)
     assert error.value.key == "codex.oauth.changed"
     assert generate.call_count == 1
@@ -191,7 +192,7 @@ def test_stale_context_is_rejected_before_generation(image_environment, context)
         ),
         patch.object(codex_image, "generate_image") as generate,
     ):
-        with pytest.raises(material.CodexImageMaterialError) as error:
+        with pytest.raises(image_provider.CodexImageMaterialError) as error:
             download(context)
     assert error.value.key == "codex.oauth.changed"
     generate.assert_not_called()
@@ -210,7 +211,7 @@ def test_failed_second_image_keeps_prior_provenance(image_environment, context):
         patch.object(material, "_render_openai_image_video", return_value="first.mp4"),
         patch.object(material, "_persist_material_sources") as persist,
     ):
-        with pytest.raises(material.CodexImageMaterialError):
+        with pytest.raises(image_provider.CodexImageMaterialError):
             download(context)
     assert generate.call_count == 2
     assert len(persist.call_args.args[1]) == 1

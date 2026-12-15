@@ -4,6 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 from pydub import AudioSegment
+from app.providers.tts import gemini
 from app.services import voice
 
 
@@ -25,7 +26,7 @@ class TestGeminiAtomicExport(unittest.TestCase):
             output = Path(tmp) / "narration.mp3"
             output.write_bytes(b"previous narration")
             with patch("google.genai.Client", Client), patch.dict(voice.config.app, {"gemini_api_key": "test-key"}), patch.object(AudioSegment, "export", failed_export):
-                result = voice.gemini_tts("Hello.", "Zephyr", 1, str(output))
+                result = gemini.gemini_tts("Hello.", "Zephyr", 1, str(output))
             self.assertIsNone(result)
             self.assertEqual(output.read_bytes(), b"previous narration")
             self.assertEqual(list(Path(tmp).iterdir()), [output])
