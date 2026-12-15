@@ -605,6 +605,13 @@ bf16_api_key = ""
 bf16_base_url = ""
 bf16_model_name = ""
 
+# Kunavo chat completions for video scripts and stock footage search terms.
+# Create a key at https://kunavo.com/app/keys and choose a chat ID from https://kunavo.com/models
+# Blank URL and model use https://api.kunavo.com/v1 and claude-haiku-4-5.
+kunavo_api_key = ""
+kunavo_base_url = ""
+kunavo_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
