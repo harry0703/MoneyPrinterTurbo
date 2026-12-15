@@ -383,6 +383,8 @@
     "llm_provider_tips.airub": "##### airub Configuration\n- **API Key**: Sign in and create an API key on the [airub API keys page]({api_key_url})\n- **Base Url**: Defaults to `{default_base_url}`\n- **Model Name**: Defaults to `{default_model}`; see the [model list]({model_docs_url}) for other model IDs such as `claude-sonnet-5-5`, `gemini-4-argon` and `grok-4.7`\n\nairub is an OpenAI-compatible API gateway available from Russia: one API key serves GPT, Claude, Gemini, Grok and other models, paid in roubles (card, SBP, or bank transfer for companies). API documentation: [airub docs](https://airub.ru/docs).",
     "llm_provider_label.bf16": "bf16.ai",
     "llm_provider_tips.bf16": "##### bf16.ai Configuration\n- **API Key**: Create a key in the [bf16.ai dashboard]({api_key_url}).\n- **Base Url**: Defaults to `{default_base_url}`.\n- **Model Name**: Defaults to `{default_model}`. To switch models, copy the full ID from the [model list]({model_docs_url}), including the prefix before the slash.\n\nThis preset generates video scripts and search terms for stock footage.",
+    "llm_provider_label.ruapi": "RuAPI",
+    "llm_provider_tips.ruapi": "##### RuAPI Configuration\n- **API Key**: Sign in and create an API key on the [RuAPI API keys page]({api_key_url})\n- **Base Url**: Defaults to `{default_base_url}`\n- **Model Name**: Defaults to `{default_model}`; see the [model list]({model_docs_url}) for other model IDs such as `claude-haiku-5-5`, `gpt-6-luna` and `gemini-3.8-flash`\n\nRuAPI is an OpenAI-compatible API gateway: one API key serves Claude, GPT, Gemini, DeepSeek, Qwen and other models. API documentation: [RuAPI docs](https://docs.ruapi.ai/en).",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",

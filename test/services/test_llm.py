@@ -777,6 +777,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(bf16.requires_api_key)
         self.assertEqual(bf16.api_key_url, "https://bf16.ai/dashboard/keys")
         self.assertEqual(bf16.model_docs_url, "https://bf16.ai/models")
+        ruapi = get_llm_provider("ruapi")
+        self.assertEqual(ruapi.default_model, "deepseek-flash")
+        self.assertEqual(ruapi.default_base_url, "https://www.ruapi.ai/v1")
+        self.assertEqual(ruapi.adapter, "openai_compatible")
+        self.assertTrue(ruapi.requires_api_key)
+        self.assertEqual(ruapi.api_key_url, "https://www.ruapi.ai/console/token?lng=en")
+        self.assertEqual(ruapi.model_docs_url, "https://www.ruapi.ai/pricing?lng=en")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -866,6 +873,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "inference_net",
                 "airub",
                 "bf16",
+                "ruapi",
                 "ollama",
                 "claude_code",
                 "oneapi",
