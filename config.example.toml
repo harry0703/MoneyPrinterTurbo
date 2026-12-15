@@ -612,6 +612,14 @@ kunavo_api_key = ""
 kunavo_base_url = ""
 kunavo_model_name = ""
 
+# RuAPI, an OpenAI-compatible API gateway (one key for Claude, GPT, Gemini, DeepSeek, Qwen and more).
+# API key: https://www.ruapi.ai/console/token?lng=en
+# Model list: https://www.ruapi.ai/pricing?lng=en
+# Docs: https://docs.ruapi.ai/en
+ruapi_api_key = ""
+ruapi_base_url = ""
+ruapi_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

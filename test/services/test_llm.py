@@ -784,6 +784,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(kunavo.requires_api_key)
         self.assertEqual(kunavo.api_key_url, "https://kunavo.com/app/keys")
         self.assertEqual(kunavo.model_docs_url, "https://kunavo.com/models")
+        ruapi = get_llm_provider("ruapi")
+        self.assertEqual(ruapi.default_model, "deepseek-flash")
+        self.assertEqual(ruapi.default_base_url, "https://www.ruapi.ai/v1")
+        self.assertEqual(ruapi.adapter, "openai_compatible")
+        self.assertTrue(ruapi.requires_api_key)
+        self.assertEqual(ruapi.api_key_url, "https://www.ruapi.ai/console/token?lng=en")
+        self.assertEqual(ruapi.model_docs_url, "https://www.ruapi.ai/pricing?lng=en")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -874,6 +881,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "airub",
                 "bf16",
                 "kunavo",
+                "ruapi",
                 "ollama",
                 "claude_code",
                 "oneapi",

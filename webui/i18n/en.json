@@ -385,6 +385,8 @@
     "llm_provider_tips.bf16": "##### bf16.ai Configuration\n- **API Key**: Create a key in the [bf16.ai dashboard]({api_key_url}).\n- **Base Url**: Defaults to `{default_base_url}`.\n- **Model Name**: Defaults to `{default_model}`. To switch models, copy the full ID from the [model list]({model_docs_url}), including the prefix before the slash.\n\nThis preset generates video scripts and search terms for stock footage.",
     "llm_provider_label.kunavo": "Kunavo",
     "llm_provider_tips.kunavo": "##### Kunavo configuration\n- **API Key** — Create a key in the [Kunavo dashboard]({api_key_url}).\n- **Base Url** — Leave blank to use `{default_base_url}`.\n- **Model Name** — Leave blank for `{default_model}` or copy a full chat model ID from the [model catalog]({model_docs_url}). A short name like `sonnet` can return a 404.\n\nConnection tests, script generation and stock footage search term generation use billable chat requests.",
+    "llm_provider_label.ruapi": "RuAPI",
+    "llm_provider_tips.ruapi": "##### RuAPI Configuration\n- **API Key**: Sign in and create an API key on the [RuAPI API keys page]({api_key_url})\n- **Base Url**: Defaults to `{default_base_url}`\n- **Model Name**: Defaults to `{default_model}`; see the [model list]({model_docs_url}) for other model IDs such as `claude-haiku-5-5`, `gpt-6-luna` and `gemini-3.8-flash`\n\nRuAPI is an OpenAI-compatible API gateway: one API key serves Claude, GPT, Gemini, DeepSeek, Qwen and other models. API documentation: [RuAPI docs](https://docs.ruapi.ai/en).\n\nTesting the connection, generating a video script, and generating stock footage search terms may incur API charges.",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",

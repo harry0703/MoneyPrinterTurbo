@@ -54,6 +54,7 @@ from app.providers.llm.definitions import (
     airub,
     bf16,
     kunavo,
+    ruapi,
     ollama,
     claude_code,
     oneapi,
@@ -125,6 +126,7 @@ _PROVIDER_ENTRIES = (
     (airub.PROVIDER, "gateway"),
     (bf16.PROVIDER, "gateway"),
     (kunavo.PROVIDER, "gateway"),
+    (ruapi.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (claude_code.PROVIDER, "account"),

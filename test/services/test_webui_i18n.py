@@ -212,6 +212,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.airub",
         "llm_provider_label.bf16",
         "llm_provider_label.kunavo",
+        "llm_provider_label.ruapi",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",
