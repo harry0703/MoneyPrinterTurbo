@@ -318,6 +318,20 @@ st.write("Picked: " + picked)
                 }""")
                 expect(page.get_by_text("Selected: local", exact=True)).to_be_visible()
                 expect(page.get_by_text("Voice: a", exact=True)).to_be_visible()
+
+                # 用同一个真实应用验证 WebKit 兼容分支在连续重绘后仍只有一个按钮。
+                page.add_init_script("""
+                    const supports = CSS.supports.bind(CSS);
+                    CSS.supports = (...args) => args[1] !== 'base-select' && supports(...args);
+                """)
+                page.reload()
+                expect(select).to_have_text("Pexels", timeout=20000)
+                for name, value in [("Pixabay", "b"), ("Pexels", "a")]:
+                    select.click()
+                    page.get_by_role("option", name=name).click()
+                    expect(page.get_by_text("Selected: " + value, exact=True)).to_be_visible()
+                    expect(select).to_have_count(1)
+                    expect(select).to_have_text(name)
             finally:
                 page.close()
         finally:
@@ -364,3 +378,52 @@ def test_flat_font_picker_descriptions_disabled_and_rerender(page):
     expect(select).to_have_value("nested/b.ttf")
     select.select_option("a.ttf")
     assert page.evaluate("events.at(-1)") == ["selected", "a.ttf"]
+
+
+def test_popover_picker_without_base_select(page):
+    """模拟桌面 WebKit 缺少 base-select，确认配置状态与模型详情仍分栏显示。"""
+    page.evaluate("""const original = CSS.supports.bind(CSS);
+        CSS.supports = (...args) => args[1] !== 'base-select' && original(...args);
+        data.groups[0].options[0].description = 'kimi-k3';
+        data.value = 'a'; draw(); draw()""")
+    trigger = page.get_by_role("combobox", name="素材来源")
+    expect(trigger).to_have_attribute("aria-describedby", "source_status")
+    expect(trigger).to_have_css("height", "56px")
+    expect(trigger.locator(".mpt-grouped-select__option-description")).to_have_text("kimi-k3")
+    expect(trigger.locator(".mpt-grouped-select__option-status")).to_have_css("color", "rgb(35, 120, 73)")
+    trigger.click()
+    menu = page.get_by_role("listbox")
+    expect(menu).to_be_visible()
+    expect(trigger).to_have_attribute("aria-expanded", "true")
+    expect(menu.get_by_role("group")).to_have_count(3)
+    expect(menu.get_by_role("option", selected=True)).to_contain_text("Pexels")
+    expect(menu.locator(".mpt-grouped-select__option-status")).to_have_count(2)
+    menu.get_by_text("Pixabay").click()
+    expect(menu).to_be_hidden()
+    expect(trigger).to_have_text("Pixabay")
+    expect(trigger).to_have_css("height", "40px")
+    page.evaluate("data.value='b'; draw()")
+    trigger.press("Space")
+    expect(trigger).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(trigger).to_have_text("Pixabay")
+    trigger.click()
+    expect(trigger).to_have_attribute("aria-expanded", "true")
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Enter")
+    expect(trigger).to_contain_text("Seedance")
+    page.evaluate("data.value='c'; data.groups[1].options[0].status=''; draw()")
+    expect(trigger).to_have_text("Seedance")
+    trigger.press("p")
+    expect(trigger).to_contain_text("Pexels")
+    trigger.click()
+    expect(menu).to_be_visible()
+    page.get_by_role("button", name="配置服务商").click()
+    expect(menu).to_be_hidden()
+    page.evaluate("data.disabled=true; draw()")
+    expect(trigger).to_be_disabled()
+    assert page.evaluate("events") == [
+        ["selected", "b"], ["selected", "c"], ["selected", "a"], ["settings", True],
+    ]

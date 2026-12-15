@@ -67,7 +67,8 @@
     forced-color-adjust: none;
 }
 
-.mpt-grouped-select select {
+.mpt-grouped-select select,
+.mpt-grouped-select__trigger {
     box-sizing: border-box;
     width: 100%;
     height: 2.5rem;
@@ -86,7 +87,8 @@
     cursor: pointer;
 }
 
-.mpt-grouped-select select:disabled {
+.mpt-grouped-select select:disabled,
+.mpt-grouped-select__trigger:disabled {
     opacity: 0.55;
     cursor: not-allowed;
 }
@@ -95,12 +97,14 @@
     opacity: 0.55;
 }
 
-.mpt-grouped-select select:focus {
+.mpt-grouped-select select:focus,
+.mpt-grouped-select__trigger:focus-visible {
     border-color: var(--st-primary-color);
 }
 
 @media (forced-colors: active) {
-    .mpt-grouped-select select:focus-visible {
+    .mpt-grouped-select select:focus-visible,
+    .mpt-grouped-select__trigger:focus-visible {
         outline: 2px solid Highlight;
         outline-offset: -2px;
     }
@@ -118,12 +122,6 @@
         display: none;
     }
 
-    /* The selected option determines the trigger height. Options without
-       auxiliary information use the same single-line height as st.selectbox. */
-    .mpt-grouped-select.is-enhanced.has-descriptions select {
-        height: 3.5rem;
-    }
-
     .mpt-grouped-select.is-enhanced select > button {
         flex: 1;
         min-inline-size: 0;
@@ -131,11 +129,9 @@
 
     .mpt-grouped-select.is-enhanced select::picker(select) {
         box-sizing: border-box;
-        inline-size: anchor-size(width);
         max-inline-size: calc(100vw - 1rem);
         max-block-size: min(32rem, 65vh);
         overflow: auto;
-        margin-block: 0.25rem;
         padding: 0.25rem;
         border: 1px solid color-mix(in srgb, var(--st-text-color) 18%, transparent);
         border-radius: var(--mpt-radius-control, 0.4rem);
@@ -143,34 +139,8 @@
         color: var(--st-text-color);
         box-shadow: 0 6px 20px color-mix(in srgb, #000 14%, transparent);
         font-family: var(--st-font);
-    }
-
-    .mpt-grouped-select.is-enhanced optgroup + optgroup {
-        border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
-        margin-block-start: 0.25rem;
-        padding-block-start: 0.25rem;
-    }
-
-    .mpt-grouped-select.is-enhanced legend {
-        padding: 0.375rem 0.5rem;
-        font-size: var(--mpt-font-caption, 0.75rem);
-        font-weight: 500;
-        color: color-mix(in srgb, var(--st-text-color) 74%, var(--st-background-color));
-    }
-
-    .mpt-grouped-select.is-enhanced option {
-        box-sizing: border-box;
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        min-block-size: 2.125rem;
-        padding: 0.375rem 0.5rem;
-        border-radius: 0.25rem;
-        font-size: var(--mpt-font-body, 0.875rem);
-        font-weight: 400;
-        line-height: 1.4;
-        white-space: normal;
-        cursor: pointer;
+        inline-size: anchor-size(width);
+        margin-block: 0.25rem;
     }
 
     .mpt-grouped-select.is-enhanced option::checkmark {
@@ -183,85 +153,176 @@
     .mpt-grouped-select.is-enhanced option:checked::checkmark {
         visibility: visible;
     }
+}
 
-    .mpt-grouped-select.is-enhanced option:checked {
-        background: var(--st-secondary-background-color);
-    }
+/* 兼容模式保留原生字段处理表单值，交互由可见按钮接管。 */
+.mpt-grouped-select.has-picker select {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    opacity: 0;
+    pointer-events: none;
+}
 
-    .mpt-grouped-select.is-enhanced option:hover,
-    .mpt-grouped-select.is-enhanced option:focus-visible {
-        background: color-mix(in srgb, var(--st-text-color) 10%, var(--st-background-color));
-    }
+.mpt-grouped-select__trigger {
+    text-align: start;
+}
 
-    .mpt-grouped-select.is-enhanced option:focus-visible {
-        outline: 2px solid var(--st-primary-color);
-        outline-offset: -2px;
-    }
+.mpt-grouped-select__picker {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    text-align: start;
+}
 
-    .mpt-grouped-select.is-enhanced selectedcontent {
-        display: flex;
-        align-items: center;
-        gap: 0.5rem;
-        min-inline-size: 0;
-        inline-size: 100%;
-    }
+.mpt-grouped-select__picker [role="option"]::before {
+    content: "✓";
+    flex: 0 0 1rem;
+    visibility: hidden;
+}
 
-    .mpt-grouped-select__option-label {
-        flex: 1 1 auto;
-        min-inline-size: 0;
-        overflow-wrap: anywhere;
-    }
+.mpt-grouped-select__picker [aria-selected="true"]::before {
+    visibility: visible;
+}
 
-    .mpt-grouped-select__option-text {
-        flex: 1 1 auto;
-        min-inline-size: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 0.125rem;
-    }
+/* The selected option determines the trigger height. Options without
+   auxiliary information use the same single-line height as st.selectbox. */
+.mpt-grouped-select.is-enhanced.has-descriptions select,
+.mpt-grouped-select.has-descriptions .mpt-grouped-select__trigger {
+    height: 3.5rem;
+}
 
-    .mpt-grouped-select__option-description {
-        min-inline-size: 0;
-        overflow-wrap: anywhere;
-        font-size: var(--mpt-font-caption, 0.75rem);
-        line-height: 1.3;
-        color: color-mix(in srgb, var(--st-text-color) 74%, var(--st-background-color));
-    }
+/* 不支持 ::picker 的引擎会丢弃含未知伪元素的整组选择器，
+   因此弹窗外框的样式分开声明。 */
+.mpt-grouped-select__picker {
+    box-sizing: border-box;
+    max-inline-size: calc(100vw - 1rem);
+    max-block-size: min(32rem, 65vh);
+    overflow: auto;
+    padding: 0.25rem;
+    border: 1px solid color-mix(in srgb, var(--st-text-color) 18%, transparent);
+    border-radius: var(--mpt-radius-control, 0.4rem);
+    background: var(--st-background-color);
+    color: var(--st-text-color);
+    box-shadow: 0 6px 20px color-mix(in srgb, #000 14%, transparent);
+    font-family: var(--st-font);
+}
 
-    .mpt-grouped-select.is-enhanced selectedcontent .mpt-grouped-select__option-description {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
+.mpt-grouped-select.is-enhanced optgroup + optgroup,
+.mpt-grouped-select__picker [role="group"] + [role="group"] {
+    border-block-start: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+    margin-block-start: 0.25rem;
+    padding-block-start: 0.25rem;
+}
 
-    .mpt-grouped-select__option-status {
-        flex: 0 0 auto;
-        max-inline-size: 45%;
-        margin-inline-start: auto;
-        text-align: end;
-        overflow-wrap: anywhere;
-        font-size: var(--mpt-font-caption, 0.75rem);
-        font-weight: 400;
-        color: var(--st-green-text-color,
-            color-mix(in srgb, var(--st-text-color) 74%, var(--st-background-color)));
-    }
+.mpt-grouped-select.is-enhanced legend,
+.mpt-grouped-select__heading {
+    padding: 0.375rem 0.5rem;
+    font-size: var(--mpt-font-caption, 0.75rem);
+    font-weight: 500;
+    color: color-mix(in srgb, var(--st-text-color) 74%, var(--st-background-color));
+}
 
-    .mpt-grouped-select.is-enhanced selectedcontent .mpt-grouped-select__option-label {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
+.mpt-grouped-select.is-enhanced option,
+.mpt-grouped-select__picker [role="option"] {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-block-size: 2.125rem;
+    padding: 0.375rem 0.5rem;
+    border-radius: 0.25rem;
+    font-size: var(--mpt-font-body, 0.875rem);
+    font-weight: 400;
+    line-height: 1.4;
+    white-space: normal;
+    cursor: pointer;
+}
 
-    .mpt-grouped-select.is-enhanced selectedcontent .mpt-grouped-select__option-status {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-    }
+.mpt-grouped-select.is-enhanced option:checked,
+.mpt-grouped-select__picker [aria-selected="true"] {
+    background: var(--st-secondary-background-color);
+}
 
-    @media (forced-colors: active) {
-        .mpt-grouped-select.is-enhanced option:checked,
-        .mpt-grouped-select.is-enhanced option:focus-visible {
-            outline: 1px solid Highlight;
-        }
+.mpt-grouped-select__picker [role="option"]:hover,
+.mpt-grouped-select.is-enhanced option:hover,
+.mpt-grouped-select.is-enhanced option:focus-visible,
+.mpt-grouped-select__picker .is-active {
+    background: color-mix(in srgb, var(--st-text-color) 10%, var(--st-background-color));
+}
+
+.mpt-grouped-select.is-enhanced option:focus-visible,
+.mpt-grouped-select__picker .is-active {
+    outline: 2px solid var(--st-primary-color);
+    outline-offset: -2px;
+}
+
+:is(.mpt-grouped-select.is-enhanced selectedcontent, .mpt-grouped-select__trigger:not([hidden])) {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-inline-size: 0;
+    inline-size: 100%;
+}
+
+.mpt-grouped-select__option-label {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+}
+
+.mpt-grouped-select__option-text {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.125rem;
+}
+
+.mpt-grouped-select__option-description {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+    font-size: var(--mpt-font-caption, 0.75rem);
+    line-height: 1.3;
+    color: color-mix(in srgb, var(--st-text-color) 74%, var(--st-background-color));
+}
+
+:is(.mpt-grouped-select.is-enhanced selectedcontent, .mpt-grouped-select__trigger) .mpt-grouped-select__option-description {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.mpt-grouped-select__option-status {
+    flex: 0 0 auto;
+    max-inline-size: 45%;
+    margin-inline-start: auto;
+    text-align: end;
+    overflow-wrap: anywhere;
+    font-size: var(--mpt-font-caption, 0.75rem);
+    font-weight: 400;
+    color: var(--st-green-text-color,
+        color-mix(in srgb, var(--st-text-color) 74%, var(--st-background-color)));
+}
+
+:is(.mpt-grouped-select.is-enhanced selectedcontent, .mpt-grouped-select__trigger) .mpt-grouped-select__option-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+:is(.mpt-grouped-select.is-enhanced selectedcontent, .mpt-grouped-select__trigger) .mpt-grouped-select__option-status {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+@media (forced-colors: active) {
+    .mpt-grouped-select.is-enhanced option:checked,
+    .mpt-grouped-select.is-enhanced option:focus-visible,
+    .mpt-grouped-select__picker [aria-selected="true"],
+    .mpt-grouped-select__picker .is-active {
+        outline: 1px solid Highlight;
     }
 }
