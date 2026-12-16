@@ -160,17 +160,6 @@
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://www.openlux.ai/register?channel=c_rejpjkhg"><img src="docs/sponsors/openlux-logo.png" alt="OpenLux" width="100"></a>
-    </td>
-    <td align="left">
-      本プロジェクトを支援してくださる <a href="https://www.openlux.ai/register?channel=c_rejpjkhg">OpenLux</a> に感謝します。<br>
-      OpenLux は世界の主要プロバイダーの AI モデルを集約した<strong>企業向けの統合プラットフォーム</strong>です。安定したサービスと迅速な技術サポートを提供します。Claude、OpenAI、Gemini の各モデルの基本料金は、<strong>公式価格の 8.82%、4%、8% から</strong>です。<br>
-      MoneyPrinterTurbo ユーザーは、専用リンクから登録するとチャージ料金が<strong>最大 7.5% オフ</strong>になります。<br>
-      <a href="https://www.openlux.ai/register?channel=c_rejpjkhg">OpenLux を試す →</a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="120">
       <a href="https://link.bach.art/4iW1qZL"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/video-rebirth-logo-dark.svg"><img src="docs/sponsors/video-rebirth-logo-light.svg" alt="Video Rebirth" height="56"></picture></a><br>
       <a href="https://link.bach.art/4iW1qZL"><strong>Video Rebirth</strong></a>
     </td>
