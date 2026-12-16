@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from urllib.parse import urlparse
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,7 +47,12 @@ class LLMProviderSpec:
     show_api_key: bool = True
     show_base_url: bool = True
     deprecated_models: tuple[str, ...] = ()
+    # 为 True 时，deprecated_models 只在使用 Provider 官方主机（含 Base URL
+    # 留空）时迁移；自定义网关可能仍提供这些模型，保留用户填写的模型 ID。
+    deprecated_models_default_host_only: bool = False
     deprecated_base_urls: tuple[str, ...] = ()
+    # 随每个请求发送的固定请求头（例如网关的应用归属信息），不包含凭证。
+    request_headers: tuple[tuple[str, str], ...] = ()
     extra_fields: tuple[LLMProviderField, ...] = ()
     service_endpoints: tuple[LLMProviderEndpoint, ...] = ()
     default_service_endpoint_id: str = ""
@@ -78,12 +84,31 @@ class LLMProviderSpec:
     def config_key(self, suffix: str) -> str:
         return f"{self.provider_id}_{suffix}"
 
-    def resolve_model_name(self, configured_model: str | None) -> str:
+    def resolve_model_name(
+        self, configured_model: str | None, configured_base_url: str | None = None
+    ) -> str:
         """Resolve a display/default value without breaking on malformed TOML."""
         model_name = _stored_text(configured_model)
-        if not model_name or model_name in self.deprecated_models:
+        if not model_name:
+            return self.default_model
+        if model_name in self.deprecated_models and (
+            not self.deprecated_models_default_host_only
+            or self.uses_default_host(configured_base_url)
+        ):
             return self.default_model
         return model_name
+
+    def uses_default_host(self, configured_base_url: str | None) -> bool:
+        """Base URL（留空时取默认值）是否指向 Provider 官方 Base URL 的主机。"""
+        default_host = urlparse(self.effective_default_base_url).hostname
+        host = urlparse(self.resolve_base_url(configured_base_url)).hostname
+        return bool(default_host) and host == default_host
+
+    def request_headers_for(self, base_url: str | None) -> dict[str, str]:
+        """固定请求头（如应用归属信息）只发送给 Provider 官方主机，不发给自定义网关。"""
+        if not self.request_headers or not self.uses_default_host(base_url):
+            return {}
+        return dict(self.request_headers)
 
     def resolve_base_url(self, configured_base_url: str | None) -> str:
         """解析 Base URL，并将已经停用的历史地址迁移到当前默认值。"""

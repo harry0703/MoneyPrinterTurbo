@@ -134,7 +134,9 @@ def _generate_response(
         api_key = configured_text("api_key")
         credentials.append(api_key)
         configured_model = configured_text("model_name")
-        model_name = provider.resolve_model_name(configured_model)
+        model_name = provider.resolve_model_name(
+            configured_model, configured_text("base_url")
+        )
         if configured_model and model_name != configured_model:
             logger.warning(
                 f"{llm_provider} model '{configured_model}' is deprecated, "
@@ -242,6 +244,7 @@ def _generate_response(
                 api_version=api_version, extra_values=extra_values,
                 request_timeout=request_timeout, max_retries=max_retries,
                 credentials=credentials,
+                default_headers=provider.request_headers_for(base_url),
             )
 
         raise ValueError(f"{llm_provider}: unsupported LLM adapter '{adapter}'")

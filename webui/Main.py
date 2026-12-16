@@ -507,7 +507,8 @@ def _render_main_llm_selector():
     )
     descriptions = {
         provider.provider_id: provider.resolve_model_name(
-            settings.get(provider.config_key("model_name"), "")
+            settings.get(provider.config_key("model_name"), ""),
+            settings.get(provider.config_key("base_url"), ""),
         )
         for provider in LLM_PROVIDER_REGISTRY
         if provider.provider_id in configured or provider.provider_id in {

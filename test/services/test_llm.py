@@ -576,7 +576,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             get_llm_provider("gemini").default_model, "gemini-3.1-pro-preview"
         )
         openrouter = get_llm_provider("openrouter")
-        self.assertEqual(openrouter.default_model, "minimax/minimax-m3:free")
+        self.assertEqual(openrouter.default_model, "openrouter/free")
         self.assertEqual(openrouter.default_base_url, "https://openrouter.ai/api/v1")
         self.assertEqual(openrouter.adapter, "openai_compatible")
         self.assertTrue(openrouter.requires_api_key)
@@ -935,7 +935,7 @@ class TestLiteLLMProvider(unittest.TestCase):
             openrouter.api_key_url,
             "https://openrouter.ai/settings/keys",
         )
-        self.assertEqual(openrouter.default_model, "minimax/minimax-m3:free")
+        self.assertEqual(openrouter.default_model, "openrouter/free")
         self.assertEqual(openrouter.default_base_url, "https://openrouter.ai/api/v1")
         api_route = get_llm_provider("api_route")
         self.assertEqual(
@@ -996,6 +996,30 @@ class TestLiteLLMProvider(unittest.TestCase):
             pollinations.resolve_base_url("https://example.com/v1"),
             "https://example.com/v1",
         )
+
+        # OpenRouter 已不再提供这些历史默认/推荐的免费模型；已保存的配置
+        # 应迁移到 openrouter/free，而用户自定义的模型 ID 保持不变。
+        openrouter = get_llm_provider("openrouter")
+        for retired_model in ("minimax/minimax-m3:free", "z-ai/glm-5.2:free"):
+            self.assertEqual(
+                openrouter.resolve_model_name(retired_model), "openrouter/free"
+            )
+        self.assertEqual(
+            openrouter.resolve_model_name("anthropic/claude-sonnet-4.5"),
+            "anthropic/claude-sonnet-4.5",
+        )
+        # 只在官方 openrouter.ai（含 Base URL 留空）时迁移；自定义网关可能
+        # 仍提供旧模型，保留用户填写的模型 ID。
+        for official_base_url in ("", "https://openrouter.ai/api/v1/", "https://openrouter.ai/api"):
+            self.assertEqual(
+                openrouter.resolve_model_name("minimax/minimax-m3:free", official_base_url),
+                "openrouter/free",
+            )
+        for gateway_base_url in ("http://127.0.0.1:8080/v1", "https://gateway.example/openrouter/v1"):
+            self.assertEqual(
+                openrouter.resolve_model_name("minimax/minimax-m3:free", gateway_base_url),
+                "minimax/minimax-m3:free",
+            )
 
     def test_provider_tip_templates_accept_registry_defaults(self):
         """所有语言的 Provider 提示模板都必须能安全注入 Registry 默认值。"""
@@ -1978,15 +2002,149 @@ class TestLiteLLMProvider(unittest.TestCase):
         openai_client.assert_called_once_with(
             api_key="openrouter-key",
             base_url="https://openrouter.ai/api/v1",
+            default_headers={
+                "HTTP-Referer": "https://github.com/harry0703/MoneyPrinterTurbo",
+                "X-OpenRouter-Title": "MoneyPrinterTurbo",
+            },
         )
         self.assertEqual(
             fake_completions.kwargs,
             {
-                "model": "minimax/minimax-m3:free",
+                "model": "openrouter/free",
                 "messages": [{"role": "user", "content": "Say hello"}],
             },
         )
         self.assertEqual(result, "hello\nopenrouter")
+
+    def test_openrouter_migrates_retired_saved_model(self):
+        """
+        A config saved with the former default must not keep requesting a
+        model OpenRouter no longer serves; it falls back to openrouter/free.
+        """
+        config.app["llm_provider"] = "openrouter"
+        config.app["openrouter_api_key"] = "openrouter-key"
+        config.app["openrouter_base_url"] = ""
+        config.app["openrouter_model_name"] = "minimax/minimax-m3:free"
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="migrated")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client),
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        self.assertEqual(fake_completions.kwargs["model"], "openrouter/free")
+        self.assertEqual(result, "migrated")
+
+    def test_openrouter_custom_gateway_keeps_saved_model_and_gets_no_attribution(self):
+        """
+        A custom Base URL may still serve a model OpenRouter retired, so the
+        saved ID is sent as typed, and OpenRouter's attribution headers are
+        not sent to that gateway.
+        """
+        config.app["llm_provider"] = "openrouter"
+        config.app["openrouter_api_key"] = "gateway-key"
+        config.app["openrouter_base_url"] = "http://127.0.0.1:8080/v1"
+        config.app["openrouter_model_name"] = "minimax/minimax-m3:free"
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="gateway")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="gateway-key",
+            base_url="http://127.0.0.1:8080/v1",
+        )
+        self.assertEqual(fake_completions.kwargs["model"], "minimax/minimax-m3:free")
+        self.assertEqual(result, "gateway")
+
+    def test_openrouter_official_base_url_migrates_and_sends_attribution(self):
+        """An explicit official Base URL behaves like the blank default."""
+        config.app["llm_provider"] = "openrouter"
+        config.app["openrouter_api_key"] = "openrouter-key"
+        config.app["openrouter_base_url"] = "https://openrouter.ai/api/v1/"
+        config.app["openrouter_model_name"] = "z-ai/glm-5.2:free"
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="official")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            llm._generate_response("Say hello")
+
+        self.assertEqual(fake_completions.kwargs["model"], "openrouter/free")
+        self.assertEqual(
+            openai_client.call_args.kwargs["default_headers"],
+            {
+                "HTTP-Referer": "https://github.com/harry0703/MoneyPrinterTurbo",
+                "X-OpenRouter-Title": "MoneyPrinterTurbo",
+            },
+        )
+
+    def test_attribution_headers_are_not_sent_to_other_openai_compatible_providers(self):
+        """
+        OpenRouter's app attribution headers are declared on the OpenRouter
+        provider only; another OpenAI-compatible provider gets a client
+        without default_headers.
+        """
+        config.app["llm_provider"] = "deepseek"
+        config.app["deepseek_api_key"] = "deepseek-key"
+        config.app["deepseek_base_url"] = ""
+        config.app["deepseek_model_name"] = ""
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                message = types.SimpleNamespace(content="hello")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=FakeCompletions())
+        )
+
+        with (
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            llm._generate_response("Say hello")
+
+        self.assertNotIn("default_headers", openai_client.call_args.kwargs)
 
     def test_kunavo_uses_its_own_key_and_chat_defaults(self):
         settings = {
