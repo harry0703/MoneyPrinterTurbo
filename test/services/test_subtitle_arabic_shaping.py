@@ -67,7 +67,7 @@ def ink_width(clip):
         ("﷽", True),  # 巴斯马拉连字（符号类）
         ("Hello world", False),
         ("你好，世界", False),
-        ("नमस्ते", False),
+        ("안녕하세요", False),
         ("", False),
         (None, False),
         ("\ufeffBOM", False),  # 字节顺序标记不是阿拉伯字母
