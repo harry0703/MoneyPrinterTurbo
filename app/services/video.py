@@ -1413,19 +1413,19 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     # Indic viramas (and ZWJ) link the next consonant into a conjunct
     # (Bengali ক্ষ = ক + ্ + ষ); splitting after one breaks the cluster.
     linkers = {"\u094d", "\u09cd", "\u0a4d", "\u0acd", "\u0b4d",
-           "\u0bcd", "\u0c4d", "\u0ccd", "\u0d4d", "\u0dca", "\u200d"}
+               "\u0bcd", "\u0c4d", "\u0ccd", "\u0d4d", "\u0dca", "\u200d"}
 
     def attached_text_units(token):
-    units = []
-    for char in token:
-        if units and (
-            unicodedata.category(char).startswith("M")
-            or units[-1][-1] in linkers
-        ):
-            units[-1] += char
-        else:
-            units.append(char)
-    return units
+        units = []
+        for char in token:
+            if units and (
+                unicodedata.category(char).startswith("M")
+                or units[-1][-1] in linkers
+            ):
+                units[-1] += char
+            else:
+                units.append(char)
+        return units
 
     def split_long_token(token):
         # 当一个 token 本身就超宽时（常见于中文无空格长句，或英文超长单词），
