@@ -242,6 +242,37 @@ def _useapi_image_needs_confirmation() -> bool:
     return useapi.image_requires_confirmation()
 
 
+def _require_useapi_audio_confirmation(
+    params: VideoParams, *, stop_at: str, confirmed: bool
+) -> None:
+    """Refuse paid useapi.net voices and music until the charge is confirmed.
+
+    This needs the final task parameters: the voice can come from the saved
+    WebUI settings instead of the command line. Only audio that the requested
+    stage really generates counts.
+    """
+    if confirmed or stop_at in {"script", "terms"}:
+        return
+    from app.services import useapi_audio_billing as billing
+    from app.services.useapi_music import UseAPIMusicAccessError, model_choice
+
+    paid = []
+    if not (params.custom_audio_file or "").strip() and (
+        billing.voice_requires_confirmation(params.voice_name)
+    ):
+        paid.append(f"{billing.VOICE_LABELS[billing.voice_provider(params.voice_name)]} voices")
+    if stop_at == "video" and billing.uses_music(params):
+        try:
+            if billing.music_requires_confirmation():
+                paid.append(f"background music ({model_choice()})")
+        except UseAPIMusicAccessError as exc:
+            raise ValueError(str(exc)) from exc
+    if paid:
+        raise ValueError(
+            "--confirm-useapi-charge is required for useapi.net " + " and ".join(paid)
+        )
+
+
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     command = "mpt cli" if __name__ == "app.cli" else "uv run python cli.py"
     parser = argparse.ArgumentParser(
@@ -431,10 +462,13 @@ Batch manifests:
         "--confirm-useapi-charge",
         action="store_true",
         help=(
-            "confirm that useapi.net videos and Kling images spend credits on "
-            "your own Google AI plan, Kling AI account or Dreamina account; "
-            "required with --video-source useapi, and with useapi_image when "
-            "useapi_image_model is a Kling model, for materials or video output"
+            "confirm that useapi.net videos, Kling images, voices and background "
+            "music spend credits on your own connected accounts; required with "
+            "--video-source useapi, and with useapi_image when "
+            "useapi_image_model is a Kling model, for materials or video output; "
+            "with useapi-vids:, useapi-minimax: and useapi-mureka: voices when "
+            "speech is generated; and with --bgm-type useapi for video output, "
+            "except the free acemusic:ace-step-1.5-xl model"
         ),
     )
 
@@ -1366,6 +1400,9 @@ def _validate_batch_task_params(
         raise ValueError(
             "--confirm-useapi-charge is required for useapi.net Kling images"
         )
+    _require_useapi_audio_confirmation(
+        params, stop_at=stop_at, confirmed=useapi_charge_confirmed
+    )
 
     if (params.video_source == "infistar" and stop_at in {"materials", "video"}
             and not infistar_charge_confirmed):
@@ -1884,6 +1921,9 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
 
     try:
         params = build_video_params(args)
+        _require_useapi_audio_confirmation(
+            params, stop_at=args.stop_at, confirmed=args.confirm_useapi_charge
+        )
         prepare_cli_files(params, stop_at=args.stop_at)
     except (ValueError, OSError) as exc:
         logger.error(f"invalid CLI input: {exc}")

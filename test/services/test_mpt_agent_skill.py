@@ -684,6 +684,64 @@ class TestMptAgentSkill(unittest.TestCase):
                 )
                 self.assertEqual(missing, [])
 
+    def test_paid_useapi_audio_requires_charge_confirmation(self):
+        music = ["--bgm-type", "useapi"]
+        paid_voice = ["--voice-name", "useapi-vids:Holt"]
+        free_music = 'useapi_music_model = "acemusic:ace-step-1.5-xl"\n'
+        cases = (
+            (paid_voice, "", True),
+            (["--voice-name=useapi-minimax:1"], "", True),
+            (["--voice-name", "useapi-mureka:1", "--stop-at", "audio"], "", True),
+            (music, "", True),
+            ([*paid_voice, *music], free_music, True),
+            (["--voice-name", "useapi-kling:voice_1"], "", False),
+            (music, free_music, False),
+            ([*music, "--bgm-volume", "0"], "", False),
+            ([*music, "--stop-at", "audio"], "", False),
+            ([*paid_voice, "--stop-at", "script"], "", False),
+            ([*paid_voice, "--custom-audio-file", "voice.mp3"], "", False),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            config_path = Path(temp_dir) / "config.toml"
+            for cli_args, extra_config, needs_confirmation in cases:
+                with self.subTest(cli_args=cli_args, extra_config=extra_config):
+                    config_path.write_text(
+                        MINIMAL_CONFIG.replace(
+                            'moonshot_api_key = ""', 'moonshot_api_key = "configured"'
+                        )
+                        .replace("pexels_api_keys = []", 'pexels_api_keys = ["key"]')
+                        .replace(
+                            'useapi_api_token = ""', 'useapi_api_token = "configured"'
+                        )
+                        + extra_config,
+                        encoding="utf-8",
+                    )
+                    _, missing = mpt_agent.missing_config(config_path, cli_args)
+                    self.assertEqual(
+                        missing,
+                        ["confirm_useapi_charge"] if needs_confirmation else [],
+                    )
+                    _, missing = mpt_agent.missing_config(
+                        config_path, [*cli_args, "--confirm-useapi-charge"]
+                    )
+                    self.assertEqual(missing, [])
+
+    def test_free_useapi_audio_matches_the_application(self):
+        # The helper runs without application dependencies, so it keeps a copy.
+        from app.services import useapi_audio_billing
+
+        self.assertEqual(
+            {prefix.rstrip(":") for prefix in mpt_agent.USEAPI_VOICE_PREFIXES},
+            set(useapi_audio_billing.VOICE_LABELS),
+        )
+        self.assertEqual(
+            {prefix.rstrip(":") for prefix in mpt_agent.USEAPI_FREE_VOICE_PREFIXES},
+            useapi_audio_billing.FREE_VOICE_PROVIDERS,
+        )
+        self.assertEqual(
+            mpt_agent.USEAPI_FREE_MUSIC_MODELS, useapi_audio_billing.FREE_MUSIC_MODELS
+        )
+
     def test_useapi_source_accepts_provider_environment_token(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             config_path = Path(temp_dir) / "config.toml"

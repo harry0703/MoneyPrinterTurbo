@@ -63,6 +63,9 @@ USEAPI_TOKEN_URL = (
 # background music read the same token as the useapi.net video source.
 USEAPI_VOICE_PREFIXES = ("useapi-kling:", "useapi-vids:", "useapi-minimax:", "useapi-mureka:")
 USEAPI_BGM_TYPES = {"useapi"}
+# Kling text-to-speech and ACE-Step v1.5 XL spend no credits on any plan.
+USEAPI_FREE_VOICE_PREFIXES = ("useapi-kling:",)
+USEAPI_FREE_MUSIC_MODELS = {"acemusic:ace-step-1.5-xl"}
 INFISTAR_VIDEO_API_KEY_URL = "https://infistar.cc/keys"
 MODELFLARE_VIDEO_API_KEY_URL = "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo"
 HIAPI_DOCS_URL = "https://hiapi.ai/en/docs"
@@ -462,6 +465,32 @@ def _uses_useapi_audio(cli_args: list[str]) -> bool:
     return voice_name.startswith(USEAPI_VOICE_PREFIXES) or bgm_type in USEAPI_BGM_TYPES
 
 
+def _spends_useapi_audio_credits(text: str, cli_args: list[str]) -> bool:
+    """Match the confirmation cli.py requires for paid useapi.net audio."""
+    stop_at = _last_cli_value(cli_args, "--stop-at") or "video"
+    if stop_at in {"script", "terms"}:
+        return False
+    voice_name = _last_cli_value(cli_args, "--voice-name").lower()
+    if (
+        voice_name.startswith(USEAPI_VOICE_PREFIXES)
+        and not voice_name.startswith(USEAPI_FREE_VOICE_PREFIXES)
+        and not _last_cli_value(cli_args, "--custom-audio-file")
+    ):
+        return True
+    if (
+        stop_at != "video"
+        or _last_cli_value(cli_args, "--bgm-type").lower() not in USEAPI_BGM_TYPES
+    ):
+        return False
+    try:
+        if float(_last_cli_value(cli_args, "--bgm-volume") or 1) <= 0:
+            return False  # A silent track is never generated.
+    except ValueError:
+        pass  # cli.py reports the invalid volume.
+    model = _plain_config_value(text, "useapi_music_model").strip()
+    return model not in USEAPI_FREE_MUSIC_MODELS
+
+
 def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[str]]:
     """Return the active provider and only the fields required by this run."""
     text = config_path.read_text(encoding="utf-8")
@@ -632,6 +661,12 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
         )
         if not _has_configured_value(value):
             missing.append("useapi_api_token")
+    if (
+        "confirm_useapi_charge" not in missing
+        and _spends_useapi_audio_credits(text, cli_args)
+        and not has_cli_option(cli_args, "--confirm-useapi-charge")
+    ):
+        missing.append("confirm_useapi_charge")
     return provider, missing
 
 

@@ -33,6 +33,7 @@ def _missing(cli_args, environment=None, config_text=CONFIG):
 
 
 def test_useapi_voices_and_flow_music_require_the_token():
+    # Charge confirmation has its own tests in test_mpt_agent_skill.py.
     for cli_args in (
         ["--voice-name", "useapi-kling:voice_1"],
         ["--voice-name=useapi-vids:Holt"],
@@ -41,7 +42,8 @@ def test_useapi_voices_and_flow_music_require_the_token():
         ["--bgm-type", "useapi"],
         ["--voice-name", "useapi-vids:Holt", "--bgm-type", "useapi"],
     ):
-        assert _missing(cli_args) == ["useapi_api_token"], cli_args
+        confirmed = [*cli_args, "--confirm-useapi-charge"]
+        assert _missing(confirmed) == ["useapi_api_token"], cli_args
 
 
 def test_other_voices_and_music_do_not_ask_for_the_token():
@@ -51,8 +53,9 @@ def test_other_voices_and_music_do_not_ask_for_the_token():
 
 def test_configured_or_environment_token_satisfies_the_check():
     configured = CONFIG.replace('useapi_api_token = ""', 'useapi_api_token = "tok"')
-    assert _missing(["--bgm-type", "useapi"], config_text=configured) == []
-    assert _missing(["--bgm-type", "useapi"], {"USEAPI_TOKEN": "env-token"}) == []
+    cli_args = ["--bgm-type", "useapi", "--confirm-useapi-charge"]
+    assert _missing(cli_args, config_text=configured) == []
+    assert _missing(cli_args, {"USEAPI_TOKEN": "env-token"}) == []
 
 
 def test_missing_token_report_points_to_setup_and_environment_variable():

@@ -142,17 +142,20 @@ When `MUAPI_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated MuAPI clip creates a paid task. Only after the user explicitly
 confirms, rerun with `--confirm-muapi-charge`; never add this flag silently.
 
-When `USEAPI_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
-generated useapi.net clip spends credits on the user's own Google AI plan,
-Kling AI account or Dreamina account connected to useapi.net. Only after the
+When `USEAPI_CHARGE_CONFIRMATION_REQUIRED` is present, or the command stops
+because `--confirm-useapi-charge` is required, explain which part of the run
+spends credits on the user's own accounts connected to useapi.net: every
+generated clip (Google AI plan, Kling AI account or Dreamina account), a Google
+Vids, MiniMax or Mureka voice-over, or the background music. Only after the
 user explicitly confirms, rerun with `--confirm-useapi-charge`; never add this
-flag silently.
+flag silently. Kling voices and the `acemusic:ace-step-1.5-xl` music model are
+free and need no flag.
 The `useapi_image` source uses the same `MPT_USEAPI_TOKEN`. Nano Banana images
 need no confirmation flag; a Kling image model (`useapi_image_model` starting
 with `kling-`) spends Kling credits and needs `--confirm-useapi-charge`, asked
 for the same way.
-When `USEAPI_TOKEN_URL` is present without a charge confirmation, the run uses
-a useapi.net voice-over (`--voice-name useapi-kling:<speakerId>` for Kling TTS,
+When `USEAPI_TOKEN_URL` is present and the video source is not a useapi.net
+one, the run uses a useapi.net voice-over (`--voice-name useapi-kling:<speakerId>` for Kling TTS,
 `useapi-vids:<Name>` for Google Vids voices, `useapi-minimax:<voice_id>` for
 MiniMax voices on the user's Hailuo/MiniMax account, `useapi-mureka:<id>` for
 Mureka voices) or `--bgm-type useapi`
