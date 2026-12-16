@@ -11,12 +11,13 @@ from loguru import logger
 
 from app.config import config
 from app.providers.tts import fish_audio, minimax
-from app.services import voice
+from app.services import useapi_audio, voice
 from app.utils import utils
 from webui.core.settings import credential_signature
 from webui.core.widgets import localized_widget_key
 from webui.features.audio import VOICE_MODE_TTS
 from webui.features.audio.duration import estimate_voiceover_duration_range
+from webui.features.audio.useapi_charge import render_voice_charge_confirmation
 from webui.features.audio.voxcpm_panel import (
     VOXCPM_HIGH_FIDELITY_SESSION_KEY,
     get_voxcpm_effective_prompt_audio,
@@ -152,6 +153,13 @@ def get_voice_preview_provider_signature(tts_server: str) -> dict:
             "model_id": config.chatterbox.get("model_id", ""),
             "credential": credential_signature(config.chatterbox.get("api_key", "")),
         }
+    if tts_server == "useapi-kling":
+        return {
+            "emotion": config.app.get("useapi_kling_tts_emotion", ""),
+            "credential": credential_signature(useapi_audio.get_api_key()),
+        }
+    if tts_server in {"useapi-vids", "useapi-minimax", "useapi-mureka"}:
+        return {"credential": credential_signature(useapi_audio.get_api_key())}
     if tts_server == "kokoro":
         return {
             "base_url": config.kokoro.get("base_url", ""),
@@ -287,13 +295,14 @@ def render_voice_preview(params, voice_options, selected_tts_server, voice_name,
         selected_tts_server,
         voice_name, tr=tr,
     )
+    charge_confirmed = render_voice_charge_confirmation(params, tr=tr)
     preview_columns = st.columns(2)
     short_preview_requested = preview_columns[0].button(
         tr("Play Voice"),
         key="play_voice_button",
         icon=":material/graphic_eq:",
         use_container_width=True,
-        disabled=bool(preview_validation_error),
+        disabled=bool(preview_validation_error) or not charge_confirmed,
     )
     full_preview_requested = preview_columns[1].button(
         tr("Generate Full Voiceover Preview"),
@@ -301,7 +310,9 @@ def render_voice_preview(params, voice_options, selected_tts_server, voice_name,
         icon=":material/article:",
         help=tr("Full Voiceover Preview Cost Hint"),
         use_container_width=True,
-        disabled=not bool(script_content) or bool(preview_validation_error),
+        disabled=(
+            not bool(script_content) or bool(preview_validation_error) or not charge_confirmed
+        ),
     )
 
     preview_type = ""

@@ -154,6 +154,12 @@ def render_generation_task_snapshot(task_id, task, *, tr, provider_labels):
                     index=warning.get("video_index", "")
                 )
             )
+        elif isinstance(warning, Mapping) and warning.get("code") == "useapi_bgm_failed":
+            st.warning(
+                tr("useapi.net BGM Fallback Warning").format(
+                    index=warning.get("video_index", "")
+                )
+            )
         else:
             st.warning(str(warning))
 

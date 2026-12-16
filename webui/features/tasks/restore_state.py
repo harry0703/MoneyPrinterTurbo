@@ -129,6 +129,9 @@ def _apply_restored_params(params, *, tr):
     st.session_state["elevenlabs_music_prompt_input"] = (
         params.get("video_music_prompt") or ""
     )
+    st.session_state["useapi_music_prompt_input"] = (
+        params.get("video_music_prompt") or ""
+    )
 
     # 字幕设置。对旧任务中的越界数值做最小限幅，避免 Slider 无法初始化。
     st.session_state["subtitle_enabled_checkbox"] = bool(

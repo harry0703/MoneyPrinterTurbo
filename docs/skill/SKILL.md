@@ -151,6 +151,25 @@ The `useapi_image` source uses the same `MPT_USEAPI_TOKEN`. Nano Banana images
 need no confirmation flag; a Kling image model (`useapi_image_model` starting
 with `kling-`) spends Kling credits and needs `--confirm-useapi-charge`, asked
 for the same way.
+When `USEAPI_TOKEN_URL` is present without a charge confirmation, the run uses
+a useapi.net voice-over (`--voice-name useapi-kling:<speakerId>` for Kling TTS,
+`useapi-vids:<Name>` for Google Vids voices, `useapi-minimax:<voice_id>` for
+MiniMax voices on the user's Hailuo/MiniMax account, `useapi-mureka:<id>` for
+Mureka voices) or `--bgm-type useapi`
+(AI background music from the service in `useapi_music_model`: Google Flow Music
+by default, or ACE Music, Mureka, MiniMax or TemPolor as `<service>:<model>`). Ask for the useapi.net API token once and
+pass it as `MPT_USEAPI_TOKEN`. Kling text-to-speech uses no Kling credits; a
+Google Vids voice uses the Google plan's monthly Google Vids speech uses, a
+MiniMax voice uses 1 MiniMax Audio credit a character (a free MiniMax Audio
+account gets 10,000 credits a month), a Mureka voice about 20 Gold a minute of
+the Mureka plan. For music, Google Flow Music makes one request with one or two songs (the first is used) on
+the credits of the Google Flow Music plan, which Google AI plans include, ACE
+Music v1 and v1.1 Preview use 4 ACE Music credits a request (ACE-Step v1.5 XL
+uses none on any plan), Mureka uses Gold from the Mureka plan, MiniMax uses 300
+MiniMax Audio credits a song (a free MiniMax Audio account has some) and
+TemPolor uses tracks of the TemPolor plan, so mention that before choosing them for the user. A
+`--video-music-prompt` longer than the chosen service and model accepts (512 to
+2000 characters) is refused before anything is requested.
 
 When `INFISTAR_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Infistar clip creates a paid task. Only after the user explicitly

@@ -9,6 +9,7 @@ from app.models.schema import VideoAspect, VideoParams
 from app.services import codex_image, codex_oauth, loomloom
 from webui.features.generation import admission, submission
 from app.services.webui_task import submit_generation as submit_to_real_worker
+from webui.features.audio import useapi_charge
 from webui.features.material import video_providers
 
 
@@ -261,6 +262,7 @@ def test_openai_image_admits_a_local_gateway_without_credentials(settings):
 @pytest.mark.parametrize(("kind", "service", "message"), [
     ("sonilo", admission.sonilo_service, "Sonilo API Key Required"),
     ("elevenlabs", admission.elevenlabs_music_service, "ElevenLabs API Key Required"),
+    ("useapi", admission.useapi_music_service, "useapi.net Music Token Required"),
 ])
 def test_silent_music_does_not_require_credentials(settings, monkeypatch, kind, service, message):
     enabled = Mock(return_value=False)
@@ -269,6 +271,121 @@ def test_silent_music_does_not_require_credentials(settings, monkeypatch, kind, 
     enabled.assert_not_called()
     _reject(_params("local", bgm_type=kind, bgm_volume=0.1), message, local=True)
     enabled.assert_called_once()
+
+
+@pytest.mark.parametrize(("model", "limit"), [
+    ("acemusic:ace-step-1.5-xl", 512), ("acemusic:acemusic-v1", 1000),
+    ("mureka:V9.5", 1000), ("minimax:music-3.0", 2000), ("tempolor:i4", 2000),
+])
+def test_useapi_music_prompt_is_checked_against_the_selected_model(settings, model, limit):
+    values, state = settings
+    values.update({"useapi_api_token": "tok", "useapi_music_model": model})
+    params = _params("local", bgm_type="useapi", video_music_prompt="x" * limit)
+    _confirm_music(state, params, values)
+    _admit(params, local=True)
+    if limit < 2000:
+        _reject(
+            _params("local", bgm_type="useapi", video_music_prompt="x" * (limit + 1)),
+            "useapi.net Music Prompt Too Long", local=True,
+        )
+    else:
+        # The task schema already refuses anything above the shared limit.
+        with pytest.raises(ValueError, match="at most 2000 characters"):
+            _params("local", bgm_type="useapi", video_music_prompt="x" * (limit + 1))
+    # A silent track never reaches the service, so its prompt is not checked.
+    _admit(
+        _params("local", bgm_type="useapi", bgm_volume=0, video_music_prompt="x" * 2000),
+        local=True,
+    )
+
+
+def _confirm_music(state, params, values):
+    state[useapi_charge.MUSIC_CHARGE_KEY] = True
+    state[f"{useapi_charge.MUSIC_CHARGE_KEY}_scope"] = useapi_charge.music_charge_scope(params, values)
+
+
+def _confirm_voice(state, params, values):
+    state[useapi_charge.VOICE_CHARGE_KEY] = True
+    state[f"{useapi_charge.VOICE_CHARGE_KEY}_scope"] = useapi_charge.voice_charge_scope(params, values)
+
+
+def test_an_unavailable_useapi_music_model_blocks_generation(settings):
+    values, state = settings
+    values.update(useapi_api_token="tok", useapi_music_model="mureka:retired-model")
+    params = _params("local", bgm_type="useapi", bgm_volume=0.2)
+    state[useapi_charge.MUSIC_CHARGE_KEY] = True
+    _reject(params, "useapi.net Music Model Unavailable", local=True)
+    assert values["useapi_music_model"] == "mureka:retired-model"
+    # A silent track never reaches the service.
+    _admit(params.model_copy(update={"bgm_volume": 0}), local=True)
+
+
+def test_useapi_music_requires_confirmation_for_this_account_model_and_count(settings):
+    values, state = settings
+    values.update(useapi_api_token="tok-A", useapi_music_model="flowmusic:lyria-3.5")
+    params = _params("local", bgm_type="useapi", bgm_volume=0.2, video_count=2)
+    missing = "Confirm useapi.net Music Charge Required"
+    _reject(params, missing, local=True)
+    state[useapi_charge.MUSIC_CHARGE_KEY] = True
+    _reject(params, missing, local=True)
+    _confirm_music(state, params, values)
+    signature = admission.useapi_audio_billing.charge_signature(params, values)
+    assert _admit(params, local=True)["useapi_audio_charge_signature"] == signature
+    _reject(params.model_copy(update={"video_count": 3}), missing, local=True)
+    values["useapi_music_model"] = "mureka:V9.5"
+    _reject(params, missing, local=True)
+    values.update(useapi_api_token="tok-B", useapi_music_model="flowmusic:lyria-3.5")
+    _reject(params, missing, local=True)
+
+
+def test_free_useapi_audio_needs_no_confirmation_but_stays_bound_to_the_account(settings):
+    values, _state = settings
+    values.update(useapi_api_token="tok", useapi_music_model="acemusic:ace-step-1.5-xl")
+    params = _params(
+        "local", bgm_type="useapi", bgm_volume=0.2, voice_name="useapi-kling:voice_1",
+    )
+    inputs = _admit(params, "tts", local=True)
+    assert inputs["useapi_audio_charge_signature"] == (
+        admission.useapi_audio_billing.charge_signature(params, values)
+    )
+
+
+@pytest.mark.parametrize("voice_name", [
+    "useapi-vids:Holt", "useapi-minimax:voice_1", "useapi-mureka:12345",
+])
+def test_paid_useapi_narration_requires_confirmation_for_this_request(settings, voice_name):
+    values, state = settings
+    values["useapi_api_token"] = "tok-A"
+    params = _params("local", voice_name=voice_name, video_script="A short script.")
+    missing = "Confirm useapi.net Voice Charge Required"
+    _reject(params, missing, "tts", local=True)
+    _confirm_voice(state, params, values)
+    assert _admit(params, "tts", local=True)["useapi_audio_charge_signature"]
+    for change in (
+        {"voice_name": f"{voice_name}2"}, {"video_count": 2}, {"video_script": "A longer script."},
+    ):
+        _reject(params.model_copy(update=change), missing, "tts", local=True)
+    values["useapi_api_token"] = "tok-B"
+    _reject(params, missing, "tts", local=True)
+    # Uploaded or no narration does not use the voice.
+    _admit(params, "none", local=True)
+
+
+@pytest.mark.parametrize("voice_name", [
+    "useapi-kling:voice_1", "useapi-vids:Holt",
+    "useapi-minimax:voice_1", "useapi-mureka:12345",
+])
+def test_useapi_voices_require_the_token(settings, monkeypatch, voice_name):
+    values, state = settings
+    enabled = Mock(return_value=False)
+    monkeypatch.setattr(admission.useapi_audio, "is_enabled", enabled)
+    _reject(
+        _params("local", voice_name=voice_name), "useapi.net Voice Token Required",
+        "tts", local=True,
+    )
+    enabled.return_value = True
+    _confirm_voice(state, _params("local", voice_name=voice_name), values)
+    _admit(_params("local", voice_name=voice_name), "tts", local=True)
 
 
 @pytest.mark.parametrize(("mode", "audio", "restore", "message"), [

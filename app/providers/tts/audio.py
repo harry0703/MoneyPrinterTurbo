@@ -133,8 +133,8 @@ def validate_remote_tts_audio(file_path: str) -> None:
 
 def warn_ignored_voice_rate(provider: str, voice_rate: float) -> None:
     """
-    Gemini TTS, MiMo TTS and VoxCPM have no numeric speed parameter, so
-    voice_rate is not sent to them. Warn when a speed other than 1.0 is
+    Gemini TTS, MiMo TTS, VoxCPM and Google Vids have no numeric speed
+    parameter, so voice_rate is not sent to them. Warn when a speed other than 1.0 is
     requested instead of ignoring it silently.
     """
     try:

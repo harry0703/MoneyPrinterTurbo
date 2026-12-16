@@ -11,9 +11,90 @@ from app.config import config
 from app.services import bgm as bgm_service
 from app.services import elevenlabs_music as elevenlabs_music_service
 from app.services import sonilo as sonilo_service
+from app.services import useapi_music as useapi_music_service
 from webui.core.settings import _saved_ui_choice, _saved_ui_text, _set_runtime_config
 from webui.core.widgets import localized_widget_key, stable_selectbox
 from webui.features.audio.media_preview import read_audio_preview
+from webui.features.audio.useapi_charge import render_music_charge_confirmation
+
+
+def _render_useapi_music_settings(params, previous_bgm_type, bgm_enabled, *, tr):
+    """Style prompt, service and model, and the free account check."""
+    if previous_bgm_type != "useapi":
+        st.session_state["useapi_music_prompt_input"] = _saved_ui_text(
+            "useapi_music_prompt",
+            max_length=useapi_music_service.MAX_PROMPT_LENGTH,
+        )
+    # The prompt field sits above the model but its length limit follows the
+    # selected model, so it is drawn into this slot once the model is known.
+    prompt_slot = st.container()
+    settings = config.snapshot_config_with_pending(config.app)
+    saved_model = (
+        str(settings.get("useapi_music_model") or "").strip()
+        or useapi_music_service.DEFAULT_MODEL
+    )
+    options = list(useapi_music_service.MODELS)
+    if saved_model not in options:
+        # A retired or mistyped model stays selected until the user picks another
+        # one: switching for them could spend a different account's credits.
+        options.insert(0, saved_model)
+    unavailable_label = tr("useapi.net Music Model Unavailable Option")
+    model = stable_selectbox(
+        tr("useapi.net Music Model"),
+        options=options,
+        default_value=saved_model,
+        key="useapi_music_model_select",
+        format_func=lambda value: useapi_music_service.MODELS.get(value)
+        or unavailable_label.format(model=value),
+    )
+    _set_runtime_config("app", "useapi_music_model", model)
+    model_available = model in useapi_music_service.MODELS
+    if not model_available:
+        st.error(tr("useapi.net Music Model Unavailable").format(model=model))
+    service_id = model.partition(":")[0]
+    # The limit of an unknown model is unknown, so the saved prompt is kept.
+    limit = (
+        useapi_music_service.prompt_limit_for_model(model)
+        if model_available else useapi_music_service.MAX_PROMPT_LENGTH
+    )
+    saved_prompt = st.session_state.get("useapi_music_prompt_input", "")
+    if len(saved_prompt) > limit:
+        st.session_state["useapi_music_prompt_input"] = saved_prompt[:limit]
+        st.warning(tr("useapi.net Music Prompt Shortened").format(limit=limit))
+    with prompt_slot:
+        params.video_music_prompt = st.text_input(
+            tr("useapi.net Music Prompt"),
+            key="useapi_music_prompt_input",
+            max_chars=limit,
+            help=tr("useapi.net Music Prompt Help").format(limit=limit),
+        ).strip()
+    _set_runtime_config("ui", "useapi_music_prompt", params.video_music_prompt)
+    if bgm_enabled and model_available:
+        st.info(tr(f"useapi_music_credits.{service_id}"))
+    if params.video_count > 1:
+        st.warning(tr("useapi.net Music Multiple Videos Warning"))
+    if bgm_enabled and model_available:
+        render_music_charge_confirmation(params, tr=tr)
+    if st.button(
+        tr("Test useapi.net Music Connection"),
+        key="test_useapi_music_connection_button",
+        use_container_width=True,
+        disabled=not model_available,
+    ):
+        try:
+            account_count = useapi_music_service.test_connection(
+                config.snapshot_config_with_pending(config.app)
+            )
+        except useapi_music_service.UseAPIMusicError as exc:
+            logger.warning(f"useapi.net music connection test failed: {exc}")
+            st.error(tr("useapi.net Music Connection Test Failed").format(error=str(exc)))
+        else:
+            st.success(
+                tr("useapi.net Music Connection Test Succeeded").format(
+                    service=useapi_music_service.SERVICES[service_id].label,
+                    count=account_count,
+                )
+            )
 
 
 def render_background_music_settings(params, *, tr, open_tts_settings):
@@ -28,6 +109,7 @@ def render_background_music_settings(params, *, tr, open_tts_settings):
         (tr("Custom Background Music"), "custom"),
         (tr("Sonilo Background Music"), "sonilo"),
         (tr("ElevenLabs Background Music"), "elevenlabs"),
+        (tr("useapi.net Background Music"), "useapi"),
     ]
     selected_bgm_type = stable_selectbox(
         tr("Background Music Source"),
@@ -64,6 +146,16 @@ def render_background_music_settings(params, *, tr, open_tts_settings):
             type="tertiary",
             on_click=open_tts_settings,
             args=("elevenlabs",),
+        )
+    elif params.bgm_type == "useapi":
+        st.caption(tr("useapi.net Background Music Help"))
+        # The token is shared with the useapi.net voices and edited there.
+        st.button(
+            tr("Configure useapi.net"),
+            key="configure_useapi_music",
+            type="tertiary",
+            on_click=open_tts_settings,
+            args=("useapi-kling",),
         )
 
     bgm_volume_options = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
@@ -310,6 +402,8 @@ def render_background_music_settings(params, *, tr, open_tts_settings):
                 st.error(tr("ElevenLabs Connection Test Failed").format(error=str(exc)))
             else:
                 st.success(tr("ElevenLabs Connection Test Succeeded"))
+    elif params.bgm_type == "useapi":
+        _render_useapi_music_settings(params, previous_bgm_type, bgm_enabled, tr=tr)
     if params.bgm_type == "sonilo" and bgm_enabled and not sonilo_service.is_enabled():
         # 音量为 0 时任务层不会生成或混合 Sonilo 配乐，因此无需提示 Key；
         # 该判断与任务入口共用服务层规则，避免界面提示和实际执行条件分叉。
@@ -320,5 +414,13 @@ def render_background_music_settings(params, *, tr, open_tts_settings):
         and not elevenlabs_music_service.is_enabled()
     ):
         st.warning(tr("ElevenLabs API Key Required"))
+    elif (
+        params.bgm_type == "useapi"
+        and bgm_enabled
+        and not useapi_music_service.is_enabled(
+            config.snapshot_config_with_pending(config.app)
+        )
+    ):
+        st.warning(tr("useapi.net Music Token Required"))
     st.session_state["last_rendered_bgm_type"] = params.bgm_type
     return uploaded_bgm_file

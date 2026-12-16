@@ -17,7 +17,7 @@ from loguru import logger
 from moviepy.audio.io.AudioFileClip import AudioFileClip
 
 from app.config import config
-from app.providers.tts import azure, elevenlabs, fish_audio, gemini, mimo, minimax, self_hosted, siliconflow, voxcpm
+from app.providers.tts import azure, elevenlabs, fish_audio, gemini, mimo, minimax, self_hosted, siliconflow, useapi, voxcpm
 from app.providers.tts.audio import (
     ensure_file_path_exists,
     ensure_legacy_submaker_fields,
@@ -227,6 +227,10 @@ SYNTHESIZERS = {
     "elevenlabs": elevenlabs.synthesize,
     "fish_audio": fish_audio.synthesize,
     "voxcpm": voxcpm.synthesize,
+    "useapi-kling": useapi.synthesize_kling,
+    "useapi-vids": useapi.synthesize_vids,
+    "useapi-minimax": useapi.synthesize_minimax,
+    "useapi-mureka": useapi.synthesize_mureka,
     "chatterbox": self_hosted.synthesize_chatterbox,
     "kokoro": self_hosted.synthesize_kokoro,
 }

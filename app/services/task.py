@@ -45,6 +45,7 @@ from app.services import (
     task_artifacts,
     twelvelabs,
     useapi,
+    useapi_music,
     video,
     volcengine_seedance,
     voice,
@@ -112,6 +113,15 @@ _VIDEO_MUSIC_PROVIDERS = {
         "warning_code": "elevenlabs_bgm_failed",
         "display_name": "ElevenLabs",
     },
+    # useapi.net (third-party API): an instrumental track generated on the user's
+    # own account at the service in useapi_music_model, fitted to the video length.
+    "useapi": {
+        "service": useapi_music,
+        "error_type": useapi_music.UseAPIMusicError,
+        "suffix": ".mp3",
+        "warning_code": "useapi_bgm_failed",
+        "display_name": "useapi.net",
+    },
 }
 
 
@@ -125,6 +135,12 @@ def _get_video_music_prompt(params: VideoParams) -> str:
     prompt = str(params.video_music_prompt or "").strip()
     if params.bgm_type == "sonilo" and not prompt:
         prompt = str(params.sonilo_bgm_prompt or "").strip()
+    if params.bgm_type == "useapi" and not prompt:
+        # These services write music from text only (they do not see the video),
+        # so an empty style becomes a prompt built from the video subject.
+        prompt = useapi_music.default_prompt(
+            params.video_subject, params.video_script, useapi_music.prompt_limit()
+        )
     return prompt
 
 
@@ -1902,7 +1918,13 @@ def _run_pipeline(
         # 在生成脚本、配音和素材之前按供应商上限再次校验，避免完整视频合成后
         # 才由第三方请求拒绝。服务层仍保留同一校验，作为直接调用时的最后防线。
         music_prompt = _get_video_music_prompt(params)
-        max_prompt_length = int(getattr(service, "MAX_PROMPT_LENGTH", 0) or 0)
+        # A provider whose limit depends on the selected model says so itself.
+        prompt_limit = getattr(service, "prompt_limit", None)
+        max_prompt_length = int(
+            (prompt_limit() if callable(prompt_limit) else 0)
+            or getattr(service, "MAX_PROMPT_LENGTH", 0)
+            or 0
+        )
         if max_prompt_length and len(music_prompt) > max_prompt_length:
             return _mark_task_failed(
                 task_id,

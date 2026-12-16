@@ -6,6 +6,7 @@ from app.config import config
 from app.services import elevenlabs_music as elevenlabs_music_service
 from app.services import llm, loomloom
 from app.services import sonilo as sonilo_service
+from app.services import useapi_music as useapi_music_service
 from app.utils import utils
 from webui.core.settings import (
     _saved_ui_bool,
@@ -63,6 +64,10 @@ def initialize_creation_session(locales, *, recover_cross_posts):
         "elevenlabs_music_prompt_input": _saved_ui_text(
             "elevenlabs_music_prompt",
             max_length=elevenlabs_music_service.MAX_PROMPT_LENGTH,
+        ),
+        "useapi_music_prompt_input": _saved_ui_text(
+            "useapi_music_prompt",
+            max_length=useapi_music_service.MAX_PROMPT_LENGTH,
         ),
         "subtitle_enabled_checkbox": _saved_ui_bool("subtitle_enabled", True),
         "stroke_color_picker": _saved_ui_color("stroke_color", "#000000"),
@@ -125,6 +130,8 @@ def initialize_creation_session(locales, *, recover_cross_posts):
         "metaso_minimax_confirm_charge": False,
         "muapi_confirm_charge": False,
         "useapi_confirm_charge": False,
+        "useapi_voice_confirm_charge": False,
+        "useapi_music_confirm_charge": False,
         # AI 视频按素材段计费，默认只生成一段，用户确认效果后再主动增加数量。
         "loomloom_video_scene_count": _saved_ui_number(
             "loomloom_video_scene_count",

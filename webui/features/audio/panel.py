@@ -21,6 +21,10 @@ from webui.features.audio import VOICE_MODE_NONE, VOICE_MODE_TTS, VOICE_MODE_UPL
 from webui.features.audio.bgm_panel import render_background_music_settings
 from webui.features.audio.preview import render_voice_preview
 from webui.features.audio.tts_providers import remember_tts_voice
+from webui.features.audio.useapi_panel import (
+    get_useapi_kling_voice_options, get_useapi_minimax_voice_options,
+    get_useapi_mureka_voice_options, get_useapi_vids_voice_options, render_useapi_kling_emotion,
+)
 from webui.features.audio.voice_catalog import get_kokoro_voice_options, refresh_voice_catalog, render_minimax_voice_catalog
 from webui.features.audio.voice_select import render_voice_select
 from webui.features.audio.voiceover_panel import render_uploaded_voiceover, render_voice_mode
@@ -121,6 +125,7 @@ def render_audio_settings(panel, params, *, tr, locales, open_tts_settings, sync
 
             # 根据选择的TTS服务器获取声音列表
             filtered_voices = []
+            kling_catalog = []
             saved_voice_name = str(ui_settings.get("voice_name") or "")
             if tts_mode_enabled:
                 remembered = st.session_state.get("tts_voice_by_provider", {})
@@ -185,6 +190,16 @@ def render_audio_settings(panel, params, *, tr, locales, open_tts_settings, sync
                     filtered_voices.insert(0, saved_voice_name)
             elif selected_tts_server == "kokoro":
                 filtered_voices = get_kokoro_voice_options(saved_voice_name, tr=tr)
+            elif selected_tts_server == "useapi-kling":
+                filtered_voices, kling_catalog = get_useapi_kling_voice_options(
+                    saved_voice_name, tr=tr
+                )
+            elif selected_tts_server == "useapi-vids":
+                filtered_voices = get_useapi_vids_voice_options(saved_voice_name)
+            elif selected_tts_server == "useapi-minimax":
+                filtered_voices = get_useapi_minimax_voice_options(saved_voice_name, tr=tr)
+            elif selected_tts_server == "useapi-mureka":
+                filtered_voices = get_useapi_mureka_voice_options(saved_voice_name, tr=tr)
             elif selected_tts_server in TTS_PROVIDER_LABELS:
                 logger.error(f"No voice catalog registered for TTS provider: {selected_tts_server}")
 
@@ -232,6 +247,8 @@ def render_audio_settings(panel, params, *, tr, locales, open_tts_settings, sync
                             "voice_id",
                             voice_name.split(":", 1)[1],
                         )
+                elif selected_tts_server == "useapi-kling":
+                    render_useapi_kling_emotion(kling_catalog, voice_name, tr=tr)
 
                 params.voice_name = voice_name
                 if not voice.is_no_voice(voice_name):

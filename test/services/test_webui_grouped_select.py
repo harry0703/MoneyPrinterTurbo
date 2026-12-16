@@ -476,7 +476,7 @@ def test_grouped_tts_selector_preserves_ids_and_applies_first_change():
         assert labels["mimo-tts"] == "Xiaomi MiMo TTS"
         assert labels["minimax-tts"] == "MiniMax Speech"
         values = [item["value"] for group in groups for item in group["options"]]
-        assert len(values) == len(set(values)) == 11
+        assert len(values) == len(set(values)) == 15
         voice_key = "speech_synthesis_select_azure-tts-v1_en"
         payload = harness.voice_calls[f"{voice_key}_component"]["data"]
         harness.voice_event = {

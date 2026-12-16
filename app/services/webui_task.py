@@ -17,7 +17,7 @@ from app.services import state as sm
 from app.services import task as tm
 from app.services import (
     aigei, codex_image, hiapi_video, infistar_video, jalapeno_video,
-    material_billing, modelflare_video, volcengine_seedance,
+    material_billing, modelflare_video, useapi_audio_billing, volcengine_seedance,
 )
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
 from app.utils.logging_utils import (
@@ -61,7 +61,7 @@ def _submission_signature(
     aigei_charge_signature=None, modelflare_charge_signature=None,
     hiapi_video_settings=None,
     infistar_charge_signature=None, material_charge_signature=None,
-    uploaded_audio_digests=None,
+    uploaded_audio_digests=None, useapi_audio_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -100,6 +100,8 @@ def _submission_signature(
         payload["infistar_charge_signature"] = infistar_charge_signature
     if material_charge_signature is not None:
         payload["material_charge_signature"] = material_charge_signature
+    if useapi_audio_charge_signature is not None:
+        payload["useapi_audio_charge_signature"] = useapi_audio_charge_signature
     if modelflare_charge_signature is not None:
         payload["modelflare_charge_signature"] = modelflare_charge_signature
     if hiapi_video_settings is not None:
@@ -150,6 +152,7 @@ def _run_generation(
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
     infistar_charge_signature: str | None = None,
     material_charge_signature: str | None = None,
+    useapi_audio_charge_signature: str | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -185,6 +188,14 @@ def _run_generation(
                 return tm._mark_task_failed(
                     task_id, "preflight",
                     f"{params.video_source}: material settings changed; review the settings and submit again",
+                )
+            if (
+                useapi_audio_charge_signature is not None
+                and useapi_audio_charge_signature != useapi_audio_billing.charge_signature(params)
+            ):
+                return tm._mark_task_failed(
+                    task_id, "preflight",
+                    "useapi.net audio settings changed; review the settings and submit again",
                 )
             if (
                 aigei_charge_signature is not None
@@ -280,6 +291,7 @@ def submit_generation(
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
     infistar_charge_signature: str | None = None,
     material_charge_signature: str | None = None,
+    useapi_audio_charge_signature: str | None = None,
     uploaded_audio_digests: dict[str, str] | None = None,
 ) -> str:
     """
@@ -338,6 +350,7 @@ def submit_generation(
         infistar_charge_signature,
         material_charge_signature,
         uploaded_audio_digests,
+        useapi_audio_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -362,6 +375,8 @@ def submit_generation(
             aigei_charge_signature=aigei_charge_signature,
             **({"material_charge_signature": material_charge_signature}
                if material_charge_signature is not None else {}),
+            **({"useapi_audio_charge_signature": useapi_audio_charge_signature}
+               if useapi_audio_charge_signature is not None else {}),
             **({"infistar_charge_signature": infistar_charge_signature}
                if infistar_charge_signature is not None else {}),
             **({"modelflare_charge_signature": modelflare_charge_signature}
@@ -394,6 +409,7 @@ def _enqueue_generation(
     hiapi_video_settings=None,
     infistar_charge_signature=None,
     material_charge_signature=None,
+    useapi_audio_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -431,6 +447,8 @@ def _enqueue_generation(
                if aigei_charge_signature is not None else {}),
             **({"material_charge_signature": material_charge_signature}
                if material_charge_signature is not None else {}),
+            **({"useapi_audio_charge_signature": useapi_audio_charge_signature}
+               if useapi_audio_charge_signature is not None else {}),
             **({"infistar_charge_signature": infistar_charge_signature}
                if infistar_charge_signature is not None else {}),
             **({"modelflare_charge_signature": modelflare_charge_signature}
