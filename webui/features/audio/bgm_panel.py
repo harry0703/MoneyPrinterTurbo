@@ -15,6 +15,7 @@ from app.services import useapi_music as useapi_music_service
 from webui.core.settings import _saved_ui_choice, _saved_ui_text, _set_runtime_config
 from webui.core.widgets import localized_widget_key, stable_selectbox
 from webui.features.audio.media_preview import read_audio_preview
+from webui.features.audio.useapi_charge import render_music_charge_confirmation
 
 
 def _render_useapi_music_settings(params, previous_bgm_type, bgm_enabled, *, tr):
@@ -27,22 +28,35 @@ def _render_useapi_music_settings(params, previous_bgm_type, bgm_enabled, *, tr)
     # The prompt field sits above the model but its length limit follows the
     # selected model, so it is drawn into this slot once the model is known.
     prompt_slot = st.container()
-    try:
-        saved_model = useapi_music_service.model_choice(
-            config.snapshot_config_with_pending(config.app)
-        )
-    except useapi_music_service.UseAPIMusicError:
-        saved_model = useapi_music_service.DEFAULT_MODEL
+    settings = config.snapshot_config_with_pending(config.app)
+    saved_model = (
+        str(settings.get("useapi_music_model") or "").strip()
+        or useapi_music_service.DEFAULT_MODEL
+    )
+    options = list(useapi_music_service.MODELS)
+    if saved_model not in options:
+        # A retired or mistyped model stays selected until the user picks another
+        # one: switching for them could spend a different account's credits.
+        options.insert(0, saved_model)
+    unavailable_label = tr("useapi.net Music Model Unavailable Option")
     model = stable_selectbox(
         tr("useapi.net Music Model"),
-        options=list(useapi_music_service.MODELS),
+        options=options,
         default_value=saved_model,
         key="useapi_music_model_select",
-        format_func=lambda value: useapi_music_service.MODELS.get(value, value),
+        format_func=lambda value: useapi_music_service.MODELS.get(value)
+        or unavailable_label.format(model=value),
     )
     _set_runtime_config("app", "useapi_music_model", model)
+    model_available = model in useapi_music_service.MODELS
+    if not model_available:
+        st.error(tr("useapi.net Music Model Unavailable").format(model=model))
     service_id = model.partition(":")[0]
-    limit = useapi_music_service.prompt_limit_for_model(model)
+    # The limit of an unknown model is unknown, so the saved prompt is kept.
+    limit = (
+        useapi_music_service.prompt_limit_for_model(model)
+        if model_available else useapi_music_service.MAX_PROMPT_LENGTH
+    )
     saved_prompt = st.session_state.get("useapi_music_prompt_input", "")
     if len(saved_prompt) > limit:
         st.session_state["useapi_music_prompt_input"] = saved_prompt[:limit]
@@ -55,14 +69,17 @@ def _render_useapi_music_settings(params, previous_bgm_type, bgm_enabled, *, tr)
             help=tr("useapi.net Music Prompt Help").format(limit=limit),
         ).strip()
     _set_runtime_config("ui", "useapi_music_prompt", params.video_music_prompt)
-    if bgm_enabled:
+    if bgm_enabled and model_available:
         st.info(tr(f"useapi_music_credits.{service_id}"))
     if params.video_count > 1:
         st.warning(tr("useapi.net Music Multiple Videos Warning"))
+    if bgm_enabled and model_available:
+        render_music_charge_confirmation(params, tr=tr)
     if st.button(
         tr("Test useapi.net Music Connection"),
         key="test_useapi_music_connection_button",
         use_container_width=True,
+        disabled=not model_available,
     ):
         try:
             account_count = useapi_music_service.test_connection(

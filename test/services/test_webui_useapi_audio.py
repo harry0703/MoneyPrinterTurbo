@@ -12,6 +12,7 @@ from streamlit.testing.v1 import AppTest
 from app.config import config
 from app.providers.tts import useapi as useapi_tts
 from app.services import useapi_music
+from webui.features.audio import preview
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -54,13 +55,13 @@ def _widget(elements, key):
 @contextmanager
 def _page(
     token="tok-A", locale="en", catalog=CATALOG,
-    minimax=MINIMAX_CATALOG, mureka=MUREKA_CATALOG, **ui,
+    minimax=MINIMAX_CATALOG, mureka=MUREKA_CATALOG, music_model="", **ui,
 ):
     """Run the WebUI on isolated settings; yields the app, its settings and the
     mocked Kling, MiniMax and Mureka catalog requests."""
     app_settings = dict(
         config.app, useapi_api_token=token, useapi_kling_tts_emotion="",
-        useapi_music_model="",
+        useapi_music_model=music_model,
     )
     # A positive volume: earlier tests may leave a saved volume of 0, which
     # disables background music and hides its notices.
@@ -328,3 +329,109 @@ def test_new_voice_services_without_a_token_make_no_request(service):
         getattr(page, f"{service}_catalog").assert_not_called()
         assert page.ui["voice_name"] == saved
         assert page.app.button(key=f"refresh_useapi_{service}_voice_catalog").disabled
+
+
+def test_an_unavailable_music_model_stays_selected_until_the_user_picks_another():
+    retired = "mureka:retired-model"
+    with _page(voice_mode="none", bgm_type="useapi", music_model=retired) as page:
+        app = page.app
+        error = _translation("en", "useapi.net Music Model Unavailable").format(model=retired)
+        for _ in range(2):
+            model = _widget(app.selectbox, "useapi_music_model_select")
+            assert model.value == retired
+            assert model.options[0] == _translation(
+                "en", "useapi.net Music Model Unavailable Option"
+            ).format(model=retired)
+            assert page.settings["useapi_music_model"] == retired
+            assert error in [str(item.value) for item in app.error]
+            assert not _widgets(app.checkbox, "useapi_music_confirm_charge")
+            assert _widget(app.button, "test_useapi_music_connection_button").disabled
+            app.run()
+
+        _widget(app.selectbox, "useapi_music_model_select").set_value("mureka:V9.5").run()
+        assert page.settings["useapi_music_model"] == "mureka:V9.5"
+        assert error not in [str(item.value) for item in app.error]
+        app.run()
+        assert _widget(app.selectbox, "useapi_music_model_select").options == list(
+            useapi_music.MODELS.values()
+        )
+        assert not _widget(app.checkbox, "useapi_music_confirm_charge").value
+
+
+def test_an_unavailable_music_model_does_not_shorten_the_saved_prompt():
+    with _page(
+        voice_mode="none", bgm_type="useapi", music_model="mureka:retired-model",
+        useapi_music_prompt="x" * 1500,
+    ) as page:
+        assert len(_widget(page.app.text_input, "useapi_music_prompt_input").value) == 1500
+
+
+def test_music_confirmation_resets_with_the_model_video_count_and_account():
+    with _page(voice_mode="none", bgm_type="useapi") as page:
+        app = page.app
+
+        def confirmation():
+            return _widget(app.checkbox, "useapi_music_confirm_charge")
+
+        assert not confirmation().value
+        confirmation().check().run()
+        app.run()
+        assert confirmation().value
+
+        _widget(app.selectbox, "useapi_music_model_select").set_value("mureka:V9.5").run()
+        assert not confirmation().value
+        confirmation().check().run()
+        _widget(app.selectbox, "video_count_select").set_value(2).run()
+        assert not confirmation().value
+        assert "2 Mureka" in confirmation().label
+        confirmation().check().run()
+        page.settings["useapi_api_token"] = "tok-B"
+        app.run()
+        assert not confirmation().value
+
+
+def test_free_or_silent_music_shows_no_confirmation():
+    with _page(
+        voice_mode="none", bgm_type="useapi", music_model="acemusic:ace-step-1.5-xl"
+    ) as page:
+        assert not _widgets(page.app.checkbox, "useapi_music_confirm_charge")
+    with _page(voice_mode="none", bgm_type="useapi", bgm_volume=0.0) as page:
+        assert not _widgets(page.app.checkbox, "useapi_music_confirm_charge")
+
+
+def test_a_paid_voice_preview_waits_for_confirmation():
+    with (
+        patch.object(preview, "synthesize_voice_preview", return_value=None) as synthesize,
+        _page(tts_server="useapi-vids", voice_name="useapi-vids:Holt") as page,
+    ):
+        app = page.app
+
+        def confirmation():
+            return _widget(app.checkbox, "useapi_voice_confirm_charge")
+
+        assert _widget(app.button, "play_voice_button").disabled
+        assert _widget(app.button, "generate_full_voiceover_preview_button").disabled
+        confirmation().check().run()
+        assert not _widget(app.button, "play_voice_button").disabled
+        _widget(app.button, "play_voice_button").click().run()
+        synthesize.assert_called_once()
+
+        voice_select = _widget(app.selectbox, "speech_synthesis_select_useapi-vids")
+        voice_select.set_value(useapi_tts.get_vids_voices()[0]).run()
+        assert not confirmation().value
+        assert _widget(app.button, "play_voice_button").disabled
+        confirmation().check().run()
+        _widget(app.selectbox, "video_count_select").set_value(2).run()
+        assert not confirmation().value
+        confirmation().check().run()
+        # The account changes while the button is still enabled on the page.
+        page.settings["useapi_api_token"] = "tok-B"
+        _widget(app.button, "play_voice_button").click().run()
+        synthesize.assert_called_once()
+        assert not confirmation().value
+
+
+def test_a_free_kling_voice_preview_needs_no_confirmation():
+    with _page(tts_server="useapi-kling", voice_name="useapi-kling:voice_1:Narrator") as page:
+        assert not _widgets(page.app.checkbox, "useapi_voice_confirm_charge")
+        assert not _widget(page.app.button, "play_voice_button").disabled

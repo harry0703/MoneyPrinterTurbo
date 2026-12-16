@@ -997,6 +997,54 @@ def test_queued_material_confirmation_applies_to_the_same_model(source, settings
         start.assert_called_once()
 
 
+@pytest.mark.parametrize("bgm_type,changed_settings,starts", [
+    ("useapi", {}, True),
+    ("useapi", {"useapi_music_model": "mureka:V9.5"}, False),
+    ("useapi", {"useapi_api_token": "tok-B"}, False),
+    # Without useapi.net music, its model does not matter to the narration.
+    ("", {"useapi_music_model": "mureka:V9.5"}, True),
+    ("", {"useapi_api_token": "tok-B"}, False),
+])
+def test_queued_useapi_audio_keeps_the_confirmed_account_and_model(
+    bgm_type, changed_settings, starts
+):
+    settings = {"useapi_api_token": "tok-A", "useapi_music_model": "flowmusic:lyria-3.5"}
+    params = VideoParams(
+        video_subject="fixture", video_source="local", voice_name="useapi-vids:Holt",
+        bgm_type=bgm_type, bgm_volume=0.2,
+    )
+    signature = webui_task.useapi_audio_billing.charge_signature(params, settings)
+    with (
+        patch.object(webui_task.config, "app", settings | changed_settings),
+        patch.object(webui_task.config, "runtime_config_lock", return_value=nullcontext()),
+        patch.object(webui_task.tm, "start", return_value={"started": True}) as start,
+        patch.object(webui_task.tm, "_mark_task_failed", return_value={"failed_stage": "preflight"}) as fail,
+    ):
+        result = webui_task._run_generation(
+            "fixture", params, capture_logs=False, useapi_audio_charge_signature=signature,
+        )
+    if starts:
+        fail.assert_not_called()
+        assert result == {"started": True}
+    else:
+        start.assert_not_called()
+        assert result == {"failed_stage": "preflight"}
+        assert "settings changed" in fail.call_args.args[2]
+
+
+def test_submission_hands_the_useapi_audio_confirmation_to_the_worker():
+    params = VideoParams(video_subject="fixture", video_source="local")
+    with (
+        patch.object(webui_task._task_manager, "add_task") as add_task,
+        patch.object(webui_task.sm.state, "update_task"),
+        patch.dict(webui_task._active_submissions, {}, clear=True),
+    ):
+        webui_task.submit_generation(
+            "fixture", params, useapi_audio_charge_signature="confirmed",
+        )
+    assert add_task.call_args.kwargs["useapi_audio_charge_signature"] == "confirmed"
+
+
 @pytest.mark.parametrize("entry,payload_key", [
     ("apply_pending_task_restore", "task_restore_payload"),
     ("apply_pending_settings_preset", "settings_preset_payload"),
