@@ -430,6 +430,8 @@
     "llm_provider_tips.fluence": "##### Fluence 配置说明\n- **API Key**: 登录后在 [Fluence API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `openai/gpt-oss-120b`\n\nFluence 是按量付费、兼容 OpenAI 接口的模型 API，一个 API Key 可调用多家厂商的模型。接口说明见 [Fluence 文档](https://inference.fluence.cloud/docs)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "llm_provider_label.atlara": "Atlara",
     "llm_provider_tips.atlara": "##### Atlara 配置说明\n- **API Key**: 登录 [Atlara 控制台]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；其它模型 ID（例如 `sonnet-5.5`、`qwen/qwen3.8-27b`）可通过 `GET /v1/models` 查看，见 [API 文档]({model_docs_url})\n\nAtlara 是本地优先、兼容 OpenAI 接口的 API：Atlara 桌面应用在你自己的电脑上运行开源模型，云端一个 API Key 可调用开源和闭源模型，按 token 计费。",
+    "llm_provider_label.hopscotch": "Hopscotch",
+    "llm_provider_tips.hopscotch": "##### Hopscotch 配置说明\n- **API Key**: 登录后在 [Hopscotch API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `moonshot-kimi/kimi-k3.1-pro`。模型 ID 采用 `provider/model` 格式，请复制完整 ID（包括斜杠前的部分），否则请求会被拒绝。\n\nHopscotch 是兼容 OpenAI 接口的 LLM 路由服务，一个 API Key 可调用多家厂商的模型。接口说明见 [Hopscotch 文档](https://docs.hopscotchlabs.ai/integrations/overview)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",

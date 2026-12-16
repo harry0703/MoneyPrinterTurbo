@@ -694,6 +694,13 @@ infer_model_name = ""
 fluence_api_key = ""
 fluence_base_url = ""
 fluence_model_name = ""
+# Hopscotch, an OpenAI-compatible LLM router (one key for GLM, Kimi, Claude, Gemini and more). Model IDs are pinned as provider/model, such as z-ai/glm-5.3.
+# API key: https://platform.hopscotchlabs.ai/keys
+# Model list: https://hopscotchlabs.ai/models
+# Docs: https://docs.hopscotchlabs.ai/integrations/overview
+hopscotch_api_key = ""
+hopscotch_base_url = ""
+hopscotch_model_name = ""
 
 # Atlara, a local-first OpenAI-compatible API (open models on your own computer, plus DeepSeek, Qwen, Claude, GPT, Gemini and more in the cloud).
 # API key: https://cloud.atlara.ai (dashboard, API keys)
