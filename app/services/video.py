@@ -1409,12 +1409,13 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         # SRT 条目允许作者手工换行。即使整段文本在宽度上不需要再次折行，
         # 画布高度仍必须按现有行数计算，否则第二行及后续行会被裁掉。
         return direction_mark + text, (text.count("\n") + 1) * line_height
-# Indic viramas (and ZWJ) link the next consonant into a conjunct
-# (Bengali ক্ষ = ক + ্ + ষ); splitting after one breaks the cluster.
-linkers = {"\u094d", "\u09cd", "\u0a4d", "\u0acd", "\u0b4d",
+
+    # Indic viramas (and ZWJ) link the next consonant into a conjunct
+    # (Bengali ক্ষ = ক + ্ + ষ); splitting after one breaks the cluster.
+    linkers = {"\u094d", "\u09cd", "\u0a4d", "\u0acd", "\u0b4d",
            "\u0bcd", "\u0c4d", "\u0ccd", "\u0d4d", "\u0dca", "\u200d"}
 
-def attached_text_units(token):
+    def attached_text_units(token):
     units = []
     for char in token:
         if units and (
