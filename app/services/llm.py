@@ -242,6 +242,7 @@ def _generate_response(
                 api_version=api_version, extra_values=extra_values,
                 request_timeout=request_timeout, max_retries=max_retries,
                 credentials=credentials,
+                default_headers=dict(provider.request_headers),
             )
 
         raise ValueError(f"{llm_provider}: unsupported LLM adapter '{adapter}'")

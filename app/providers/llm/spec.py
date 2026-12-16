@@ -47,6 +47,8 @@ class LLMProviderSpec:
     show_base_url: bool = True
     deprecated_models: tuple[str, ...] = ()
     deprecated_base_urls: tuple[str, ...] = ()
+    # 随每个请求发送的固定请求头（例如网关的应用归属信息），不包含凭证。
+    request_headers: tuple[tuple[str, str], ...] = ()
     extra_fields: tuple[LLMProviderField, ...] = ()
     service_endpoints: tuple[LLMProviderEndpoint, ...] = ()
     default_service_endpoint_id: str = ""
