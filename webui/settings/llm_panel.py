@@ -108,7 +108,7 @@ def render_llm_settings(middle_config_panel, app_settings, *, tr, tr_optional, l
                 else configured_llm_base_url or llm_default_base_url
             )
             llm_model_name = llm_provider_spec.resolve_model_name(
-                fields["model_name"]
+                fields["model_name"], configured_llm_base_url
             )
 
             provider_tip_context = {}

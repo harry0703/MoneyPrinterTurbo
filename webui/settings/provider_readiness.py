@@ -67,7 +67,7 @@ def configured_llm_providers(settings, oauth_status, *, claude_verified=False):
         if any(value is not None and not isinstance(value, str) for value in fields):
             continue
         key, saved_model, saved_base = (_text(value) for value in fields)
-        model = provider.resolve_model_name(saved_model)
+        model = provider.resolve_model_name(saved_model, saved_base)
         base = provider.resolve_base_url(saved_base)
         if provider.provider_id == "ollama":
             base = base or config.get_default_ollama_base_url()
