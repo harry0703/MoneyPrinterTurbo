@@ -673,6 +673,14 @@ infer_api_key = ""
 infer_base_url = ""
 infer_model_name = ""
 
+# Fluence, a pay-as-you-go OpenAI-compatible API for models from many labs. Model IDs use vendor/model.
+# API key: https://inference.fluence.cloud/app/keys
+# Model list: https://inference.fluence.cloud/models
+# Docs: https://inference.fluence.cloud/docs
+fluence_api_key = ""
+fluence_base_url = ""
+fluence_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

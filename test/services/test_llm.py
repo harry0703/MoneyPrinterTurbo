@@ -798,6 +798,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(infer.requires_api_key)
         self.assertEqual(infer.api_key_url, "https://infer.flow7.org/app#/keys")
         self.assertEqual(infer.model_docs_url, "https://infer.flow7.org/models")
+        fluence = get_llm_provider("fluence")
+        self.assertEqual(fluence.default_model, "deepseek/deepseek-v4.1-flash")
+        self.assertEqual(fluence.default_base_url, "https://api.fluence.cloud/v1")
+        self.assertEqual(fluence.adapter, "openai_compatible")
+        self.assertTrue(fluence.requires_api_key)
+        self.assertEqual(fluence.api_key_url, "https://inference.fluence.cloud/app/keys")
+        self.assertEqual(fluence.model_docs_url, "https://inference.fluence.cloud/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -891,6 +898,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "kunavo",
                 "ruapi",
                 "infer",
+                "fluence",
                 "ollama",
                 "claude_code",
                 "oneapi",
@@ -1307,6 +1315,69 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\npollinations")
+
+    def test_fluence_requires_its_own_api_key(self):
+        """Fluence 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "fluence",
+                "fluence_api_key": "",
+                "fluence_base_url": "",
+                "fluence_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_fluence_uses_default_base_url_and_model_id(self):
+        """Fluence 使用默认地址，vendor/model 格式的模型 ID 原样发送。"""
+        config.app.update(
+            {
+                "llm_provider": "fluence",
+                "fluence_api_key": "fluence-test-key",
+                "fluence_base_url": "",
+                "fluence_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nfluence")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(openai_adapter, "OpenAI", return_value=fake_client) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="fluence-test-key",
+            base_url="https://api.fluence.cloud/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek/deepseek-v4.1-flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nfluence")
 
     def test_infer_requires_its_own_api_key(self):
         """Infer 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""

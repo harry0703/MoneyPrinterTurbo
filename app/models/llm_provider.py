@@ -58,6 +58,7 @@ from app.providers.llm.definitions import (
     kunavo,
     ruapi,
     infer,
+    fluence,
     ollama,
     claude_code,
     oneapi,
@@ -135,6 +136,7 @@ _PROVIDER_ENTRIES = (
     (kunavo.PROVIDER, "gateway"),
     (ruapi.PROVIDER, "gateway"),
     (infer.PROVIDER, "gateway"),
+    (fluence.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (claude_code.PROVIDER, "account"),

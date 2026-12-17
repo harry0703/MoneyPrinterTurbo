@@ -426,6 +426,8 @@
     "llm_provider_tips.ruapi": "##### RuAPI 配置说明\n- **API Key**: 登录后在 [RuAPI API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `claude-haiku-5-5`、`gpt-6-luna` 和 `gemini-3.8-flash`\n\nRuAPI 是兼容 OpenAI 接口的 API 网关，一个 API Key 可调用 Claude、GPT、Gemini、DeepSeek、Qwen 等模型。接口说明见 [RuAPI 文档](https://docs.ruapi.ai/en)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "llm_provider_label.infer": "Infer",
     "llm_provider_tips.infer": "##### Infer 配置说明\n- **API Key**: 登录后在 [Infer API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `infer/claude-opus-5-5:low-cost`\n\nInfer 是预付费、兼容 OpenAI 接口的模型 API，可调用 GPT、Claude、Gemini、Grok 等模型，按 token 从同一钱包余额计费。模型 ID 的后缀用于选择线路：`:low-cost`、`:balanced`、`:stable` 为折扣线路，`:official` 为模型厂商的官方 API。接口说明见 [Infer 文档](https://infer.flow7.org/docs)。",
+    "llm_provider_label.fluence": "Fluence",
+    "llm_provider_tips.fluence": "##### Fluence 配置说明\n- **API Key**: 登录后在 [Fluence API Keys 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 查看其它模型 ID，例如 `openai/gpt-oss-120b`\n\nFluence 是按量付费、兼容 OpenAI 接口的模型 API，一个 API Key 可调用多家厂商的模型。接口说明见 [Fluence 文档](https://inference.fluence.cloud/docs)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",
