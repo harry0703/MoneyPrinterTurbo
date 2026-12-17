@@ -215,6 +215,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.ruapi",
         "llm_provider_label.infer",
         "llm_provider_label.fluence",
+        "llm_provider_label.atlara",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",

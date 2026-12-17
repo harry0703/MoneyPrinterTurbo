@@ -59,6 +59,7 @@ from app.providers.llm.definitions import (
     ruapi,
     infer,
     fluence,
+    atlara,
     ollama,
     claude_code,
     oneapi,
@@ -137,6 +138,7 @@ _PROVIDER_ENTRIES = (
     (ruapi.PROVIDER, "gateway"),
     (infer.PROVIDER, "gateway"),
     (fluence.PROVIDER, "gateway"),
+    (atlara.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (claude_code.PROVIDER, "account"),

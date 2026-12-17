@@ -805,6 +805,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(fluence.requires_api_key)
         self.assertEqual(fluence.api_key_url, "https://inference.fluence.cloud/app/keys")
         self.assertEqual(fluence.model_docs_url, "https://inference.fluence.cloud/models")
+        atlara = get_llm_provider("atlara")
+        self.assertEqual(atlara.default_model, "DeepSeek-V4.1-Flash")
+        self.assertEqual(atlara.default_base_url, "https://api.atlara.ai/v1")
+        self.assertEqual(atlara.adapter, "openai_compatible")
+        self.assertTrue(atlara.requires_api_key)
+        self.assertEqual(atlara.api_key_url, "https://cloud.atlara.ai")
+        self.assertEqual(atlara.model_docs_url, "https://cloud.atlara.ai/docs")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -899,6 +906,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "ruapi",
                 "infer",
                 "fluence",
+                "atlara",
                 "ollama",
                 "claude_code",
                 "oneapi",
