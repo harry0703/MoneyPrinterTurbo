@@ -21,6 +21,8 @@ from webui.features.material.video_providers import (
     render_infistar_model_selector,
     render_modelflare_charge_confirmation,
     render_modelflare_model_selector,
+    render_imagineart_charge_confirmation,
+    render_imagineart_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
     sync_jalapeno_charge_confirmation,
@@ -167,6 +169,8 @@ def render_video_settings(
                 hiapi_profile = render_hiapi_model_selector(tr=tr)
             if params.video_source == "yir":
                 yir_profile = render_yir_model_selector(tr=tr)
+            if params.video_source == "imagineart":
+                imagineart_profile = render_imagineart_model_selector(tr=tr)
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
                 snapshot = config.snapshot_config_with_pending(config.app)
@@ -358,6 +362,8 @@ def render_video_settings(
                 video_clip_durations = [hiapi_profile.seconds]
             elif params.video_source == "yir":
                 video_clip_durations = [yir_profile.seconds]
+            elif params.video_source == "imagineart":
+                video_clip_durations = [imagineart_profile.seconds]
             elif params.video_source == "metaso_minimax":
                 video_clip_durations = list(
                     range(
@@ -511,6 +517,8 @@ def render_video_settings(
                 render_hiapi_charge_confirmation(params, tr=tr)
             if params.video_source == "yir":
                 render_yir_charge_confirmation(params, tr=tr)
+            if params.video_source == "imagineart":
+                render_imagineart_charge_confirmation(params, tr=tr)
             if params.video_source in MATERIAL_CHARGE_LABELS and (
                 params.video_source != "useapi_image"
                 or useapi.image_spends_credits(useapi_selected_image_model())

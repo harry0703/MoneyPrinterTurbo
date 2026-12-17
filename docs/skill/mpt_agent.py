@@ -43,6 +43,7 @@ SUPPORTED_SOURCES = {
     "hiapi",
     "jalapeno",
     "yir",
+    "imagineart",
     # Keep aligned with ``CLI_VIDEO_SOURCES`` in app.providers.material.registry. A source that
     # the CLI accepts must not be rejected here as unsupported.
     "openai_image",
@@ -71,6 +72,7 @@ INFISTAR_VIDEO_API_KEY_URL = "https://infistar.cc/keys"
 MODELFLARE_VIDEO_API_KEY_URL = "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo"
 HIAPI_DOCS_URL = "https://hiapi.ai/en/docs"
 YIR_API_KEY_URL = "https://yir.ai/console/api-keys"
+IMAGINEART_API_KEY_URL = "https://platform.imagine.art"
 JALAPENO_API_KEY_URL = "https://www.jalapeno-cloud.ai/MoneyPrinterTurbo"
 PEXELS_API_KEY_URL = "https://www.pexels.com/api/"
 PEXELS_VALIDATION_URL = "https://api.pexels.com/v1/collections?per_page=1"
@@ -304,6 +306,7 @@ def apply_environment_config(config_path: Path) -> None:
     hiapi_video_key = os.environ.get("MPT_HIAPI_VIDEO_API_KEY", "").strip()
     jalapeno_video_key = os.environ.get("MPT_JALAPENO_VIDEO_API_KEY", "").strip()
     yir_key = os.environ.get("MPT_YIR_API_KEY", "").strip()
+    imagineart_key = os.environ.get("MPT_IMAGINEART_API_KEY", "").strip()
     if not any(
         (
             provider,
@@ -321,6 +324,7 @@ def apply_environment_config(config_path: Path) -> None:
             hiapi_video_key,
             jalapeno_video_key,
             yir_key,
+            imagineart_key,
         )
     ):
         return
@@ -378,6 +382,9 @@ def apply_environment_config(config_path: Path) -> None:
     if yir_key:
         text = _replace_config_value(text, "yir_api_key", yir_key)
         changes.append("yir_api_key")
+    if imagineart_key:
+        text = _replace_config_value(text, "imagineart_api_key", imagineart_key)
+        changes.append("imagineart_api_key")
     config_path.write_text(text, encoding="utf-8")
     log("updated configuration fields: " + ", ".join(changes))
 
@@ -650,6 +657,15 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("yir_api_key")
         if not has_cli_option(cli_args, "--confirm-yir-charge"):
             missing.append("confirm_yir_charge")
+    elif source == "imagineart":
+        value = (
+            _plain_config_value(text, "imagineart_api_key").strip()
+            or os.environ.get("IMAGINE_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("imagineart_api_key")
+        if not has_cli_option(cli_args, "--confirm-imagineart-charge"):
+            missing.append("confirm_imagineart_charge")
     elif source == "codex_image":
         if not _has_configured_value(_plain_config_value(text, "codex_image_model_name")):
             missing.append("codex_image_model_name")
@@ -705,6 +721,7 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
             "hiapi_video_api_key",
             "jalapeno_video_api_key",
             "yir_api_key",
+            "imagineart_api_key",
         }
         for field in missing
     ):
@@ -790,6 +807,11 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("YIR_API_KEY_ENV=MPT_YIR_API_KEY")
     if "confirm_yir_charge" in missing:
         print("YIR_CHARGE_CONFIRMATION_REQUIRED=--confirm-yir-charge")
+    if "imagineart_api_key" in missing:
+        print(f"IMAGINEART_API_KEY_URL={IMAGINEART_API_KEY_URL}")
+        print("IMAGINEART_API_KEY_ENV=MPT_IMAGINEART_API_KEY")
+    if "confirm_imagineart_charge" in missing:
+        print("IMAGINEART_CHARGE_CONFIRMATION_REQUIRED=--confirm-imagineart-charge")
     if "jalapeno_video_api_key" in missing or "jalapeno_api_key" in missing:
         print(f"JALAPENO_API_KEY_URL={JALAPENO_API_KEY_URL}")
     if "jalapeno_video_api_key" in missing:
