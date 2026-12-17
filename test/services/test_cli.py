@@ -257,6 +257,11 @@ class TestCli(unittest.TestCase):
         params = cli.build_video_params(args)
         self.assertEqual(params.video_source, "coverr")
 
+    def test_wikimedia_video_source_accepted(self):
+        args = cli.parse_args(["--video-subject", "test", "--video-source", "wikimedia"])
+        params = cli.build_video_params(args)
+        self.assertEqual(params.video_source, "wikimedia")
+
     def test_seedance_video_source_requires_explicit_charge_confirmation(self):
         with self.assertRaises(SystemExit) as raised:
             cli.parse_args(
