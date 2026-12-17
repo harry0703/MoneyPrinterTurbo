@@ -221,6 +221,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.jalapeno",
         "llm_provider_label.modelflare",
         "llm_provider_label.hiapi",
+        "llm_provider_label.88api",
         "HiAPI AI Video",
         "HiAPI Video API Key",
         "HiAPI Video Key Help",

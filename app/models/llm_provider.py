@@ -1,5 +1,7 @@
 """Ordered registry for built-in LLM providers."""
 
+from importlib import import_module
+
 from app.providers.llm.definitions import (
     moonshot,
     kimi_code,
@@ -66,6 +68,9 @@ from app.providers.llm.definitions import (
 from app.providers.llm.spec import LLMProviderSpec
 
 
+# 88api 以数字开头，无法直接用 import 语句导入同名模块。
+api88 = import_module("app.providers.llm.definitions.88api")
+
 DEFAULT_LLM_PROVIDER_ID = "moonshot"
 
 
@@ -90,6 +95,7 @@ _PROVIDER_ENTRIES = (
     (mimo.PROVIDER, "official"),
     # 聚合与统一接入平台
     (hiapi.PROVIDER, "gateway"),
+    (api88.PROVIDER, "gateway"),
     (apixo.PROVIDER, "gateway"),
     (apinebula.PROVIDER, "gateway"),
     (jalapeno.PROVIDER, "gateway"),

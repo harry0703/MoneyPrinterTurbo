@@ -416,6 +416,12 @@ infistar_video_model = "doubao-seedance-2-0-fast-260128"
 infistar_video_poll_interval = 5
 infistar_video_run_timeout = 1800
 
+# 88API Token聚合平台：https://88api.net?utm_source=config&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=llm_setup
+# 地址和模型留空时使用 https://api.88api.net/v1 和 deepseek-v4-flash。
+88api_api_key = ""
+88api_base_url = ""
+88api_model_name = ""
+
 # HiAPI：https://hiapi.ai/en/docs
 # LLM 地址和模型留空时使用 https://api.hiapi.sh/v1 和 deepseek-v4-flash。
 hiapi_api_key = ""

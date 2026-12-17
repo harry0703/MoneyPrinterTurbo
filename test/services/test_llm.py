@@ -851,6 +851,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "minimax",
                 "mimo",
                 "hiapi",
+                "88api",
                 "apixo",
                 "apinebula",
                 "jalapeno",
