@@ -268,6 +268,66 @@ class TestSubtitleService(unittest.TestCase):
         self.assertIn("00:00:00,100 --> 00:00:00,400", items[0][1])
         self.assertIn("00:00:00,400 --> 00:00:00,800", items[1][1])
 
+    def test_create_passes_configured_whisper_language_or_keeps_auto_detection(self):
+        """[whisper].language passes normalized code when set and keeps auto-detect when empty."""
+        captured_kwargs: list[dict] = []
+
+        def fake_transcribe(_audio_file, **kwargs):
+            captured_kwargs.append(kwargs)
+            word = SimpleNamespace(start=0.0, end=0.5, word="नमस्ते")
+            segment = SimpleNamespace(start=0.0, end=0.5, words=[word])
+            info = SimpleNamespace(
+                language=kwargs.get("language", "en"), language_probability=0.98
+            )
+            return [segment], info
+
+        fake_model = SimpleNamespace(transcribe=fake_transcribe)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp_dir,
+            patch.object(subtitle, "model", fake_model),
+            patch.object(subtitle, "WhisperModel", object()),
+            patch.object(subtitle, "_INITIAL_LANGUAGE", None),
+            patch.object(subtitle, "language", None),
+        ):
+            srt_path = str(Path(tmp_dir) / "lang.srt")
+
+            # Omitted or empty/whitespace-only settings leave auto-detection active.
+            for value in (None, "", "   "):
+                captured_kwargs.clear()
+                whisper_cfg = {} if value is None else {"language": value}
+                with patch.object(subtitle.config, "whisper", whisper_cfg):
+                    subtitle.create("audio.mp3", srt_path)
+                self.assertEqual(len(captured_kwargs), 1)
+                self.assertNotIn("language", captured_kwargs[0])
+
+            # Non-string settings are ignored safely with auto-detection kept.
+            for bad_value in (123, True):
+                captured_kwargs.clear()
+                with (
+                    patch.object(subtitle.config, "whisper", {"language": bad_value}),
+                    patch.object(subtitle.logger, "warning") as warn,
+                ):
+                    subtitle.create("audio.mp3", srt_path)
+                self.assertNotIn("language", captured_kwargs[0])
+                warn.assert_called_once()
+
+            # Valid codes are stripped and lowercased for faster-whisper.
+            for raw, expected in (("hi", "hi"), ("  EN  ", "en")):
+                captured_kwargs.clear()
+                with patch.object(subtitle.config, "whisper", {"language": raw}):
+                    subtitle.create("audio.mp3", srt_path)
+                self.assertEqual(captured_kwargs[0]["language"], expected)
+
+            # Explicit module-level override is also respected cleanly.
+            captured_kwargs.clear()
+            with (
+                patch.object(subtitle.config, "whisper", {}),
+                patch.object(subtitle, "language", "hi"),
+            ):
+                subtitle.create("audio.mp3", srt_path)
+            self.assertEqual(captured_kwargs[0]["language"], "hi")
+
     def test_word_level_keeps_words_with_no_display_time(self):
         words = [
             SimpleNamespace(start=0.5, end=0.72, word=" it,"),
