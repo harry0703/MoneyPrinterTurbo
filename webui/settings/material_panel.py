@@ -63,6 +63,7 @@ def render_material_settings(right_config_panel, app_settings, *, tr, tr_optiona
                 render_material_provider_settings(provider, tr=tr)
             current_settings = config.snapshot_config_with_pending(config.app)
             configured_material = material_provider_readiness(current_settings).get(group, ())
+            status_overrides = {"wikimedia": tr("TTS No Key Required")}
             with provider_list:
                 render_provider_manager_list(
                     group, providers, labels,
@@ -70,10 +71,11 @@ def render_material_settings(right_config_panel, app_settings, *, tr, tr_optiona
                     active_source, provider,
                     lambda item: select_material_for_settings(group, item),
                     tr=tr, on_filter_change=on_provider_filter_change,
+                    status_overrides=status_overrides,
                 )
             render_provider_heading(
                 material_heading, labels[provider], provider, active_source,
-                configured_material, tr=tr,
+                configured_material, tr=tr, status_override=status_overrides.get(provider),
             )
             render_material_guide(
                 material_guide_panel, provider, tr(sections[group][1]),

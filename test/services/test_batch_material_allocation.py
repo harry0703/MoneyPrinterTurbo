@@ -92,7 +92,7 @@ def test_matched_batch_rotates_candidates_in_keyword_order(
     assert result.final_render.call_count == 3
 
 
-@pytest.mark.parametrize("source", ["pexels", "pixabay", "coverr", "local"])
+@pytest.mark.parametrize("source", ["pexels", "pixabay", "coverr", "wikimedia", "local"])
 def test_random_batch_uses_new_sources_before_reuse(render_batch, source):
     sources = {f"clip-{i}.mp4": ("room", 12) for i in range(6)}
     result = render_batch(sources=sources, match=False, source=source)
