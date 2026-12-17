@@ -12,8 +12,8 @@ SUBMIT_URL = f"{provider.BASE_URL}/video/generate"
 STATUS_URL = f"{provider.BASE_URL}/generations/gen-1/status"
 
 
-def _response(code, **body):
-    response = MagicMock(status_code=code, headers={})
+def _response(status_code, **body):
+    response = MagicMock(status_code=status_code, headers={})
     response.__enter__.return_value = response
     response.json.return_value = body
     return response
