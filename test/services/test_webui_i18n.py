@@ -607,6 +607,19 @@ class TestWebuiI18n(unittest.TestCase):
                 label = _load_translation(locale)["Metaso MiniMax API Key"]
                 self.assertEqual(_markdown_urls(label), {expected_url})
 
+    def test_88api_setup_uses_signup_referral_link(self):
+        from webui.settings.llm import get_llm_provider_tips
+
+        for locale in ("zh", "en"):
+            with self.subTest(locale=locale):
+                tips = get_llm_provider_tips(
+                    "88api",
+                    locales={locale: {"Translation": _load_translation(locale)}},
+                    ui_language=locale,
+                )
+                self.assertEqual(_markdown_urls(tips), {"https://88api.net/sign-up?aff=M69i"})
+                self.assertIn("https://api.88api.net/v1", tips)
+
     def test_hiapi_help_links_keep_tracking_and_model_filters(self):
         from app.services import hiapi_video
 
