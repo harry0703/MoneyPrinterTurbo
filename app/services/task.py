@@ -45,9 +45,11 @@ from app.services import (
     task_artifacts,
     twelvelabs,
     useapi,
+    useapi_music,
     video,
     volcengine_seedance,
     voice,
+    yir_video,
 )
 from app.services import upload_post
 from app.services import state as sm
@@ -112,6 +114,15 @@ _VIDEO_MUSIC_PROVIDERS = {
         "warning_code": "elevenlabs_bgm_failed",
         "display_name": "ElevenLabs",
     },
+    # useapi.net (third-party API): an instrumental track generated on the user's
+    # own account at the service in useapi_music_model, fitted to the video length.
+    "useapi": {
+        "service": useapi_music,
+        "error_type": useapi_music.UseAPIMusicError,
+        "suffix": ".mp3",
+        "warning_code": "useapi_bgm_failed",
+        "display_name": "useapi.net",
+    },
 }
 
 
@@ -125,6 +136,12 @@ def _get_video_music_prompt(params: VideoParams) -> str:
     prompt = str(params.video_music_prompt or "").strip()
     if params.bgm_type == "sonilo" and not prompt:
         prompt = str(params.sonilo_bgm_prompt or "").strip()
+    if params.bgm_type == "useapi" and not prompt:
+        # These services write music from text only (they do not see the video),
+        # so an empty style becomes a prompt built from the video subject.
+        prompt = useapi_music.default_prompt(
+            params.video_subject, params.video_script, useapi_music.prompt_limit()
+        )
     return prompt
 
 
@@ -1047,6 +1064,12 @@ def get_video_materials(
                 details={"hiapi_task_id": exc.task_id} if exc.task_id else None,
             )
             return None
+        except yir_video.YirVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"yir_job_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except muapi.MuAPIError as exc:
             # MuAPI tasks are billable after acceptance.  Preserve the remote
             # request ID on any ambiguous or post-completion failure so the
@@ -1165,15 +1188,15 @@ def generate_final_videos(
             warnings=warnings,
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
-        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi",
+        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "yir",
     }
     source_usage = {}
     material_selections = []
-    # Modelflare 和 HiAPI 每个提示词只生成一段，顺序批次按下载顺序分配未用素材。
+    # Modelflare、HiAPI 和 Yir 每个提示词只生成一段，顺序批次按下载顺序分配未用素材。
     source_groups = (
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
-            and params.video_source not in {"local", "modelflare", "hiapi"})
+            and params.video_source not in {"local", "modelflare", "hiapi", "yir"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1803,6 +1826,12 @@ def _run_pipeline(
         except modelflare_video.ModelflareVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
+    if stop_at in {"materials", "video"} and params.video_source == "yir":
+        try:
+            yir_video.video_settings()
+        except yir_video.YirVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
     if stop_at in {"materials", "video"} and params.video_source == "hiapi":
         try:
             hiapi_video_settings = hiapi_video_settings or hiapi_video.video_settings()
@@ -1902,7 +1931,13 @@ def _run_pipeline(
         # 在生成脚本、配音和素材之前按供应商上限再次校验，避免完整视频合成后
         # 才由第三方请求拒绝。服务层仍保留同一校验，作为直接调用时的最后防线。
         music_prompt = _get_video_music_prompt(params)
-        max_prompt_length = int(getattr(service, "MAX_PROMPT_LENGTH", 0) or 0)
+        # A provider whose limit depends on the selected model says so itself.
+        prompt_limit = getattr(service, "prompt_limit", None)
+        max_prompt_length = int(
+            (prompt_limit() if callable(prompt_limit) else 0)
+            or getattr(service, "MAX_PROMPT_LENGTH", 0)
+            or 0
+        )
         if max_prompt_length and len(music_prompt) > max_prompt_length:
             return _mark_task_failed(
                 task_id,
@@ -2060,8 +2095,8 @@ def _run_pipeline(
 
     generation_progress.stage("materials")
     material_audio_duration = audio_duration
-    if params.video_source == "hiapi":
-        # 任务汇报保留原音频时长契约。按秒计费的素材选购使用成片实际读取的时长。
+    if params.video_source in {"hiapi", "yir"}:
+        # 任务汇报保留原音频时长契约。付费素材选购使用成片实际读取的时长，避免取整后多买一段。
         measured_duration = voice.get_audio_duration(audio_file)
         if math.isfinite(measured_duration) and measured_duration > 0:
             material_audio_duration = measured_duration

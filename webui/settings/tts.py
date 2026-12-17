@@ -320,6 +320,10 @@ def _render_tts_provider_form(provider, *, tr):
         _render_tts_text_field("voxcpm", "base_url", "VoxCPM Base URL", "voxcpm_base_url_input",
                                tr=tr, default=DEFAULT_VOXCPM_BASE_URL, placeholder=DEFAULT_VOXCPM_BASE_URL,
                                transform=lambda value: (value.strip() or DEFAULT_VOXCPM_BASE_URL).rstrip("/"))
+    elif provider in {"useapi-kling", "useapi-vids", "useapi-minimax", "useapi-mureka"}:
+        # One token for all four voices; the useapi.net material sources and
+        # background music read the same setting.
+        _render_tts_text_field("app", "useapi_api_token", "useapi.net API Token", "useapi_tts_api_token_input", tr=tr, password=True)
     elif provider in {"chatterbox", "kokoro"}:
         _render_self_hosted_tts_form(provider, tr=tr)
 

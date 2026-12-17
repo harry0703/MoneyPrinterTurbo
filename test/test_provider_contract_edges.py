@@ -26,6 +26,10 @@ TTS_SETTINGS = {
     "elevenlabs": {"elevenlabs": {"api_key": "fixture"}},
     "fish_audio": {"fish_audio": {"api_key": "fixture"}},
     "voxcpm": {"voxcpm": {"api_key": "fixture", "model_id": "fixture-model"}},
+    "useapi-kling": {"app": {"useapi_api_token": "fixture"}},
+    "useapi-vids": {"app": {"useapi_api_token": "fixture"}},
+    "useapi-minimax": {"app": {"useapi_api_token": "fixture"}},
+    "useapi-mureka": {"app": {"useapi_api_token": "fixture"}},
     "chatterbox": {"chatterbox": {"base_url": "http://localhost:8000/v1"}},
     "kokoro": {"kokoro": {"base_url": "http://localhost:8880/v1"}},
 }
@@ -39,7 +43,10 @@ def test_readiness_examples_cover_all_registered_tts_services():
 @pytest.mark.parametrize("provider,sections", TTS_SETTINGS.items())
 def test_tts_readiness_requires_each_configured_field(provider, sections):
     original = deepcopy(sections)
-    assert configured_tts_providers(sections, {}) == (provider,)
+    # One useapi.net token configures all four of its voice services.
+    useapi = ("useapi-kling", "useapi-vids", "useapi-minimax", "useapi-mureka")
+    expected = useapi if provider in useapi else (provider,)
+    assert configured_tts_providers(sections, {}) == expected
     for section, fields in sections.items():
         for field in fields:
             for invalid in (None, "", "  ", 42, ["fixture"], {"bad": "type"}):

@@ -118,6 +118,7 @@ MPT_INFISTAR_VIDEO_API_KEY
 MPT_MODELFLARE_VIDEO_API_KEY
 MPT_HIAPI_VIDEO_API_KEY
 MPT_JALAPENO_VIDEO_API_KEY
+MPT_YIR_API_KEY
 ```
 
 When `SEEDANCE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
@@ -142,15 +143,37 @@ When `MUAPI_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated MuAPI clip creates a paid task. Only after the user explicitly
 confirms, rerun with `--confirm-muapi-charge`; never add this flag silently.
 
-When `USEAPI_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
-generated useapi.net clip spends credits on the user's own Google AI plan,
-Kling AI account or Dreamina account connected to useapi.net. Only after the
+When `USEAPI_CHARGE_CONFIRMATION_REQUIRED` is present, or the command stops
+because `--confirm-useapi-charge` is required, explain which part of the run
+spends credits on the user's own accounts connected to useapi.net: every
+generated clip (Google AI plan, Kling AI account or Dreamina account), a Google
+Vids, MiniMax or Mureka voice-over, or the background music. Only after the
 user explicitly confirms, rerun with `--confirm-useapi-charge`; never add this
-flag silently.
+flag silently. Kling voices and the `acemusic:ace-step-1.5-xl` music model are
+free and need no flag.
 The `useapi_image` source uses the same `MPT_USEAPI_TOKEN`. Nano Banana images
 need no confirmation flag; a Kling image model (`useapi_image_model` starting
 with `kling-`) spends Kling credits and needs `--confirm-useapi-charge`, asked
 for the same way.
+When `USEAPI_TOKEN_URL` is present and the video source is not a useapi.net
+one, the run uses a useapi.net voice-over (`--voice-name useapi-kling:<speakerId>` for Kling TTS,
+`useapi-vids:<Name>` for Google Vids voices, `useapi-minimax:<voice_id>` for
+MiniMax voices on the user's Hailuo/MiniMax account, `useapi-mureka:<id>` for
+Mureka voices) or `--bgm-type useapi`
+(AI background music from the service in `useapi_music_model`: Google Flow Music
+by default, or ACE Music, Mureka, MiniMax or TemPolor as `<service>:<model>`). Ask for the useapi.net API token once and
+pass it as `MPT_USEAPI_TOKEN`. Kling text-to-speech uses no Kling credits; a
+Google Vids voice uses the Google plan's monthly Google Vids speech uses, a
+MiniMax voice uses 1 MiniMax Audio credit a character (a free MiniMax Audio
+account gets 10,000 credits a month), a Mureka voice about 20 Gold a minute of
+the Mureka plan. For music, Google Flow Music makes one request with one or two songs (the first is used) on
+the credits of the Google Flow Music plan, which Google AI plans include, ACE
+Music v1 and v1.1 Preview use 4 ACE Music credits a request (ACE-Step v1.5 XL
+uses none on any plan), Mureka uses Gold from the Mureka plan, MiniMax uses 300
+MiniMax Audio credits a song (a free MiniMax Audio account has some) and
+TemPolor uses tracks of the TemPolor plan, so mention that before choosing them for the user. A
+`--video-music-prompt` longer than the chosen service and model accepts (512 to
+2000 characters) is refused before anything is requested.
 
 When `INFISTAR_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Infistar clip creates a paid task. Only after the user explicitly
@@ -164,6 +187,10 @@ user confirms. A media-capable video key takes priority over the Modelflare LLM 
 For `--video-source hiapi`, use `--confirm-hiapi-charge` once the user confirms
 the generation charges. The video key falls back to `HIAPI_VIDEO_API_KEY` and
 then to the configured HiAPI LLM key. [HiAPI video models](https://hiapi.ai/en/models?type=video)
+
+When `YIR_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each Yir clip
+creates a paid job. Use `--confirm-yir-charge` after the user confirms. The key
+falls back to `YIR_API_KEY`. [Yir video models](https://yir.ai/models)
 
 When `JALAPENO_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Jalapeno Cloud clip creates a paid task. After the user confirms,

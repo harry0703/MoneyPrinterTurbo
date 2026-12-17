@@ -86,6 +86,24 @@ def _describe_voice(provider, value, minimax_labels, minimax_types, gemini_style
         identity = value.removeprefix("voxcpm:")
         if identity:
             return VoiceOption(value, identity)
+    elif provider == "useapi-kling" and value.startswith("useapi-kling:"):
+        parts = value.split(":", 2)
+        if len(parts) == 3 and parts[1] and parts[2]:
+            return VoiceOption(value, parts[2])
+    elif provider == "useapi-minimax" and value.startswith("useapi-minimax:"):
+        parts = value.split(":", 2)
+        if len(parts) == 3 and parts[1] and parts[2]:
+            # The label after the voice id reads "Name (Language)-Gender".
+            label, gender = _gender_suffix(parts[2])
+            return VoiceOption(value, label, gender=gender)
+    elif provider == "useapi-mureka" and value.startswith("useapi-mureka:"):
+        parts = value.split(":", 2)
+        if len(parts) == 3 and parts[1] and parts[2]:
+            return VoiceOption(value, parts[2])
+    elif provider == "useapi-vids" and value.startswith("useapi-vids:"):
+        name, _, style = value.removeprefix("useapi-vids:").partition("-")
+        if name:
+            return VoiceOption(value, name, detail=style)
     return VoiceOption(value, value)
 
 

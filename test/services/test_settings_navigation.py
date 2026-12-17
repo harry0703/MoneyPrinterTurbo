@@ -33,6 +33,7 @@ FIELDS = {
     "wavespeed": ("ai_video", "wavespeed_api_keys_input"),
     "muapi": ("ai_video", "muapi_api_key_input"),
     "useapi": ("ai_video", "useapi_api_token_input"),
+    "yir": ("ai_video", "yir_api_key_input"),
     "openai_image": ("ai_image", "openai_image_base_url_input"),
     "codex_image": ("ai_image", "codex_image_timeout_input"),
     "useapi_image": ("ai_image", "useapi_image_api_token_input"),
@@ -559,3 +560,32 @@ def test_new_navigation_translations_are_present(locale):
         "Provider Configured", "Provider Make Active", "Provider Configuration Changed",
     ):
         assert translations.get(key, english.get(key, "")).strip()
+
+
+@pytest.mark.parametrize("locale", ["en", "zh"])
+@pytest.mark.parametrize(
+    ("base_url", "expected_model"),
+    [
+        # A custom gateway may still serve the retired ID: keep what was typed.
+        ("http://127.0.0.1:8080/v1", "minimax/minimax-m3:free"),
+        # Blank or official Base URL: the retired ID migrates to the default.
+        ("", "openrouter/free"),
+        ("https://openrouter.ai/api/v1", "openrouter/free"),
+    ],
+)
+def test_openrouter_retired_model_migrates_only_on_the_official_endpoint(
+    locale, base_url, expected_model
+):
+    with settings_app(
+        "llm",
+        locale=locale,
+        llm_provider="openrouter",
+        openrouter_api_key="synthetic-openrouter",
+        openrouter_base_url=base_url,
+        openrouter_model_name="minimax/minimax-m3:free",
+    ) as (app, settings, _, _):
+        run(app)
+        assert app.text_input(key="openrouter_model_name_input").value == expected_model
+        # A refresh must not rewrite the model on its own.
+        run(app)
+        assert app.text_input(key="openrouter_model_name_input").value == expected_model

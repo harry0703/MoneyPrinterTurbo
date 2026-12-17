@@ -63,6 +63,7 @@ ADAPTERS = frozenset({
 def generate(
     *, adapter, prompt, model_name, llm_provider, api_key, base_url,
     api_version, extra_values, request_timeout, max_retries, credentials,
+    default_headers=None,
 ) -> str:
     sdk_client = None
     sdk_stream = None
@@ -207,9 +208,13 @@ def generate(
         if adapter not in {"openai_compatible", "openai_responses"}:
             raise ValueError(f"{llm_provider}: unsupported LLM adapter '{adapter}'")
 
+        # Provider 声明的固定请求头（如 OpenRouter 应用归属）只用于通用
+        # OpenAI-compatible 客户端；没有声明时保持原有的客户端参数不变。
+        header_options = {"default_headers": dict(default_headers)} if default_headers else {}
         client = sdk_client = OpenAI(
             api_key=api_key,
             base_url=base_url,
+            **header_options,
             **sdk_transport_options(request_timeout, max_retries),
         )
 

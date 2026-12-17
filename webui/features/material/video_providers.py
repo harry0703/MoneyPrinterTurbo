@@ -9,6 +9,7 @@ from app.config import config
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
     hiapi_video, infistar_video, jalapeno_video, material_billing, metaso_minimax, modelflare_video, useapi, voice,
+    yir_video,
 )
 from app.utils import utils
 from webui.core.settings import _set_runtime_config
@@ -222,6 +223,47 @@ def render_hiapi_charge_confirmation(params, *, tr):
         st.session_state["hiapi_confirm_charge"] = False
         st.session_state["hiapi_charge_scope"] = scope
     st.checkbox(tr("Confirm HiAPI Charge"), key="hiapi_confirm_charge")
+
+
+def render_yir_model_selector(*, tr):
+    configured = yir_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(yir_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported Yir text-to-video model"))
+    key = "yir_video_model_select"
+    model = stable_selectbox(
+        tr("Yir Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: yir_video.MODELS[value].label if value in yir_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "yir_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "yir_video_model", model)
+    profile = yir_video.MODELS.get(model, yir_video.MODELS[yir_video.DEFAULT_MODEL])
+    st.caption(tr("Yir Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, models_url=yir_video.MODELS_URL,
+    ))
+    return profile
+
+
+def yir_charge_scope(settings, params):
+    return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
+            params.video_count, params.video_clip_speed)
+
+
+def render_yir_charge_confirmation(params, *, tr):
+    try:
+        settings = yir_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except yir_video.YirVideoError as exc:
+        st.session_state["yir_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = yir_charge_scope(settings, params)
+    if st.session_state.get("yir_charge_scope") != scope:
+        st.session_state["yir_confirm_charge"] = False
+        st.session_state["yir_charge_scope"] = scope
+    st.warning(tr("Yir Video Billing Notice"))
+    st.checkbox(tr("Confirm Yir Charge"), key="yir_confirm_charge")
 
 
 def render_modelflare_model_selector(*, tr):

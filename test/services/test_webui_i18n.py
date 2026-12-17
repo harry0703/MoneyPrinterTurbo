@@ -213,6 +213,8 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.bf16",
         "llm_provider_label.kunavo",
         "llm_provider_label.ruapi",
+        "llm_provider_label.infer",
+        "llm_provider_label.fluence",
         "llm_provider_label.atlara",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
@@ -221,6 +223,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.jalapeno",
         "llm_provider_label.modelflare",
         "llm_provider_label.hiapi",
+        "llm_provider_label.88api",
         "HiAPI AI Video",
         "HiAPI Video API Key",
         "HiAPI Video Key Help",
@@ -230,6 +233,16 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Confirm HiAPI Charge Required",
         "HiAPI video generation requires an API key",
         "Unsupported HiAPI text-to-video model",
+        "Yir AI Video",
+        "Yir API Key",
+        "Yir API Key Help",
+        "Yir Video Model",
+        "Yir Video Specification",
+        "Yir Video Billing Notice",
+        "Confirm Yir Charge",
+        "Confirm Yir Charge Required",
+        "Yir video generation requires an API key",
+        "Unsupported Yir text-to-video model",
         "Square",
         "llm_provider_label.modelgo",
         "Jalapeno Cloud AI Video",
@@ -393,6 +406,42 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "VoxCPM Prompt Pair Required",
         "VoxCPM Prompt Invalid",
         "None (Animation)",
+        # useapi.net voice-over and background music.
+        "useapi.net Background Music",
+        "useapi.net Background Music Help",
+        "Configure useapi.net",
+        "useapi.net Music Prompt",
+        "useapi.net Music Prompt Help",
+        "useapi.net Music Model",
+        "useapi_music_credits.flowmusic",
+        "useapi_music_credits.acemusic",
+        "useapi_music_credits.mureka",
+        "useapi_music_credits.minimax",
+        "useapi_music_credits.tempolor",
+        "useapi.net Music Prompt Shortened",
+        "useapi.net Music Prompt Too Long",
+        "useapi.net Music Multiple Videos Warning",
+        "Test useapi.net Music Connection",
+        "useapi.net Music Connection Test Succeeded",
+        "useapi.net Music Connection Test Failed",
+        "useapi.net Music Token Required",
+        "useapi.net Music Model Unavailable Option",
+        "useapi.net Music Model Unavailable",
+        "Confirm useapi.net Music Charge",
+        "Confirm useapi.net Music Charge Help",
+        "Confirm useapi.net Music Charge Required",
+        "Confirm useapi.net Voice Charge",
+        "Confirm useapi.net Voice Charge Help",
+        "Confirm useapi.net Voice Charge Required",
+        "useapi.net BGM Fallback Warning",
+        "useapi.net Voice Token Required",
+        "Kling Voices Unavailable",
+        "Kling Voice Emotion",
+        "Kling Voice Emotion Default",
+        "Google Vids Speed Not Supported",
+        "Mureka Speed Not Supported",
+        "useapi.net MiniMax Voices Unavailable",
+        "useapi.net Mureka Voices Unavailable",
     }
 )
 FORMAT_PLACEHOLDER_PATTERN = re.compile(r"(?<!\{)\{([a-zA-Z_][a-zA-Z0-9_]*)\}(?!\})")
@@ -558,6 +607,19 @@ class TestWebuiI18n(unittest.TestCase):
             with self.subTest(locale=locale):
                 label = _load_translation(locale)["Metaso MiniMax API Key"]
                 self.assertEqual(_markdown_urls(label), {expected_url})
+
+    def test_88api_setup_uses_signup_referral_link(self):
+        from webui.settings.llm import get_llm_provider_tips
+
+        for locale in ("zh", "en"):
+            with self.subTest(locale=locale):
+                tips = get_llm_provider_tips(
+                    "88api",
+                    locales={locale: {"Translation": _load_translation(locale)}},
+                    ui_language=locale,
+                )
+                self.assertEqual(_markdown_urls(tips), {"https://88api.net/sign-up?aff=M69i"})
+                self.assertIn("https://api.88api.net/v1", tips)
 
     def test_hiapi_help_links_keep_tracking_and_model_filters(self):
         from app.services import hiapi_video

@@ -1369,7 +1369,7 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         selected_font = font
         font, _ = subtitle_shaping.resolve_font(font, text)
         if fallbacks is None:
-            fallbacks = subtitle_shaping.fallback_fonts(font, selected_font)
+            fallbacks = subtitle_shaping.fallback_fonts(font, selected_font, text=text)
         if text.strip():
             direction_mark = subtitle_shaping.direction_mark(text)
     shaped_font_path = font
@@ -1410,10 +1410,18 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         # 画布高度仍必须按现有行数计算，否则第二行及后续行会被裁掉。
         return direction_mark + text, (text.count("\n") + 1) * line_height
 
+    # Indic viramas (and ZWJ) link the next consonant into a conjunct
+    # (Bengali ক্ষ = ক + ্ + ষ); splitting after one breaks the cluster.
+    linkers = {"\u094d", "\u09cd", "\u0a4d", "\u0acd", "\u0b4d",
+               "\u0bcd", "\u0c4d", "\u0ccd", "\u0d4d", "\u0dca", "\u200d"}
+
     def attached_text_units(token):
         units = []
         for char in token:
-            if units and unicodedata.category(char).startswith("M"):
+            if units and (
+                unicodedata.category(char).startswith("M")
+                or units[-1][-1] in linkers
+            ):
                 units[-1] += char
             else:
                 units.append(char)
@@ -1703,8 +1711,16 @@ def generate_video(
         params.stroke_width = int(params.stroke_width)
         phrase = subtitle_item[1]
         shaped = subtitle_shaping.needs_shaping(phrase)
-        clip_font = shaped_font if shaped else font_path
-        clip_fallbacks = subtitle_shaping.fallback_fonts(shaped_font, font_path) if shaped else []
+        clip_font = (
+            subtitle_shaping.cue_font(shaped_font, font_path, phrase)
+            if shaped
+            else font_path
+        )
+        clip_fallbacks = (
+            subtitle_shaping.fallback_fonts(clip_font, font_path, text=phrase)
+            if shaped
+            else []
+        )
         max_width = video_width * 0.9
         bg_color = resolve_subtitle_background_color()
         rounded_bg_enabled = bool(

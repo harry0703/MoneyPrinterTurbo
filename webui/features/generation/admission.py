@@ -8,10 +8,14 @@ from app.providers.material.common import normalize_api_keys
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
     aigei, hiapi_video, infistar_video, jalapeno_video, loomloom, material_billing,
-    metaso_minimax, modelflare_video, muapi, ofox, useapi, volcengine_seedance, voice,
+    metaso_minimax, modelflare_video, muapi, ofox, useapi, volcengine_seedance, voice, yir_video,
 )
 from app.services import bgm as bgm_service, elevenlabs_music as elevenlabs_music_service, sonilo as sonilo_service
+from app.services import useapi_audio, useapi_audio_billing, useapi_music as useapi_music_service
 from webui.features.audio import VOICE_MODE_TTS, VOICE_MODE_UPLOAD
+from webui.features.audio.useapi_charge import (
+    MUSIC_CHARGE_KEY, VOICE_CHARGE_KEY, charge_confirmed, music_charge_scope, voice_charge_scope,
+)
 from webui.features.audio.voxcpm_panel import (
     VOXCPM_REFERENCE_AUDIO_ERROR_SESSION_KEY, get_voxcpm_effective_prompt_audio,
     get_voxcpm_prompt_text, get_voxcpm_prompt_validation_error, get_voxcpm_reference_audio,
@@ -19,7 +23,7 @@ from webui.features.audio.voxcpm_panel import (
 from webui.features.generation.loomloom_video import create_loomloom_video_backend, current_loomloom_video_quote_context
 from webui.features.material.video_providers import (
     MATERIAL_CHARGE_LABELS, hiapi_charge_scope, infistar_charge_scope, jalapeno_charge_signature,
-    material_charge_key, material_charge_scope, modelflare_charge_scope,
+    material_charge_key, material_charge_scope, modelflare_charge_scope, yir_charge_scope,
 )
 
 
@@ -143,6 +147,18 @@ def prepare_generation_inputs(
         except hiapi_video.HiAPIVideoError as exc:
             raise GenerationAdmissionError(tr(str(exc)))
 
+    yir_charge_signature = None
+    if params.video_source == "yir":
+        try:
+            settings = yir_video.video_settings(config.snapshot_config_with_pending(config.app))
+            if (not st.session_state.get("yir_confirm_charge", False)
+                    or st.session_state.get("yir_charge_scope")
+                    != yir_charge_scope(settings, params)):
+                raise yir_video.YirVideoError("Confirm Yir Charge Required")
+            yir_charge_signature = settings.charge_signature()
+        except yir_video.YirVideoError as exc:
+            raise GenerationAdmissionError(tr(str(exc)))
+
     modelflare_charge_signature = None
     if params.video_source == "modelflare":
         snapshot = config.snapshot_config_with_pending(config.app)
@@ -252,6 +268,51 @@ def prepare_generation_inputs(
     ):
         raise GenerationAdmissionError(tr("ElevenLabs API Key Required"))
 
+    if (
+        params.bgm_type == "useapi"
+        and bgm_service.should_use_bgm(params.bgm_type, params.bgm_volume)
+        and not useapi_music_service.is_enabled(
+            config.snapshot_config_with_pending(config.app)
+        )
+    ):
+        raise GenerationAdmissionError(tr("useapi.net Music Token Required"))
+
+    useapi_audio_charge_signature = None
+    if useapi_audio_billing.uses_music(params):
+        snapshot = config.snapshot_config_with_pending(config.app)
+        try:
+            useapi_music_service.model_choice(snapshot)
+        except useapi_music_service.UseAPIMusicError:
+            raise GenerationAdmissionError(
+                tr("useapi.net Music Model Unavailable").format(
+                    model=str(snapshot.get("useapi_music_model") or "").strip()
+                )
+            )
+        # The limit follows the selected service and model, so a prompt kept
+        # from another selection is refused before anything is requested.
+        limit = useapi_music_service.prompt_limit(snapshot)
+        if len(str(params.video_music_prompt or "").strip()) > limit:
+            raise GenerationAdmissionError(
+                tr("useapi.net Music Prompt Too Long").format(limit=limit)
+            )
+        if useapi_audio_billing.music_requires_confirmation(snapshot) and not charge_confirmed(
+            st.session_state, MUSIC_CHARGE_KEY, music_charge_scope(params, snapshot)
+        ):
+            raise GenerationAdmissionError(tr("Confirm useapi.net Music Charge Required"))
+        useapi_audio_charge_signature = useapi_audio_billing.charge_signature(params, snapshot)
+
+    if voice_mode == VOICE_MODE_TTS and useapi_audio_billing.voice_provider(params.voice_name):
+        snapshot = config.snapshot_config_with_pending(config.app)
+        if not useapi_audio.is_enabled(snapshot):
+            raise GenerationAdmissionError(tr("useapi.net Voice Token Required"))
+        if useapi_audio_billing.voice_requires_confirmation(
+            params.voice_name
+        ) and not charge_confirmed(
+            st.session_state, VOICE_CHARGE_KEY, voice_charge_scope(params, snapshot)
+        ):
+            raise GenerationAdmissionError(tr("Confirm useapi.net Voice Charge Required"))
+        useapi_audio_charge_signature = useapi_audio_billing.charge_signature(params, snapshot)
+
     if params.video_source == "local" and not has_local_materials:
         # 本地素材为空时继续执行会先产生 TTS/字幕，最后才在素材预处理阶段失败。
         # 在任务启动前拦截，可以避免无意义的 API 调用和中间文件。
@@ -274,6 +335,8 @@ def prepare_generation_inputs(
         "voxcpm_prompt_text": voxcpm_prompt_text,
         **({"material_charge_signature": material_charge_signature}
            if material_charge_signature is not None else {}),
+        **({"useapi_audio_charge_signature": useapi_audio_charge_signature}
+           if useapi_audio_charge_signature is not None else {}),
         **({"jalapeno_video_endpoint": jalapeno_video_endpoint}
            if params.video_source == "jalapeno" else {}),
         **({"aigei_charge_signature": aigei_charge_signature}
@@ -284,4 +347,6 @@ def prepare_generation_inputs(
            if modelflare_charge_signature is not None else {}),
         **({"hiapi_video_settings": hiapi_video_settings}
            if hiapi_video_settings is not None else {}),
+        **({"yir_charge_signature": yir_charge_signature}
+           if yir_charge_signature is not None else {}),
     }

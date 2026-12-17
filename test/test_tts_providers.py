@@ -104,7 +104,8 @@ def test_registry_preserves_tts_order_and_qualified_voice_identity():
     assert tuple(TTS_PROVIDER_LABELS) == (
         "azure-tts-v1", "azure-tts-v2", "siliconflow", "gemini-tts",
         "mimo-tts", "minimax-tts", "elevenlabs", "fish_audio",
-        "voxcpm", "chatterbox", "kokoro",
+        "voxcpm", "useapi-kling", "useapi-vids", "useapi-minimax", "useapi-mureka",
+        "chatterbox", "kokoro",
     )
     for provider in TTS_PROVIDER_REGISTRY:
         if provider.voice_prefix:

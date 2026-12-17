@@ -23,6 +23,7 @@ from app.services import (
     ofox,
     useapi,
     volcengine_seedance,
+    yir_video,
 )
 
 
@@ -67,7 +68,7 @@ def configured_llm_providers(settings, oauth_status, *, claude_verified=False):
         if any(value is not None and not isinstance(value, str) for value in fields):
             continue
         key, saved_model, saved_base = (_text(value) for value in fields)
-        model = provider.resolve_model_name(saved_model)
+        model = provider.resolve_model_name(saved_model, saved_base)
         base = provider.resolve_base_url(saved_base)
         if provider.provider_id == "ollama":
             base = base or config.get_default_ollama_base_url()
@@ -119,6 +120,7 @@ def configured_material_providers(settings, groups, codex_connected=False):
             "infistar": infistar_video.is_enabled(settings),
             "jalapeno": jalapeno_video.is_enabled(settings),
             "modelflare": bool(modelflare_video.get_api_key(settings)),
+            "yir": bool(yir_video.get_api_key(settings)),
             "hiapi": bool(hiapi_video.get_api_key(settings)),
             "muapi": muapi.is_enabled(settings),
             "useapi": useapi.is_enabled(settings),
