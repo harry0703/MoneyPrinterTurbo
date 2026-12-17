@@ -131,7 +131,7 @@ def _generate_response(
                 raise ValueError(f"{llm_provider}: {key} must be a string")
             return value
 
-        api_key = configured_text("api_key")
+        api_key = configured_text("api_key").strip()
         credentials.append(api_key)
         configured_model = configured_text("model_name")
         model_name = provider.resolve_model_name(

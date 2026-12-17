@@ -12,14 +12,15 @@ from app.services import llm
 
 
 @pytest.mark.parametrize(
-    "content,finish_reason,error",
+    "api_key,content,finish_reason,error",
     [
-        ("视频文案", "stop", None),
-        ("", "stop", "empty text content"),
-        ("未完成的文案", "length", "output token limit"),
+        ("test-key", "视频文案", "stop", None),
+        ("  test-key  ", "视频文案", "stop", None),
+        ("test-key", "", "stop", "empty text content"),
+        ("test-key", "未完成的文案", "length", "output token limit"),
     ],
 )
-def test_88api_chat_completions(content, finish_reason, error):
+def test_88api_chat_completions(api_key, content, finish_reason, error):
     requests = []
 
     def respond(request):
@@ -49,7 +50,7 @@ def test_88api_chat_completions(content, finish_reason, error):
     ):
         result = llm._generate_response(
             "生成文案",
-            app_config={"llm_provider": "88api", "88api_api_key": "test-key"},
+            app_config={"llm_provider": "88api", "88api_api_key": api_key},
         )
 
     assert transport.is_closed
@@ -68,13 +69,15 @@ def test_88api_chat_completions(content, finish_reason, error):
         assert result == content
 
 
-def test_88api_requires_its_own_key():
+@pytest.mark.parametrize("settings", [{}, {"88api_api_key": "   "}])
+def test_88api_requires_its_own_key(settings):
     with patch.object(openai_adapter, "OpenAI") as client:
         result = llm._generate_response(
             "生成文案",
             app_config={
                 "llm_provider": "88api",
                 "openai_api_key": "unrelated-key",
+                **settings,
             },
         )
     assert "88api: api_key is not set" in result
