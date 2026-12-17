@@ -19,7 +19,7 @@ def test_ai_video_source_order_keeps_ofox_below_metaso():
     assert groups["ai_video"] == (
         "metaso_minimax", "ofox", "loomloom", "volcengine_seedance", "infistar",
         "modelflare", "hiapi", "jalapeno", "wavespeed", "muapi",
-        "useapi",
+        "useapi", "yir",
     )
     assert groups["stock_video"] == ("pexels", "pixabay", "coverr", "aigei")
 
@@ -54,7 +54,7 @@ def test_ofox_settings_order_and_saved_values(language):
         ]
         assert providers == [
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance", "infistar",
-            "modelflare", "hiapi", "jalapeno", "wavespeed", "muapi", "useapi",
+            "modelflare", "hiapi", "jalapeno", "wavespeed", "muapi", "useapi", "yir",
         ]
         assert app.session_state["settings_material_providers"]["ai_video"] == "ofox"
         label = "OfoxAI"

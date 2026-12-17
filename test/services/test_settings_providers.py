@@ -29,6 +29,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.delenv("INFISTAR_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("JALAPENO_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("HIAPI_VIDEO_API_KEY", raising=False)
+    monkeypatch.delenv("YIR_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
 
     def unexpected_network(*args, **kwargs):
@@ -151,6 +152,7 @@ MATERIAL_VALUES = {
     "infistar": {"infistar_video_api_key": "synthetic-key"},
     "modelflare": {"modelflare_video_api_key": "synthetic-key"},
     "hiapi": {"hiapi_video_api_key": "synthetic-key"},
+    "yir": {"yir_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},

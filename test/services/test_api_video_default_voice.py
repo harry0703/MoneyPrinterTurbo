@@ -147,7 +147,7 @@ def test_default_video_voice_is_an_edge_voice():
     assert azure.create_edge_tts_communicate("Coffee", voice_name, "+0%")
 
 
-@pytest.mark.parametrize("source", ("aigei", "modelflare"))
+@pytest.mark.parametrize("source", ("aigei", "modelflare", "yir"))
 def test_paid_video_source_requires_confirmation_before_queuing(client, source):
     field = f"confirm_{source}_charge"
     body = {"video_subject": "Coffee", "video_source": source, "subtitle_enabled": False}
