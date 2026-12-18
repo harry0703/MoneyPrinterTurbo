@@ -1,3 +1,4 @@
+from copy import deepcopy
 from unittest.mock import MagicMock, Mock, call
 
 import pytest
@@ -22,6 +23,13 @@ def _response(code, **body):
 
 def _succeeded(*files):
     return _response(200, id="1001", status="succeeded", result={"files": list(files)})
+
+
+def _job_not_found():
+    return _response(404, error={
+        "code": "YIR_JOB_NOT_FOUND", "message": "The job was not found.",
+        "retryable": False, "action": "fix_request",
+    })
 
 
 @pytest.fixture
@@ -70,7 +78,51 @@ def test_job_lifecycle_keeps_the_key_off_the_signed_download(monkeypatch, tmp_pa
         headers={}, output_dir=tmp_path,
     )
     assert result.url == str(path)
+    assert result.source_info is not None
     assert result.source_info["asset_id"] == "1001"
+
+
+def test_submit_readback_miss_replays_the_same_payload_and_key(monkeypatch, settings):
+    sent = []
+
+    def request(method, url, **kwargs):
+        sent.append((method, url, deepcopy(kwargs["json"]), kwargs["headers"]["Idempotency-Key"]))
+        if len(sent) == 1:
+            return _job_not_found()
+        return _response(202, id="1001", status="queued", error=None)
+
+    monkeypatch.setattr(provider, "_request", request)
+    payload = provider.build_payload(settings.model, "a paper boat", provider.VideoAspect.square)
+    job_id, headers = provider._submit(payload, settings)
+
+    assert job_id == "1001"
+    assert sent == [("POST", SUBMIT_URL, payload, headers["Idempotency-Key"])] * 2
+
+
+@pytest.mark.parametrize("responses", [
+    [_job_not_found() for _ in range(provider.SUBMIT_ATTEMPTS)],
+    [requests.Timeout(), _response(429)],
+    [_job_not_found(), _response(402)],
+    [_job_not_found(), _response(202, status="queued", error=None)],  # missing job ID
+])
+def test_ambiguous_submit_warns_before_another_purchase(monkeypatch, settings, responses):
+    request = Mock(side_effect=responses)
+    monkeypatch.setattr(provider, "_request", request)
+
+    with pytest.raises(provider.YirVideoError, match="check the Yir console before retrying"):
+        provider._submit({"model": settings.model}, settings)
+    assert request.call_count == len(responses)
+    assert len({item.kwargs["headers"]["Idempotency-Key"] for item in request.call_args_list}) == 1
+
+
+@pytest.mark.parametrize("status", [404, 429])
+def test_other_initial_client_errors_are_not_retried(monkeypatch, settings, status):
+    request = Mock(return_value=_response(status))
+    monkeypatch.setattr(provider, "_request", request)
+
+    with pytest.raises(provider.YirVideoError, match=f"rejected: HTTP {status}"):
+        provider._submit({"model": settings.model}, settings)
+    request.assert_called_once()
 
 
 def test_unanswered_submission_is_retried_with_the_same_idempotency_key(monkeypatch, tmp_path, settings):
