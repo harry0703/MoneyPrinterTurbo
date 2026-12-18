@@ -10,6 +10,7 @@ from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
     hiapi_video, infistar_video, jalapeno_video, material_billing, metaso_minimax, modelflare_video, useapi, voice,
     yir_video,
+    pixelrouter_video,
 )
 from app.utils import utils
 from webui.core.settings import _set_runtime_config
@@ -264,6 +265,47 @@ def render_yir_charge_confirmation(params, *, tr):
         st.session_state["yir_charge_scope"] = scope
     st.warning(tr("Yir Video Billing Notice"))
     st.checkbox(tr("Confirm Yir Charge"), key="yir_confirm_charge")
+
+
+def render_pixelrouter_model_selector(*, tr):
+    configured = pixelrouter_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(pixelrouter_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported Pixel Router text-to-video model"))
+    key = "pixelrouter_video_model_select"
+    model = stable_selectbox(
+        tr("Pixel Router Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: pixelrouter_video.MODELS[value].label if value in pixelrouter_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "pixelrouter_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "pixelrouter_video_model", model)
+    profile = pixelrouter_video.MODELS.get(model, pixelrouter_video.MODELS[pixelrouter_video.DEFAULT_MODEL])
+    st.caption(tr("Pixel Router Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, models_url=pixelrouter_video.MODELS_URL,
+    ))
+    return profile
+
+
+def pixelrouter_charge_scope(settings, params):
+    return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
+            params.video_count, params.video_clip_speed)
+
+
+def render_pixelrouter_charge_confirmation(params, *, tr):
+    try:
+        settings = pixelrouter_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except pixelrouter_video.PixelRouterVideoError as exc:
+        st.session_state["pixelrouter_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = pixelrouter_charge_scope(settings, params)
+    if st.session_state.get("pixelrouter_charge_scope") != scope:
+        st.session_state["pixelrouter_confirm_charge"] = False
+        st.session_state["pixelrouter_charge_scope"] = scope
+    st.warning(tr("Pixel Router Video Billing Notice"))
+    st.checkbox(tr("Confirm Pixel Router Charge"), key="pixelrouter_confirm_charge")
 
 
 def render_modelflare_model_selector(*, tr):
