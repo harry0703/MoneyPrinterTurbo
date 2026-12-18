@@ -327,6 +327,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         exclude=True,
         description="Allow Yir to create paid video generation jobs for this request.",
     )
+    confirm_pixelrouter_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Pixel Router to create paid video generation jobs for this request.",
+    )
 
     # A request without voice_name uses the same Edge voice as /audio and
     # /subtitle. Edge TTS accepts no empty voice, so with the empty default
