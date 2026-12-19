@@ -155,6 +155,7 @@ MATERIAL_VALUES = {
     "hiapi": {"hiapi_video_api_key": "synthetic-key"},
     "yir": {"yir_api_key": "synthetic-key"},
     "imagineart": {"imagineart_api_key": "synthetic-key"},
+    "genmagic": {"genmagic_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},

@@ -298,6 +298,7 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
             "useapi",
             "yir",
             "imagineart",
+            "genmagic",
             "openai_image",
             "codex_image",
             "useapi_image",

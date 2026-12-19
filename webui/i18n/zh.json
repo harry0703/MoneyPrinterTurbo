@@ -1041,6 +1041,22 @@
     "Open Storage Folder Short": "打开",
     "Storage Folder Invalid": "请输入可写目录的绝对路径。",
     "Storage Folder Open Failed": "无法打开文件夹。",
-    "Storage Folder Restart": "重启后，新任务将使用新目录。已有文件保留在原目录。"
+    "Storage Folder Restart": "重启后，新任务将使用新目录。已有文件保留在原目录。",
+    "GenMagic AI Video": "GenMagic AI 视频",
+    "GenMagic AI Video Help": "通过 GenMagic 异步文生视频接口（一个 Key 调用多家模型）生成 AI 视频素材，并复用现有的配音、字幕和剪辑流程。每段完成的视频都会计费。",
+    "GenMagic API Key": "GenMagic API Key（[获取 API Key](https://genmagic.co/get-api-key?utm_source=moneyprinterturbo&utm_medium=integration)）",
+    "GenMagic API Key Help": "创建 GenMagic API Key 并妥善保管。GenMagic 在片段生成完成时计费，失败的任务不计费。",
+    "GenMagic Video Model": "GenMagic 视频模型",
+    "GenMagic Video Model Placeholder": "默认模型",
+    "GenMagic Video Model Help": "可选。留空使用 GenMagic 的默认模型，或填写在线目录 https://genmagic.co/api/v1/models?category=video 中的文生视频模型 ID（价格见 https://genmagic.co/models?category=video）。设置模型后，片段时长会跟随“单个片段最大时长”设置，并向上取整到该模型支持的时长。",
+    "GenMagic Resolution": "GenMagic 分辨率",
+    "GenMagic Resolution Placeholder": "模型默认",
+    "GenMagic Resolution Help": "可选。留空使用模型的默认分辨率，或填写模型支持的分辨率，例如 720p。价格随分辨率变化。",
+    "Please Enter the GenMagic API Key": "请输入 **GenMagic API Key**",
+    "GenMagic Billing Notice": "每段生成完成的视频都会按所选模型价格由 GenMagic 计费。根据预估配音时长和片段时长，大约会生成 {min}-{max} 段素材，凑够所需时长后立即停止。",
+    "GenMagic Billing Notice Without Script": "每段生成完成的视频都会按所选模型价格由 GenMagic 计费。输入或生成视频脚本后可查看预估生成段数。",
+    "Confirm GenMagic Charge": "我已了解 GenMagic 视频生成按片段计费",
+    "Confirm GenMagic Charge Help": "GenMagic 素材按脚本片段逐段提交，凑够配音所需时长后立即停止；失败的任务不计费。提交状态不明确时不会自动重试，因为远端任务可能已经创建并在完成后计费。",
+    "Confirm GenMagic Charge Required": "请确认 GenMagic 生成费用后再生成视频。"
   }
 }
