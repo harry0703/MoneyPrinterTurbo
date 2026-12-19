@@ -346,6 +346,15 @@ Batch manifests:
         help="complete script; skips LLM script generation when provided",
     )
     content_group.add_argument(
+        "--tensorust-jobs",
+        nargs=2,
+        metavar=("KEYWORDS", "LOCATION"),
+        help=(
+            "send these public search fields to Tensorust and draft a job bulletin "
+            "from up to ten public LinkedIn listings (requires --stop-at script)"
+        ),
+    )
+    content_group.add_argument(
         "--video-terms",
         default=None,
         help="comma-separated material search terms; generated automatically when omitted",
@@ -793,6 +802,17 @@ Batch manifests:
         ),
     )
     args = parser.parse_args(argv)
+
+    if args.tensorust_jobs:
+        if args.stop_at != "script" or args.batch_file or args.video_subject or args.video_script:
+            parser.error("--tensorust-jobs requires --stop-at script and replaces subject, script or batch input")
+        if args.video_script_prompt or args.custom_system_prompt or args.paragraph_number:
+            parser.error("--tensorust-jobs does not use LLM prompts or paragraph counts")
+        if any(not value.strip() or len(value) > 100 or re.search(r"[\x00-\x1f]", value) for value in args.tensorust_jobs):
+            parser.error("job keywords and location must each be 1-100 printable characters")
+        if (args.video_language or "en").lower().split("-")[0] not in {"en", "zh"}:
+            parser.error("job bulletin introductions support en or zh")
+        args.video_subject = args.tensorust_jobs[0]
 
     if (
         not args.batch_file
@@ -1960,6 +1980,16 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
     from app.services import task as tm
     from app.utils import utils
 
+    job_sample = None
+    if args.tensorust_jobs:
+        from app.services.job_bulletin import BulletinError, draft_bulletin
+
+        try:
+            params.video_script, job_sample = draft_bulletin(*args.tensorust_jobs, args.video_language or "en")
+        except BulletinError as exc:
+            logger.error(f"Job bulletin failed: {exc}")
+            return 1
+
     task_id = args.task_id or utils.get_uuid()
     logger.info(f"start CLI task: task_id={task_id}, stop_at={args.stop_at}")
     try:
@@ -1988,6 +2018,8 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
             print(json.dumps({"task_id": task_id, "result": result}, ensure_ascii=False))
         return 1
 
+    if job_sample is not None:
+        result = {**result, "job_sample": job_sample}
     print(json.dumps({"task_id": task_id, "result": result}, ensure_ascii=False))
     return 0
 
