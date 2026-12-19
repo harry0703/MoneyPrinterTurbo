@@ -722,6 +722,13 @@ atlara_api_key = ""
 atlara_base_url = ""
 atlara_model_name = ""
 
+# Xindu (星渡), an OpenAI-compatible multi-model API gateway. Available models depend on your API key's group and can be copied from GET /v1/models or the docs.
+# API key: https://xindu.xyz
+# Docs: https://xindu.xyz/docs
+xindu_api_key = ""
+xindu_base_url = ""
+xindu_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

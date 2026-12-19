@@ -12,11 +12,35 @@ from openai.types.chat import ChatCompletion
 
 from app.providers.llm.response import (
     _extract_chat_completion_text,
+    _extract_inband_error,
+    _format_error_detail,
     _normalize_text_response,
     _reject_truncated_response,
 )
-from app.providers.llm.transport import close_transport, sdk_transport_options
+from app.providers.llm.transport import (
+    close_transport,
+    disable_client_redirects,
+    sdk_transport_options,
+    summarize_html_document,
+)
 from app.utils.request_logging import trace_sdk_call
+
+
+def _raise_invalid_chat_response(response, llm_provider: str) -> None:
+    if isinstance(response, str):
+        html_summary = summarize_html_document(response)
+        if html_summary is not None:
+            _, title = html_summary
+            detail = f" ({title})" if title else ""
+            raise ValueError(
+                f"[{llm_provider}] returned an HTML page{detail} instead of JSON; "
+                "verify that base_url points to the OpenAI-compatible API endpoint "
+                "(usually ending in /v1)."
+            )
+    raise Exception(
+        f'[{llm_provider}] returned an invalid response: "{response}", please check your network '
+        f"connection and try again."
+    )
 
 
 def chat_completion(client, *, prompt, model_name, llm_provider, base_url) -> str:
@@ -27,11 +51,7 @@ def chat_completion(client, *, prompt, model_name, llm_provider, base_url) -> st
     if response:
         if isinstance(response, ChatCompletion):
             return _extract_chat_completion_text(response, llm_provider)
-        else:
-            raise Exception(
-                f'[{llm_provider}] returned an invalid response: "{response}", please check your network '
-                f"connection and try again."
-            )
+        _raise_invalid_chat_response(response, llm_provider)
     else:
         raise Exception(
             f"[{llm_provider}] returned an empty response, please check your network connection and try again."
@@ -45,10 +65,15 @@ def responses_completion(client, *, prompt, model_name, llm_provider, base_url) 
         llm_provider, base_url, client.responses.create,
         model=model_name, input=prompt,
     )
-    if getattr(response, "status", None) != "completed":
+    status = getattr(response, "status", None)
+    if status != "completed":
+        detail = _extract_inband_error(response) or _format_error_detail(
+            getattr(response, "incomplete_details", None)
+        )
+        suffix = f": {detail}" if detail else ""
         raise ValueError(
             f"[{llm_provider}] response did not complete "
-            f"(status={getattr(response, 'status', None)})"
+            f"(status={status}){suffix}"
         )
     return _normalize_text_response(
         getattr(response, "output_text", None), llm_provider
@@ -74,13 +99,15 @@ def generate(
             # Cloudflare 当前推荐的 AI Gateway REST API 兼容 OpenAI SDK。
             # Account ID 用于构造统一端点，Gateway ID 通过请求头选择；这里
             # 不再调用 Workers AI 的 /ai/run/{model} 专用接口。
-            client = sdk_client = OpenAI(
-                api_key=api_key,
-                base_url=(
-                    f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
-                ),
-                default_headers={"cf-aig-gateway-id": gateway_id},
-                **sdk_transport_options(request_timeout, max_retries),
+            client = sdk_client = disable_client_redirects(
+                OpenAI(
+                    api_key=api_key,
+                    base_url=(
+                        f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1"
+                    ),
+                    default_headers={"cf-aig-gateway-id": gateway_id},
+                    **sdk_transport_options(request_timeout, max_retries),
+                )
             )
             response = trace_sdk_call(
                 llm_provider, base_url, client.chat.completions.create,
@@ -95,11 +122,13 @@ def generate(
             # 这里在 Azure 分支内完成请求并立即返回，避免客户端被后续 fallback
             # 覆盖，导致用户配置的 Azure 凭证通过校验但实际请求没有被使用。
             logger.info(f"requesting azure chat completion, model: {model_name}")
-            client = sdk_client = AzureOpenAI(
-                api_key=api_key,
-                api_version=api_version,
-                azure_endpoint=base_url,
-                **sdk_transport_options(request_timeout, max_retries),
+            client = sdk_client = disable_client_redirects(
+                AzureOpenAI(
+                    api_key=api_key,
+                    api_version=api_version,
+                    azure_endpoint=base_url,
+                    **sdk_transport_options(request_timeout, max_retries),
+                )
             )
             return chat_completion(
                 client, prompt=prompt, model_name=model_name,
@@ -155,13 +184,15 @@ def generate(
                 effective_timeout = deadline - time.monotonic()
                 if effective_timeout <= 0:
                     raise TimeoutError("kimi_code: connection test budget exhausted")
-            client = sdk_client = OpenAI(
-                api_key=access_token,
-                base_url=request_base_url,
-                timeout=effective_timeout,
-                # 服务端反爬管线要求与 CLI 一致的设备身份头。
-                default_headers=kimi_code_oauth.api_headers(),
-                **sdk_transport_options(None, max_retries),
+            client = sdk_client = disable_client_redirects(
+                OpenAI(
+                    api_key=access_token,
+                    base_url=request_base_url,
+                    timeout=effective_timeout,
+                    # 服务端反爬管线要求与 CLI 一致的设备身份头。
+                    default_headers=kimi_code_oauth.api_headers(),
+                    **sdk_transport_options(None, max_retries),
+                )
             )
             response = trace_sdk_call(
                 llm_provider, base_url, client.chat.completions.create,
@@ -175,10 +206,12 @@ def generate(
 
         if adapter == "modelscope":
             content = ""
-            client = sdk_client = OpenAI(
-                api_key=api_key,
-                base_url=base_url,
-                **sdk_transport_options(request_timeout, max_retries),
+            client = sdk_client = disable_client_redirects(
+                OpenAI(
+                    api_key=api_key,
+                    base_url=base_url,
+                    **sdk_transport_options(request_timeout, max_retries),
+                )
             )
             response = sdk_stream = trace_sdk_call(
                 llm_provider, base_url, client.chat.completions.create,
@@ -191,6 +224,11 @@ def generate(
                 for chunk in response:
                     if not chunk.choices:
                         continue
+                    choice_error = _extract_inband_error(chunk.choices[0])
+                    if choice_error:
+                        raise ValueError(
+                            f"[{llm_provider}] returned error response: {choice_error}"
+                        )
                     _reject_truncated_response(
                         getattr(chunk.choices[0], "finish_reason", None), llm_provider
                     )
@@ -211,11 +249,13 @@ def generate(
         # Provider 声明的固定请求头（如 OpenRouter 应用归属）只用于通用
         # OpenAI-compatible 客户端；没有声明时保持原有的客户端参数不变。
         header_options = {"default_headers": dict(default_headers)} if default_headers else {}
-        client = sdk_client = OpenAI(
-            api_key=api_key,
-            base_url=base_url,
-            **header_options,
-            **sdk_transport_options(request_timeout, max_retries),
+        client = sdk_client = disable_client_redirects(
+            OpenAI(
+                api_key=api_key,
+                base_url=base_url,
+                **header_options,
+                **sdk_transport_options(request_timeout, max_retries),
+            )
         )
 
         if adapter == "openai_responses":
