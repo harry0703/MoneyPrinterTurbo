@@ -58,6 +58,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
         "jalapeno": ("Jalapeno Cloud Video Help", "Jalapeno Cloud Video Key Help"),
         "wavespeed": ("WaveSpeed AI Video Help",),
         "muapi": ("MuAPI AI Video Help", "MuAPI API Key Help"),
+        "genmagic": ("GenMagic AI Video Help", "GenMagic API Key Help"),
         "useapi": ("useapi.net AI Video Help", "useapi.net API Token Help"),
         "useapi_image": (
             "useapi.net Nano Banana Images Help",

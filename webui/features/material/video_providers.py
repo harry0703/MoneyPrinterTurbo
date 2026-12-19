@@ -25,6 +25,7 @@ MATERIAL_CHARGE_LABELS = {
     "ofox": "OFox",
     "metaso_minimax": "Metaso MiniMax",
     "muapi": "MuAPI",
+    "genmagic": "GenMagic",
     "useapi": "useapi.net",
     "useapi_image": "useapi.net",
 }

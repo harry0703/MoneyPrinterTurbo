@@ -33,6 +33,7 @@ from app.services import (
     aigei,
     codex_image,
     generation_progress,
+    genmagic,
     infistar_video,
     hiapi_video,
     jalapeno_video,
@@ -1154,6 +1155,7 @@ def download_videos(
         "wavespeed": _download_videos_wavespeed_on_demand,
         "ofox": _download_videos_ofox_on_demand,
         "muapi": _download_videos_muapi_on_demand,
+        "genmagic": _download_videos_genmagic_on_demand,
         "useapi": _download_videos_useapi_on_demand,
         "metaso_minimax": _download_videos_metaso_minimax_on_demand,
     }
@@ -1794,6 +1796,123 @@ def _download_videos_muapi_on_demand(
             break
 
     logger.success(f"generated and downloaded {len(video_paths)} MuAPI videos")
+    _persist_material_sources(task_id, material_sources)
+    return video_paths
+
+
+def _download_videos_genmagic_on_demand(
+    *,
+    task_id: str,
+    search_terms: List[str],
+    video_aspect: VideoAspect,
+    audio_duration: float,
+    max_clip_duration: int,
+    clip_speed: float = 1.0,
+    material_directory: str,
+) -> List[str]:
+    """Generate GenMagic materials until the narration duration is covered."""
+    video_paths: List[str] = []
+    material_sources: list[dict[str, Any]] = []
+
+    try:
+        required_duration = float(audio_duration)
+    except (TypeError, ValueError) as exc:
+        raise genmagic.GenMagicError(
+            "GenMagic audio duration must be a finite number"
+        ) from exc
+    if not math.isfinite(required_duration):
+        raise genmagic.GenMagicError("GenMagic audio duration must be a finite number")
+    if required_duration <= 0:
+        logger.warning(
+            "skip GenMagic paid generation because required audio duration is "
+            f"not positive: duration={required_duration}"
+        )
+        _persist_material_sources(task_id, material_sources)
+        return video_paths
+
+    try:
+        clip_duration = int(max_clip_duration)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise genmagic.GenMagicError(
+            "GenMagic clip duration must be a positive integer"
+        ) from exc
+    if clip_duration <= 0:
+        raise genmagic.GenMagicError("GenMagic clip duration must be a positive integer")
+
+    total_duration = 0.0
+    for search_term in search_terms:
+        try:
+            video_items = genmagic.generate_videos(
+                search_term=search_term,
+                minimum_duration=clip_duration,
+                video_aspect=video_aspect,
+            )
+        except genmagic.GenMagicUnconfirmedTaskError as exc:
+            logger.error(
+                "stop submitting new GenMagic tasks because the last paid task "
+                f"is unconfirmed: task_id={exc.task_id or 'unknown'}, "
+                f"detail={exc}"
+            )
+            _persist_material_sources(task_id, material_sources)
+            raise
+        except genmagic.GenMagicError as exc:
+            logger.error(f"GenMagic generation failed before completion: {exc}")
+            _persist_material_sources(task_id, material_sources)
+            raise
+
+        for item in video_items:
+            saved_video_path = _save_generated_video_with_retry(
+                item.url, material_directory, "genmagic"
+            )
+            if not saved_video_path:
+                source_info = (
+                    item.source_info if isinstance(item.source_info, dict) else {}
+                )
+                remote_task_id = str(source_info.get("asset_id") or "").strip()
+                _persist_material_sources(task_id, material_sources)
+                raise genmagic.GenMagicDownloadError(
+                    "GenMagic generated a paid video but the result could not be "
+                    f"downloaded: id={remote_task_id or 'unknown'}",
+                    task_id=remote_task_id,
+                )
+            logger.info(f"video saved: {saved_video_path}")
+            video_paths.append(saved_video_path)
+            try:
+                material_sources.append(_material_source_record(item, saved_video_path))
+            except Exception as source_error:
+                logger.warning(
+                    "failed to prepare generated material source record: "
+                    f"provider=genmagic, error={type(source_error).__name__}, "
+                    f"detail={source_error}"
+                )
+            try:
+                downloaded_duration = _get_downloaded_video_duration(saved_video_path)
+            except Exception as duration_error:
+                source_info = (
+                    item.source_info if isinstance(item.source_info, dict) else {}
+                )
+                remote_task_id = str(source_info.get("asset_id") or "").strip()
+                _persist_material_sources(task_id, material_sources)
+                raise genmagic.GenMagicDownloadError(
+                    "GenMagic generated a paid video but its downloaded duration "
+                    "could not be measured: "
+                    f"id={remote_task_id or 'unknown'}",
+                    task_id=remote_task_id,
+                ) from duration_error
+            total_duration += utils.clip_playback_duration(
+                downloaded_duration, clip_duration, clip_speed,
+            )
+            if coverage_reached(total_duration, required_duration):
+                break
+        if coverage_reached(total_duration, required_duration):
+            logger.info(
+                "generated GenMagic materials cover the required duration; stop "
+                f"submitting paid tasks: generated={total_duration:.1f}s, "
+                f"required={required_duration:.1f}s"
+            )
+            break
+
+    logger.success(f"generated and downloaded {len(video_paths)} GenMagic videos")
     _persist_material_sources(task_id, material_sources)
     return video_paths
 

@@ -699,6 +699,37 @@ def render_material_provider_settings(provider, *, tr):
         _render_yir_provider_settings(app_settings, tr=tr)
     elif provider == "imagineart":
         _render_imagineart_provider_settings(app_settings, tr=tr)
+    elif provider == "genmagic":
+        genmagic_api_key = st.text_input(
+            material_credential_label("GenMagic API Key", tr=tr),
+            value=str(app_settings.get("genmagic_api_key", "") or ""),
+            type="password",
+            help=tr("GenMagic API Key Help"),
+            key="genmagic_api_key_input",
+            on_change=save_setting_from_widget,
+            args=("app", "genmagic_api_key", "genmagic_api_key_input", str.strip),
+        )
+        _set_runtime_config("app", "genmagic_api_key", genmagic_api_key.strip())
+        genmagic_model = st.text_input(
+            tr("GenMagic Video Model"),
+            value=str(app_settings.get("genmagic_video_model", "") or ""),
+            placeholder=tr("GenMagic Video Model Placeholder"),
+            key="genmagic_video_model_input",
+            help=tr("GenMagic Video Model Help"),
+            on_change=save_setting_from_widget,
+            args=("app", "genmagic_video_model", "genmagic_video_model_input", str.strip),
+        )
+        _set_runtime_config("app", "genmagic_video_model", genmagic_model.strip())
+        genmagic_resolution = st.text_input(
+            tr("GenMagic Resolution"),
+            value=str(app_settings.get("genmagic_resolution", "") or ""),
+            placeholder=tr("GenMagic Resolution Placeholder"),
+            key="genmagic_resolution_input",
+            help=tr("GenMagic Resolution Help"),
+            on_change=save_setting_from_widget,
+            args=("app", "genmagic_resolution", "genmagic_resolution_input", str.strip),
+        )
+        _set_runtime_config("app", "genmagic_resolution", genmagic_resolution.strip())
     elif provider == "wavespeed":
         render_wavespeed_settings(tr=tr)
     elif provider == "useapi":

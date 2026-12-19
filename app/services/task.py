@@ -29,6 +29,7 @@ from app.services import (
     codex_oauth,
     elevenlabs_music,
     generation_progress,
+    genmagic,
     infistar_video,
     hiapi_video,
     jalapeno_video,
@@ -1090,6 +1091,19 @@ def get_video_materials(
                 details=details,
             )
             return None
+        except genmagic.GenMagicError as exc:
+            # GenMagic bills a clip when it completes. Keep the job id on any
+            # unconfirmed or post-completion failure so the user can look it up
+            # in their GenMagic account instead of paying for it twice.
+            remote_task_id = str(getattr(exc, "task_id", "") or "").strip()
+            details = {"genmagic_task_id": remote_task_id} if remote_task_id else None
+            _mark_task_failed(
+                task_id,
+                "materials",
+                str(exc),
+                details=details,
+            )
+            return None
         except useapi.UseAPIError as exc:
             # useapi.net jobs spend credits on the user's own account once they
             # start. Keep the job ID on an unconfirmed or post-completion
@@ -1884,6 +1898,17 @@ def _run_pipeline(
             task_id,
             "preflight",
             "MuAPI video generation requires a MuAPI API key",
+        )
+
+    if (
+        stop_at in {"materials", "video"}
+        and params.video_source == "genmagic"
+        and not genmagic.is_enabled()
+    ):
+        return _mark_task_failed(
+            task_id,
+            "preflight",
+            "GenMagic video generation requires a GenMagic API key",
         )
 
     if stop_at in {"materials", "video"} and params.video_source == "useapi":
