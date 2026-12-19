@@ -1414,8 +1414,7 @@ class TestVoiceService(unittest.TestCase):
                 "The U.S",
                 "economy grew",
                 "Visit example.com for the details",
-                "e.g",
-                "the prices",
+                "e.g. the prices",
             ],
         )
 

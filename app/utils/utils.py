@@ -310,6 +310,10 @@ _THAI_OR_LAO_SENTENCE_SPACE = re.compile(
 # Titles that stand before a name, as in "Mr. Smith", "Dr. Walker" and "Mt. Everest". "St." and
 # "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
 _TITLE_BEFORE_NAME = re.compile(r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt)$")
+# Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
+# "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
+# "U.S." are left out: they can end a sentence.
+_ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IGNORECASE)
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -443,6 +447,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if char == "." and next_char == " " and _TITLE_BEFORE_NAME.search(txt):
             # "Dr. Smith" and "Mt. Everest" stay in one line: the dot of a title before a name
             # ends no sentence, and a line break there showed "Dr" or "Mt" alone as a subtitle.
+            txt += char
+            continue
+
+        if char == "." and next_char == " " and _ABBREVIATION_INSIDE_SENTENCE.search(txt):
+            # Edge TTS reads "vs.", "e.g." and "i.e." with no pause after them. A line break there
+            # showed "e.g" alone as a subtitle for a fraction of a second.
             txt += char
             continue
 
