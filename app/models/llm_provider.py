@@ -60,6 +60,7 @@ from app.providers.llm.definitions import (
     infer,
     fluence,
     atlara,
+    hopscotch,
     ollama,
     claude_code,
     oneapi,
@@ -139,6 +140,7 @@ _PROVIDER_ENTRIES = (
     (infer.PROVIDER, "gateway"),
     (fluence.PROVIDER, "gateway"),
     (atlara.PROVIDER, "gateway"),
+    (hopscotch.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (claude_code.PROVIDER, "account"),

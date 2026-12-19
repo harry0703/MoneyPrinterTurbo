@@ -17,7 +17,8 @@ from app.services import state as sm
 from app.services import task as tm
 from app.services import (
     aigei, codex_image, hiapi_video, infistar_video, jalapeno_video,
-    material_billing, modelflare_video, useapi_audio_billing, volcengine_seedance, yir_video, pixelrouter_video,
+    imagineart_video, material_billing, modelflare_video, pixelrouter_video, useapi_audio_billing,
+    volcengine_seedance, yir_video,
 )
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
 from app.utils.logging_utils import (
@@ -64,6 +65,7 @@ def _submission_signature(
     uploaded_audio_digests=None, useapi_audio_charge_signature=None,
     yir_charge_signature=None,
     pixelrouter_charge_signature=None,
+    imagineart_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -112,6 +114,8 @@ def _submission_signature(
         payload["yir_charge_signature"] = yir_charge_signature
     if pixelrouter_charge_signature is not None:
         payload["pixelrouter_charge_signature"] = pixelrouter_charge_signature
+    if imagineart_charge_signature is not None:
+        payload["imagineart_charge_signature"] = imagineart_charge_signature
     if preview and not preview.get("audio_digest"):
         # 旧调用方没有内容摘要时，不能仅凭同一时长推断两个文件相同。
         # 不在校验前读取任意路径；宁可保留不同文件的独立请求。
@@ -161,6 +165,7 @@ def _run_generation(
     useapi_audio_charge_signature: str | None = None,
     yir_charge_signature: str | None = None,
     pixelrouter_charge_signature: str | None = None,
+    imagineart_charge_signature: str | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -242,6 +247,14 @@ def _run_generation(
                         raise pixelrouter_video.PixelRouterVideoError("Pixel Router billing settings changed; confirm the charge again")
                 except pixelrouter_video.PixelRouterVideoError as exc:
                     return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if imagineart_charge_signature is not None:
+                try:
+                    if imagineart_charge_signature != imagineart_video.video_settings().charge_signature():
+                        raise imagineart_video.ImagineArtVideoError(
+                            "ImagineArt billing settings changed; confirm the charge again"
+                        )
+                except imagineart_video.ImagineArtVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
             return tm.start(
                 task_id=task_id,
                 params=params,
@@ -315,6 +328,7 @@ def submit_generation(
     uploaded_audio_digests: dict[str, str] | None = None,
     yir_charge_signature: str | None = None,
     pixelrouter_charge_signature: str | None = None,
+    imagineart_charge_signature: str | None = None,
 ) -> str:
     """
     登记并提交 WebUI 视频生成任务，调用后立即返回。
@@ -375,6 +389,7 @@ def submit_generation(
         useapi_audio_charge_signature,
         yir_charge_signature,
         pixelrouter_charge_signature,
+        imagineart_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -411,6 +426,8 @@ def submit_generation(
                if yir_charge_signature is not None else {}),
             **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
                if pixelrouter_charge_signature is not None else {}),
+            **({"imagineart_charge_signature": imagineart_charge_signature}
+               if imagineart_charge_signature is not None else {}),
         )
     except Exception:
         with _submission_lock:
@@ -440,6 +457,7 @@ def _enqueue_generation(
     useapi_audio_charge_signature=None,
     yir_charge_signature=None,
     pixelrouter_charge_signature=None,
+    imagineart_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -489,6 +507,8 @@ def _enqueue_generation(
                if yir_charge_signature is not None else {}),
             **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
                if pixelrouter_charge_signature is not None else {}),
+            **({"imagineart_charge_signature": imagineart_charge_signature}
+               if imagineart_charge_signature is not None else {}),
         )
     except Exception as exc:
         # 调度失败与流水线失败一样必须成为可查询状态，避免任务管理器永久显示

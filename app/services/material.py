@@ -46,6 +46,7 @@ from app.services import (
     useapi,
     video,
     video_orientation,
+    imagineart_video,
     yir_video,
     pixelrouter_video,
     volcengine_seedance,
@@ -1144,6 +1145,18 @@ def download_videos(
             audio_duration=audio_duration, max_clip_duration=max_clip_duration,
             generate_video=partial(pixelrouter_video.generate_video, settings=pixelrouter_video.video_settings()),
             error_type=pixelrouter_video.PixelRouterVideoError, label="Pixel Router",
+            clip_speed=clip_speed,
+        )
+    if source == "imagineart":
+        # 本地可发现的提示词错误要在第一段付费提交之前处理。
+        prompts = [imagineart_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(
+                imagineart_video.generate_video, settings=imagineart_video.video_settings()
+            ),
+            error_type=imagineart_video.ImagineArtVideoError, label="ImagineArt",
             clip_speed=clip_speed,
         )
     # These generators already share exactly the same task-level contract.

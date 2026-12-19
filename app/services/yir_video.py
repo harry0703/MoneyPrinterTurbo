@@ -148,7 +148,6 @@ def _details(body, key):
 
 def _submit(payload, settings):
     # Yir 以 Idempotency-Key 去重：同一 Key 和同一请求体只会返回原 Job。
-    # 因此无响应或 5xx 时可以用同一 Key 重发，不会产生第二笔费用。
     headers = {
         "Authorization": f"Bearer {settings.key}",
         "Idempotency-Key": f"mpt-{uuid.uuid4().hex}",
@@ -161,22 +160,30 @@ def _submit(payload, settings):
                 status_code, body = response.status_code, _json(response)
         except requests.RequestException:
             status_code, body = 0, {}
-        unconfirmed = status_code in {0, 408} or status_code >= 500
+        # 提交时的 YIR_JOB_NOT_FOUND 可能是 Job 已创建，但未能读回。
+        unconfirmed = (
+            status_code in {0, 408}
+            or status_code >= 500
+            or (status_code == 404 and _object(body.get("error")).get("code") == "YIR_JOB_NOT_FOUND")
+        )
         if unconfirmed and attempt < SUBMIT_ATTEMPTS:
             generation_progress.remote(PROVIDER, "", retrying=True)
             time.sleep(attempt)
             continue
-        detail = _details(body, settings.key)
-        if unconfirmed or 300 <= status_code < 400:
-            raise YirVideoError(
-                f"Yir submission unconfirmed: HTTP {status_code or 'no response'} {detail}; "
-                "check the Yir console before retrying"
-            )
         if status_code not in {200, 202}:
+            detail = _details(body, settings.key)
+            # 只有提交结果不确定时才会重试。后一次被拒绝不能排除前一次已创建 Job。
+            if unconfirmed or attempt > 1 or 300 <= status_code < 400:
+                raise YirVideoError(
+                    f"Yir submission unconfirmed: HTTP {status_code or 'no response'} {detail}; "
+                    "check the Yir console before retrying"
+                )
             raise YirVideoError(f"Yir video request rejected: HTTP {status_code} {detail}")
         job_id = body.get("id")
         if not isinstance(job_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", job_id):
-            raise YirVideoError("Yir accepted the request without a valid job ID; check the Yir console")
+            raise YirVideoError(
+                "Yir accepted the request without a valid job ID; check the Yir console before retrying"
+            )
         return job_id, headers
 
 

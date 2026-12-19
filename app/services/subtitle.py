@@ -12,14 +12,38 @@ from app.utils import utils
 from app.utils.subtitle_reader import file_to_subtitles as file_to_subtitles
 from app.utils.subtitle_writer import write_subtitle_file
 
+
+def _normalize_whisper_language(value) -> str | None:
+    """Return a trimmed lowercase Whisper language code, or None for auto-detect."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        logger.warning(f"ignoring invalid [whisper].language setting: {value!r}")
+        return None
+    normalized = value.strip().lower()
+    return normalized or None
+
+
 model_size = config.whisper.get("model_size", "large-v3")
 device = config.whisper.get("device", "cpu")
 compute_type = config.whisper.get("compute_type", "int8")
 initial_prompt = config.whisper.get("initial_prompt", "") or None
+_INITIAL_LANGUAGE = _normalize_whisper_language(
+    config.whisper.get("language") if isinstance(config.whisper, dict) else None
+)
+language = _INITIAL_LANGUAGE
 _WHISPER_NOT_IMPORTED = object()
 WhisperModel = _WHISPER_NOT_IMPORTED
 model = None
 _model_init_lock = threading.Lock()
+
+
+def _resolve_language() -> str | None:
+    """Resolve the active Whisper language from module override or live config."""
+    if language != _INITIAL_LANGUAGE:
+        return _normalize_whisper_language(language)
+    configured = config.whisper.get("language") if isinstance(config.whisper, dict) else None
+    return _normalize_whisper_language(configured)
 
 
 def _ensure_model_loaded() -> bool:
@@ -81,6 +105,7 @@ def create(
     if not subtitle_file:
         subtitle_file = f"{audio_file}.srt"
 
+    whisper_language = _resolve_language()
     segments, info = model.transcribe(
         audio_file,
         beam_size=5,
@@ -88,6 +113,7 @@ def create(
         vad_filter=True,
         vad_parameters=dict(min_silence_duration_ms=500),
         **({"initial_prompt": initial_prompt} if initial_prompt else {}),
+        **({"language": whisper_language} if whisper_language else {}),
     )
 
     logger.info(
