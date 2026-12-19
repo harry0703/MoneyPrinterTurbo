@@ -630,16 +630,10 @@ def generate_terms(
         # The model may ignore the requested count or return blank strings.
         # Enforce the prompt contract before material providers are contacted;
         # repeated topics remain meaningful in chronological mode.
-        if keyword_language == "zh":
-            # 和任务实际发送的搜索词使用相同分隔规则，再限制条数并校验语言。
-            search_terms = utils.split_comma_separated_terms(
-                ", ".join(search_terms)
-            )[:amount]
-            if not all(map(utils.contains_han, search_terms)):
-                logger.warning("some video search terms did not contain Chinese characters")
-                search_terms = []
-        else:
-            search_terms = [term.strip() for term in search_terms if term.strip()][:amount]
+        search_terms = utils.split_comma_separated_terms(", ".join(search_terms))[:amount]
+        if keyword_language == "zh" and not all(map(utils.contains_han, search_terms)):
+            logger.warning("some video search terms did not contain Chinese characters")
+            search_terms = []
         if search_terms:
             break
         if i < _max_retries - 1:
