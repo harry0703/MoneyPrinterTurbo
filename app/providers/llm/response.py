@@ -76,16 +76,67 @@ def _json_answer():
         _cut_off_answer_is_parsed.reset(token)
 
 
+def _response_attr(value, key: str):
+    if isinstance(value, dict):
+        return value.get(key)
+    extra = getattr(value, "model_extra", None)
+    if isinstance(extra, dict) and key in extra:
+        return extra[key]
+    return getattr(value, key, None)
+
+
+def _format_error_detail(error) -> str:
+    if isinstance(error, str):
+        return error.strip()[:500]
+    if error is None or isinstance(error, (int, float, bool)):
+        return ""
+    raw_message = (
+        _response_attr(error, "message")
+        or _response_attr(error, "msg")
+        or _response_attr(error, "reason")
+    )
+    code = _response_attr(error, "code") or _response_attr(error, "type")
+    message = raw_message.strip() if isinstance(raw_message, str) else ""
+    code_text = str(code).strip() if code not in (None, "") else ""
+    if message and code_text and code_text not in message:
+        return f"{message} (code={code_text})"[:500]
+    return (message or code_text)[:500]
+
+
+def _extract_inband_error(payload, *, include_status_envelope: bool = False) -> str:
+    """Extract gateway error details returned inside an HTTP 200 payload."""
+    detail = _format_error_detail(_response_attr(payload, "error"))
+    if detail:
+        return detail
+    if include_status_envelope:
+        code = _response_attr(payload, "code")
+        if code not in (None, "", 0, 200, "0", "200"):
+            raw_message = _response_attr(payload, "message") or _response_attr(
+                payload, "msg"
+            )
+            if isinstance(raw_message, str) and raw_message.strip():
+                return f"{raw_message.strip()} (code={code})"[:500]
+    return ""
+
+
 def _extract_chat_completion_text(response, llm_provider: str) -> str:
     # OpenAI 兼容接口在异常场景下，可能返回没有 choices、
-    # 或者 choices/message/content 为空的响应对象。
-    # 这里统一做结构校验，避免出现 `NoneType is not subscriptable`
-    # 这类底层属性访问错误。
+    # 或者 choices/message/content 为空的响应对象，也可能在 HTTP 200 JSON 中
+    # 直接夹带 `error` 或非 200 `code`/`message` 错误包装。
+    # 这里优先透出网关返回的真实错误原因，再做结构兜底校验。
     choices = getattr(response, "choices", None)
+    error_detail = _extract_inband_error(
+        response, include_status_envelope=not choices
+    )
+    if error_detail:
+        raise ValueError(f"[{llm_provider}] returned error response: {error_detail}")
     if not choices:
         raise ValueError(f"[{llm_provider}] returned empty choices")
 
     first_choice = choices[0]
+    choice_error = _extract_inband_error(first_choice)
+    if choice_error:
+        raise ValueError(f"[{llm_provider}] returned error response: {choice_error}")
     _reject_truncated_response(
         getattr(first_choice, "finish_reason", None), llm_provider
     )
@@ -94,4 +145,10 @@ def _extract_chat_completion_text(response, llm_provider: str) -> str:
         raise ValueError(f"[{llm_provider}] returned empty message")
 
     content = getattr(message, "content", None)
+    if content is None or (isinstance(content, str) and not content.strip()):
+        refusal = getattr(message, "refusal", None)
+        if isinstance(refusal, str) and refusal.strip():
+            raise ValueError(
+                f"[{llm_provider}] refused the request: {refusal.strip()[:500]}"
+            )
     return _normalize_text_response(content, llm_provider)

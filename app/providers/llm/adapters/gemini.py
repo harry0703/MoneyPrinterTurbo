@@ -8,7 +8,10 @@ from app.providers.llm.response import (
     _normalize_text_response,
     _reject_truncated_response,
 )
-from app.providers.llm.transport import sanitize_error_message
+from app.providers.llm.transport import (
+    disable_client_redirects,
+    sanitize_error_message,
+)
 from app.utils.request_logging import trace_sdk_call
 
 
@@ -58,6 +61,7 @@ def generate(*, prompt, model_name, llm_provider, api_key, base_url, request_tim
             api_key=api_key,
             http_options=http_options,
         ) as client:
+            disable_client_redirects(client)
             response = trace_sdk_call(
                 llm_provider, base_url, client.models.generate_content,
                 model=model_name,

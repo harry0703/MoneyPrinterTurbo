@@ -1,5 +1,6 @@
 """Small shared helpers for LLM transport limits, cleanup and error redaction."""
 
+import html
 import math
 import re
 
@@ -15,6 +16,11 @@ _SENSITIVE_QUERY_RE = re.compile(
     r"([?&](?:api[_-]?key|access[_-]?token|token|key|secret|password)=)([^&#\s]+)",
     re.IGNORECASE,
 )
+_HTML_DOCUMENT_RE = re.compile(r"<!doctype\s+html\b|<html[\s>]", re.IGNORECASE)
+_HTML_TITLE_RE = re.compile(
+    r"<title\b[^>]*>(.*?)</title\s*>", re.IGNORECASE | re.DOTALL
+)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
 
 
 def coerce_subscription_timeout(value, config_key: str):
@@ -54,6 +60,24 @@ def coerce_subscription_timeout(value, config_key: str):
     return seconds
 
 
+def summarize_html_document(text: str) -> tuple[int, str] | None:
+    """Locate an embedded HTML page and extract a short plain-text title.
+
+    Gateways behind CDNs/reverse proxies or misconfigured Base URLs (such as a
+    dashboard root missing `/v1`) often return multi-kilobyte HTML documents.
+    Callers redact secrets first, then replace raw markup with a short summary.
+    """
+    match = _HTML_DOCUMENT_RE.search(text)
+    if match is None:
+        return None
+    title = ""
+    title_match = _HTML_TITLE_RE.search(text, match.start())
+    if title_match is not None:
+        raw_title = html.unescape(_HTML_TAG_RE.sub(" ", title_match.group(1)))
+        title = " ".join(raw_title.split())[:120]
+    return match.start(), title
+
+
 def sanitize_error_message(error: object, *, credentials=()) -> str:
     """
     清理返回给 WebUI/API 的错误信息，避免自定义 base_url 中的凭据泄露。
@@ -75,7 +99,33 @@ def sanitize_error_message(error: object, *, credentials=()) -> str:
     }
     for value in sorted(sensitive_values, key=len, reverse=True):
         message = message.replace(value, "***")
+    html_summary = summarize_html_document(message)
+    if html_summary is not None:
+        start, title = html_summary
+        prefix = message[:start].strip()
+        status_code = getattr(error, "status_code", None)
+        if not prefix and isinstance(status_code, int):
+            prefix = f"HTTP {status_code}"
+        summary = f"[HTML error page: {title}]" if title else "[HTML error page]"
+        message = f"{prefix} {summary}" if prefix else summary
     return message
+
+
+def disable_client_redirects(client):
+    """Disable automatic HTTP redirects on SDK clients carrying credentials.
+
+    OpenAI/AzureOpenAI (`client._client`) and Google GenAI
+    (`client._api_client._httpx_client`) construct internal httpx clients with
+    `follow_redirects=True` by default, which can forward custom API-key
+    headers or replay prompt payloads to untrusted redirect destinations.
+    """
+    for http_client in (
+        getattr(client, "_client", None),
+        getattr(getattr(client, "_api_client", None), "_httpx_client", None),
+    ):
+        if isinstance(getattr(http_client, "follow_redirects", None), bool):
+            http_client.follow_redirects = False
+    return client
 
 
 def sdk_transport_options(request_timeout, max_retries) -> dict:

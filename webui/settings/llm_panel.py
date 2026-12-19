@@ -8,6 +8,7 @@ from loguru import logger
 
 from app.config import config
 from app.models.llm_provider import DEFAULT_LLM_PROVIDER_ID, LLM_PROVIDER_REGISTRY, get_llm_provider, normalize_provider_override
+from app.providers.llm.transport import sanitize_error_message
 from app.services import llm
 from app.utils.request_logging import trace_http_call
 from webui.core.settings import _set_runtime_config
@@ -36,7 +37,13 @@ def get_groq_model_ids(api_key: str, base_url: str) -> list[str]:
             models_url,
             headers={"Authorization": f"Bearer {api_key}"},
             timeout=10,
+            allow_redirects=False,
         )
+        if isinstance(response.status_code, int) and 300 <= response.status_code < 400:
+            response.close()
+            raise ValueError(
+                f"groq models endpoint returned HTTP {response.status_code} redirect"
+            )
         response.raise_for_status()
         payload = response.json()
         data = payload.get("data", [])
@@ -50,7 +57,8 @@ def get_groq_model_ids(api_key: str, base_url: str) -> list[str]:
 
         return sorted(set(model_ids))
     except Exception as e:
-        logger.warning(f"failed to fetch groq models: {e}")
+        detail = sanitize_error_message(e, credentials=(api_key,))
+        logger.warning(f"failed to fetch groq models: {detail}")
         return []
 
 
