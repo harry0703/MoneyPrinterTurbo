@@ -914,6 +914,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(rapid_mlx.adapter, "openai_compatible")
         self.assertFalse(rapid_mlx.requires_api_key)
         self.assertTrue(rapid_mlx.requires_model_name)
+        xindu = get_llm_provider("xindu")
+        self.assertEqual(xindu.default_model, "gpt-5.4-mini")
+        self.assertEqual(xindu.default_base_url, "https://xindu.xyz/v1")
+        self.assertEqual(xindu.adapter, "openai_compatible")
+        self.assertTrue(xindu.requires_api_key)
+        self.assertEqual(xindu.api_key_url, "https://xindu.xyz")
+        self.assertEqual(xindu.model_docs_url, "https://xindu.xyz")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1019,6 +1026,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "bullmodel",
                 "scenepond",
                 "haryai",
+                "xindu",
                 "ollama",
                 "rapid_mlx",
                 "claude_code",

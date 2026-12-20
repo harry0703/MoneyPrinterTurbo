@@ -70,6 +70,7 @@ from app.providers.llm.definitions import (
     bullmodel,
     scenepond,
     haryai,
+    xindu,
     ollama,
     rapid_mlx,
     claude_code,
@@ -167,6 +168,7 @@ _PROVIDER_ENTRIES = (
     (bullmodel.PROVIDER, "gateway"),
     (scenepond.PROVIDER, "gateway"),
     (haryai.PROVIDER, "gateway"),
+    (xindu.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (rapid_mlx.PROVIDER, "local"),
