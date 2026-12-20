@@ -767,15 +767,23 @@ def _open_image_clip_with_fallback(image_path: str):
     # CMYK JPEG channels must become RGB; LA must become RGBA so MoviePy
     # creates a proper opacity mask rather than treating alpha as a color band.
     # Bilevel pixels must become byte-range RGB rather than bool values0/1.
+    # PNGs without an alpha channel can mark colors as transparent, as pngquant
+    # output does. MoviePy would show the color stored under those pixels.
     # Ordinary RGB inputs retain the direct path.
     try:
         with Image.open(image_path) as image:
             orientation = image.getexif().get(274, 1)
             image_mode = image.mode
+            has_transparent_colors = "transparency" in image.info
     except Exception:
         orientation = 1
         image_mode = None
-    if orientation in range(2, 9) or image_mode in {"CMYK", "LA", "1", "I;16", "I;16B", "I;16L"}:
+        has_transparent_colors = False
+    if (
+        orientation in range(2, 9)
+        or image_mode in {"CMYK", "LA", "1", "I;16", "I;16B", "I;16L"}
+        or has_transparent_colors
+    ):
         sanitized_path = _sanitize_image_file(image_path)
         return ImageClip(sanitized_path), sanitized_path
 
