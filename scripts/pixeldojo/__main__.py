@@ -6,6 +6,7 @@ import re
 import sys
 from pathlib import Path
 
+from app.services import material_upload
 from app.utils import utils
 
 from .pixeldojo_client import PixelDojo
@@ -75,6 +76,10 @@ def prepare(
         else:
             raise ValueError("Unsupported output format")
         dest = root / ("pixeldojo_" + job_id + ext)
+        if ext == ".mp4":
+            material_upload._validate_video(str(media))
+        else:
+            material_upload._validate_image(str(media), ext)
         media.replace(dest)
     return {"provider": "local", "url": str(dest), "duration": 0}
 

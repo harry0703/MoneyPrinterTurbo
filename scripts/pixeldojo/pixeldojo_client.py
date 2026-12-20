@@ -153,18 +153,28 @@ class PixelDojo:
         return self._api("/jobs/" + parse.quote(job_id, safe=""))
 
     def wait(self, job, *, timeout=5400, interval=3, check_cancel=None):
+        job_id = job.get("jobId")
+        if not job_id:
+            raise PixelDojoError("Missing job ID")
+
+        def poll():
+            response = self.status(job_id)
+            if not isinstance(response, dict) or response.get("jobId") != job_id:
+                raise PixelDojoError("Unexpected job receipt")
+            return response
+
         end = time.monotonic() + timeout
         if job.get("status") == "completed" and not job.get("output"):
-            job = self.status(job["jobId"])
+            job = poll()
         while job.get("status") not in ("completed", "failed"):
             if check_cancel:
                 check_cancel()
             if time.monotonic() >= end:
                 raise PixelDojoError(
-                    f"Timed out. Resume job {job['jobId']} instead of resubmitting"
+                    f"Timed out. Resume job {job_id} instead of resubmitting"
                 )
             time.sleep(interval)
-            job = self.status(job["jobId"])
+            job = poll()
         return result_url(job)
 
     @staticmethod
