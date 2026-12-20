@@ -282,6 +282,28 @@ def test_material_generation_stops_when_audio_is_covered(tmp_path):
     assert generate.call_count == 2 and len(paths) == 2
 
 
+def test_generated_scene_with_commas_is_one_paid_prompt(tmp_path):
+    params = VideoParams(video_subject="New York", video_source="infistar")
+    item = MaterialInfo(provider="infistar", url=str(tmp_path / "video.mp4"), duration=5)
+    with (
+        patch.object(task.llm, "_generate_response", return_value='["New York, USA, night"]'),
+        patch.object(provider, "generate_video", return_value=item) as generate,
+        patch.object(material, "_persist_material_sources"),
+        patch.object(material.utils, "task_dir", return_value=str(tmp_path)),
+    ):
+        terms = task.generate_terms("test", params, "An evening in New York")
+        material.download_videos(
+            task_id="test",
+            search_terms=terms,
+            source=params.video_source,
+            video_aspect=VideoAspect.landscape,
+            audio_duration=14,
+            max_clip_duration=5,
+        )
+    generate.assert_called_once()
+    assert generate.call_args.kwargs["search_term"] == "New York, USA, night"
+
+
 def test_unknown_paid_task_stops_next_material_and_surfaces_recovery_id(tmp_path):
     params = VideoParams(
         video_subject="test", video_source="infistar", video_terms="one,two"

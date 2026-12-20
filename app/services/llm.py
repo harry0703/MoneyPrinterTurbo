@@ -503,7 +503,9 @@ def generate_terms(
     app_config=None,
     *,
     keyword_language: Literal["en", "zh"] = "en",
+    split_commas: bool = False,
 ) -> List[str]:
+    """Split English terms for comma-separated fields only; list entries can be paid prompts."""
     video_script = utils.remove_pause_tags(video_script or "").strip()
     if match_script_order:
         goal = (
@@ -630,7 +632,12 @@ def generate_terms(
         # The model may ignore the requested count or return blank strings.
         # Enforce the prompt contract before material providers are contacted;
         # repeated topics remain meaningful in chronological mode.
-        search_terms = utils.split_comma_separated_terms(", ".join(search_terms))[:amount]
+        if keyword_language == "zh" or split_commas:
+            search_terms = utils.split_comma_separated_terms(", ".join(search_terms))[:amount]
+        else:
+            search_terms = [
+                term.strip() for term in search_terms if utils.split_comma_separated_terms(term)
+            ][:amount]
         if keyword_language == "zh" and not all(map(utils.contains_han, search_terms)):
             logger.warning("some video search terms did not contain Chinese characters")
             search_terms = []

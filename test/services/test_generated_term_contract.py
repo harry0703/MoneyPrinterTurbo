@@ -30,16 +30,19 @@ def test_generated_term_limit_survives_the_keyword_field_round_trip(monkeypatch,
     generate = Mock(return_value='["forest, city，forest", "lake"]')
     monkeypatch.setattr(llm, "_generate_response", generate)
 
-    terms = llm.generate_terms("topic", "narration", amount=3, match_script_order=ordered)
+    terms = llm.generate_terms(
+        "topic", "narration", amount=3, match_script_order=ordered, split_commas=True
+    )
 
     assert utils.split_comma_separated_terms(", ".join(terms)) == ["forest", "city", "forest"]
     assert terms == ["forest", "city", "forest"]
     assert generate.call_count == 1
 
 
-def test_delimiter_only_generated_terms_retry(monkeypatch):
+@pytest.mark.parametrize("split_commas", [False, True])
+def test_delimiter_only_generated_terms_retry(monkeypatch, split_commas):
     generate = Mock(side_effect=['Suggested visuals: [" , ", "，"]', '["forest"]'])
     monkeypatch.setattr(llm, "_generate_response", generate)
 
-    assert llm.generate_terms("topic", "narration", amount=2) == ["forest"]
+    assert llm.generate_terms("topic", "narration", amount=2, split_commas=split_commas) == ["forest"]
     assert generate.call_count == 2

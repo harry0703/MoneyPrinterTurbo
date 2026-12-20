@@ -1,6 +1,7 @@
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
@@ -98,6 +99,17 @@ def test_failed_keyword_generation_shows_an_error_and_keeps_the_keywords():
 
     assert [str(item.value) for item in app.error] == [KEYWORDS_FAILED]
     assert _user_text(app) == USER_TEXT
+
+
+@pytest.mark.parametrize("button", ["auto_generate_terms", "auto_generate_script"])
+def test_generated_keywords_fit_the_comma_separated_field(button):
+    def model(prompt, **kwargs):
+        if _is_terms_prompt(prompt):
+            return '["coffee, milk，coffee", "cafe", "mug", "extra"]'
+        return "A cup of coffee."
+
+    app = _click_ai_button(button, model)
+    assert _user_text(app)["video_terms"] == "coffee, milk, coffee, cafe, mug"
 
 
 def test_generated_script_is_applied_when_only_the_keywords_fail():
