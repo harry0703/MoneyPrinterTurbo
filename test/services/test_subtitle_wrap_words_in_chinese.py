@@ -58,6 +58,54 @@ def test_wrap_moves_a_whole_word_to_the_closing_mark_after_it():
     assert wrapped.splitlines() == ["大家都喜欢喝", "Starbucks》这本书"]
 
 
+def test_wrap_keeps_a_closing_mark_with_its_word_before_a_full_line():
+    # "Starbucks》" does not fit the first line, and the second line is already
+    # full, so the text after the mark needs a third line.
+    text = "我最近读完了一本名叫《Starbucks》的书觉得里面的故事很精彩"
+
+    wrapped, _ = wrap_text(text, MAX_WIDTH, font=FONT_PATH, fontsize=60)
+
+    lines = wrapped.splitlines()
+    assert lines == [
+        "我最近读完了一本名叫",
+        "《Starbucks》的书觉得里面的故事",
+        "很精彩",
+    ]
+    assert all(_width(line, 60) <= MAX_WIDTH for line in lines)
+
+
+@pytest.mark.parametrize(
+    "text, width_of, lines",
+    [
+        # Closing marks after ordinary characters, one or several in a row.
+        ("今天天气真好》我们出去玩吧", "今天天气真好", ["今天天气真", "好》我们出去", "玩吧"]),
+        ("他说「今天真好。」我们出去玩", "他说「今天真好。", ["他说「今天真", "好。」我们出去玩"]),
+        # An opening mark does not end a line.
+        ("我喜欢的是《红楼梦》", "我喜欢的是《", ["我喜欢的是", "《红楼梦》"]),
+        ("我喜欢的是“红楼梦”", "我喜欢的是“", ["我喜欢的是", "“红楼梦”"]),
+        # The comma ends a phrase here, so the word after it can start a line.
+        ("今天真好,Starbucks很近", "今天真好,Star", ["今天真好,", "Starbucks很", "近"]),
+    ],
+)
+def test_wrap_keeps_opening_and_closing_marks_with_chinese_text(text, width_of, lines):
+    max_width = _width(width_of, 60) + 5
+
+    wrapped, _ = wrap_text(text, max_width, font=FONT_PATH, fontsize=60)
+
+    assert wrapped.splitlines() == lines
+
+
+def test_wrap_splits_a_word_that_fits_a_line_only_without_its_closing_mark():
+    max_width = _width("Starbucks", 60) + 5
+
+    wrapped, _ = wrap_text("去Starbucks》了", max_width, font=FONT_PATH, fontsize=60)
+
+    lines = wrapped.splitlines()
+    assert "".join(lines) == "去Starbucks》了"
+    assert not any(line.startswith("》") for line in lines)
+    assert all(_width(line, 60) <= max_width for line in lines)
+
+
 def test_wrap_still_splits_a_word_wider_than_a_line():
     text = "他说Supercalifragilisticexpialidocious很难念"
 
