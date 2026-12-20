@@ -314,6 +314,11 @@ _TITLE_BEFORE_NAME = re.compile(r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt)$")
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
 # "U.S." are left out: they can end a sentence.
 _ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IGNORECASE)
+# The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
+# "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
+_LIST_ITEM_NUMBER = re.compile(
+    r"^[^\S\n]*\d{1,2}(?:\.(?!\d)|、)(?=[^\S\n]*(?!\d{1,2}[.、]\D)\S)", re.MULTILINE
+)
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -401,6 +406,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     # The quotations still open, so that a quote mark closes the quotation that a comma or a
     # stop split into several lines. A line break ends them.
     open_quotes = {}
+    list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
             continue
@@ -441,6 +447,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         ):
             # Edge TTS usually returns "No.1", "Vol.2" and "Fig.3" as one word. After a Chinese,
             # Japanese or Korean character the dot still ends the sentence, as in "很好.2025年".
+            txt += char
+            continue
+
+        if i in list_number_marks:
+            # "1. Drink water" stays in one line: a line break there showed "1" alone as a
+            # subtitle for a fraction of a second.
             txt += char
             continue
 
