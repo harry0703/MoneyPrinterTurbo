@@ -1414,8 +1414,7 @@ class TestVoiceService(unittest.TestCase):
                 "The U.S",
                 "economy grew",
                 "Visit example.com for the details",
-                "e.g",
-                "the prices",
+                "e.g. the prices",
             ],
         )
 
@@ -2434,6 +2433,33 @@ class TestElevenLabsVoice(unittest.TestCase):
                 self.assertNotIn("pause", cleaned.lower())
         for text in ("（暂停一下）", "【paused】", "［pauses］"):
             self.assertFalse(utils.has_pause_tags(text), text)
+
+    def test_pause_tags_accept_local_second_units_and_decimal_comma(self):
+        """A tag with a Korean, Russian or Spanish keyword also takes that language's unit."""
+        samples = (
+            ("[pausa: 1,5s]", 1.5),
+            ("[pausa: 2 segundos]", 2.0),
+            ("[pausa: 2 segons]", 2.0),
+            ("[silenzio: 1 secondo]", 1.0),
+            ("[silenzio: 2 secondi]", 2.0),
+            ("[silence: 2 secondes]", 2.0),
+            ("[stille: 0,5 Sekunden]", 0.5),
+            ("[пауза: 2 сек]", 2.0),
+            ("[тишина: 1,5 секунды]", 1.5),
+            ("[일시중지: 2초]", 2.0),
+            ("[정지3초]", 3.0),
+        )
+        for tag, duration in samples:
+            with self.subTest(tag=tag):
+                self.assertEqual(
+                    utils.parse_script_with_pauses(f"A {tag} B"),
+                    [("speech", "A"), ("pause", duration), ("speech", "B")],
+                )
+        # A thousands separator is not read as a decimal comma.
+        self.assertEqual(
+            utils.parse_script_with_pauses("A [pause: 1,000 ms] B"),
+            [("speech", "A"), ("speech", "B")],
+        )
 
     def test_concat_audio_files_reads_pcm_in_bounded_chunks(self):
         """Long pause-aware narration should not load each WAV into memory."""

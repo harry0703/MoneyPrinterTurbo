@@ -271,6 +271,15 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "imagineart"
+            and not body.confirm_imagineart_charge
+        ):
+            raise ValueError(
+                "confirm_imagineart_charge must be true with video_source=imagineart"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)

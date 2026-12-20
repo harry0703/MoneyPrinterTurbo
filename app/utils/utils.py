@@ -310,6 +310,15 @@ _THAI_OR_LAO_SENTENCE_SPACE = re.compile(
 # Titles that stand before a name, as in "Mr. Smith", "Dr. Walker" and "Mt. Everest". "St." and
 # "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
 _TITLE_BEFORE_NAME = re.compile(r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt)$")
+# Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
+# "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
+# "U.S." are left out: they can end a sentence.
+_ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IGNORECASE)
+# The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
+# "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
+_LIST_ITEM_NUMBER = re.compile(
+    r"^[^\S\n]*\d{1,2}(?:\.(?!\d)|、)(?=[^\S\n]*(?!\d{1,2}[.、]\D)\S)", re.MULTILINE
+)
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -397,6 +406,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     # The quotations still open, so that a quote mark closes the quotation that a comma or a
     # stop split into several lines. A line break ends them.
     open_quotes = {}
+    list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
             continue
@@ -440,9 +450,21 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             txt += char
             continue
 
+        if i in list_number_marks:
+            # "1. Drink water" stays in one line: a line break there showed "1" alone as a
+            # subtitle for a fraction of a second.
+            txt += char
+            continue
+
         if char == "." and next_char == " " and _TITLE_BEFORE_NAME.search(txt):
             # "Dr. Smith" and "Mt. Everest" stay in one line: the dot of a title before a name
             # ends no sentence, and a line break there showed "Dr" or "Mt" alone as a subtitle.
+            txt += char
+            continue
+
+        if char == "." and next_char == " " and _ABBREVIATION_INSIDE_SENTENCE.search(txt):
+            # Edge TTS reads "vs.", "e.g." and "i.e." with no pause after them. A line break there
+            # showed "e.g" alone as a subtitle for a fraction of a second.
             txt += char
             continue
 
@@ -522,6 +544,12 @@ PAUSE_TAG_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# The word for seconds in the other languages that have a pause keyword above: Spanish and
+# Portuguese, Catalan, Italian, French, German, Russian and Korean.
+_LOCAL_SECOND_UNITS = (
+    r"segundos?|segons?|second[oi]|secondes?|sek|sekunden?|сек|секунд[аыу]?|с|초"
+)
+
 # 停顿时长安全阈值（单位：秒）：
 # 最小有效停顿为 0.1 秒（100ms），小于此值的请求会被校验并修正为 0.1s；
 # 小于等于 0 秒或非法非数字的停顿标签会被判定为无效标签并直接移除，不朗读也不生成静音；
@@ -584,7 +612,9 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
         else:
             raw_arg_str = raw_arg.strip()
             num_match = re.match(
-                r"^([+-]?\d+(?:\.\d+)?)\s*(s|sec|secs|second|seconds|ms|msec|msecs|秒|毫秒)?$",
+                # A decimal comma, as in "0,5s", has one or two digits after it: "1,000 ms" is no decimal.
+                r"^([+-]?\d+(?:\.\d+|,\d{1,2})?)"
+                rf"\s*(s|sec|secs|second|seconds|ms|msec|msecs|秒|毫秒|{_LOCAL_SECOND_UNITS})?$",
                 raw_arg_str,
                 re.IGNORECASE,
             )
@@ -595,7 +625,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
                 last_idx = end
                 continue
 
-            val = float(num_match.group(1))
+            val = float(num_match.group(1).replace(",", "."))
             unit = (num_match.group(2) or "s").lower()
             duration = val / 1000.0 if ("ms" in unit or "毫秒" in unit) else val
 

@@ -812,6 +812,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(atlara.requires_api_key)
         self.assertEqual(atlara.api_key_url, "https://cloud.atlara.ai")
         self.assertEqual(atlara.model_docs_url, "https://cloud.atlara.ai/docs")
+        hopscotch = get_llm_provider("hopscotch")
+        self.assertEqual(hopscotch.default_model, "z-ai/glm-5.3")
+        self.assertEqual(hopscotch.default_base_url, "https://api.hopscotchlabs.ai/v1")
+        self.assertEqual(hopscotch.adapter, "openai_compatible")
+        self.assertTrue(hopscotch.requires_api_key)
+        self.assertEqual(hopscotch.api_key_url, "https://platform.hopscotchlabs.ai/keys")
+        self.assertEqual(hopscotch.model_docs_url, "https://hopscotchlabs.ai/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -907,6 +914,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "infer",
                 "fluence",
                 "atlara",
+                "hopscotch",
                 "ollama",
                 "claude_code",
                 "oneapi",

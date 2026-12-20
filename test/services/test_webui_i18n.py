@@ -216,6 +216,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.infer",
         "llm_provider_label.fluence",
         "llm_provider_label.atlara",
+        "llm_provider_label.hopscotch",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",
@@ -243,6 +244,16 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Confirm Yir Charge Required",
         "Yir video generation requires an API key",
         "Unsupported Yir text-to-video model",
+        "ImagineArt AI Video",
+        "ImagineArt API Key",
+        "ImagineArt API Key Help",
+        "ImagineArt Video Model",
+        "ImagineArt Video Specification",
+        "ImagineArt Video Billing Notice",
+        "Confirm ImagineArt Charge",
+        "Confirm ImagineArt Charge Required",
+        "ImagineArt video generation requires an API key",
+        "Unsupported ImagineArt text-to-video model",
         "Square",
         "llm_provider_label.modelgo",
         "Jalapeno Cloud AI Video",
@@ -740,6 +751,21 @@ class TestWebuiI18n(unittest.TestCase):
             item["name"] for item in voices if item["name"].startswith("id-ID-")
         }
         self.assertGreaterEqual(len(indonesian_voices), 2)
+
+    def test_script_language_options_include_ukrainian_with_builtin_voices(self):
+        support_locales = _support_locales()
+        self.assertIsNotNone(support_locales)
+        self.assertIn("uk-UA", support_locales)
+
+        voices = json.loads(
+            (ROOT_DIR / "app" / "providers" / "tts" / "azure_voices.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ukrainian_voices = {
+            item["name"] for item in voices if item["name"].startswith("uk-UA-")
+        }
+        self.assertGreaterEqual(len(ukrainian_voices), 2)
 
     def test_locale_files_do_not_redefine_a_translation_key(self):
         """
