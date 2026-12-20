@@ -6,6 +6,7 @@ import math
 import os
 import re
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, List
 from urllib.parse import urlencode, urlsplit, urlunsplit
@@ -26,14 +27,24 @@ WIKIMEDIA_USER_AGENT = (
 SUPPORTED_VIDEO_MIMES = frozenset({"video/webm", "video/mp4"})
 SUPPORTED_IMAGE_MIMES = frozenset({"image/jpeg", "image/png", "image/webp"})
 MAX_IMAGE_DOWNLOAD_BYTES = 30 * 1024 * 1024
+MAX_VIDEO_DOWNLOAD_BYTES = 512 * 1024 * 1024
+COMMONS_API_MAX_ATTEMPTS = 3
+COMMONS_BUSY_ERROR_CODES = frozenset({"cirrussearch-too-busy-error"})
 
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
 _RESTRICTED_LICENSE_RE = re.compile(
-    r"(non[- ]?commercial|no[- ]?derivatives|fair use|all rights reserved|share[- ]?alike|attribution|cc[- ]by|\bby-sa\b|\bnc\b|\bnd\b)",
+    r"(non[- ]?commercial|no[- ]?derivatives|fair use|all rights reserved|share[- ]?alike|attribution required|require attribution|cc[- ]?by|\bby-sa\b|\bnc\b|\bnd\b)",
     re.IGNORECASE,
 )
-_ATTRIBUTION_FREE_LICENSE_RE = re.compile(
-    r"(public domain|\bpd(?:-[a-z0-9]+)*\b|cc0|no(?: known copyright)? restrictions|no restrictions)",
+# Only explicit Public Domain / CC0 identifiers are attribution-free. Labels like
+# "No restrictions" or "No known copyright restrictions" are ambiguous and must
+# not be treated as PD/CC0 (see harry0703/MoneyPrinterTurbo#1877).
+_EXPLICIT_PD_CC0_RE = re.compile(
+    r"(?<!not )(?<!non-)\bpublic domain\b|\bpd(?:[- ][a-z0-9]+)*\b|\bcc[- ]?zero\b|\bcc0\b",
+    re.IGNORECASE,
+)
+_AMBIGUOUS_LICENSE_RE = re.compile(
+    r"(no(?: known copyright)? restrictions|restricted|not (?:in )?public domain|non[- ]public domain|unknown)",
     re.IGNORECASE,
 )
 
@@ -75,35 +86,53 @@ def _redact_proxy_credentials(message: str) -> str:
     return safe_message
 
 
+def _metadata_value(extmetadata: dict[str, Any], key: str) -> str:
+    entry = extmetadata.get(key)
+    if isinstance(entry, dict):
+        return _strip_html(entry.get("value"))
+    return _strip_html(entry)
+
+
 def is_attribution_free_license(extmetadata: Any) -> tuple[bool, str]:
-    """Verify Wikimedia Commons metadata is Public Domain or CC0 (no attribution required)."""
+    """Verify Commons metadata contains only explicit PD/CC0 identifiers.
+
+    Ambiguous labels such as "No restrictions" or "No known copyright
+    restrictions" are not accepted: the UI promises PD/CC0 only, so an asset
+    must be explicitly marked as such and must not carry conflicting metadata.
+    """
     if not isinstance(extmetadata, dict):
         return False, "unknown"
 
-    license_short = _strip_html(
-        (extmetadata.get("LicenseShortName") or {}).get("value")
-    )
-    license_code = _strip_html((extmetadata.get("License") or {}).get("value"))
-    usage_terms = _strip_html((extmetadata.get("UsageTerms") or {}).get("value"))
-    copyrighted = _strip_html(
-        (extmetadata.get("Copyrighted") or {}).get("value")
-    ).lower()
+    license_short = _metadata_value(extmetadata, "LicenseShortName")
+    license_code = _metadata_value(extmetadata, "License")
+    usage_terms = _metadata_value(extmetadata, "UsageTerms")
+    license_url = _metadata_value(extmetadata, "LicenseUrl")
+    copyrighted = _metadata_value(extmetadata, "Copyrighted").lower()
+    attribution_required = _metadata_value(extmetadata, "AttributionRequired").lower()
 
     label = license_short or license_code or usage_terms or "unknown"
-    combined = " ".join(part for part in (license_short, license_code, usage_terms) if part)
+    combined = " ".join(
+        part
+        for part in (license_short, license_code, usage_terms, license_url)
+        if part
+    )
     if not combined:
         return False, label
 
-    if _RESTRICTED_LICENSE_RE.search(combined):
+    # Conflicting or ambiguous metadata must never be treated as PD/CC0.
+    if _RESTRICTED_LICENSE_RE.search(combined) or _AMBIGUOUS_LICENSE_RE.search(combined):
+        return False, label
+    if copyrighted == "true" or attribution_required == "true":
         return False, label
 
-    if _ATTRIBUTION_FREE_LICENSE_RE.search(combined):
-        return True, label
+    # Every non-empty license label has to be an explicit PD/CC0 identifier;
+    # a neutral label next to a PD one is still treated as a conflict.
+    # LicenseUrl is only screened above because its slug format varies.
+    for part in (license_short, license_code, usage_terms):
+        if part and not _EXPLICIT_PD_CC0_RE.search(part):
+            return False, label
 
-    if copyrighted == "true":
-        return False, label
-
-    return False, label
+    return True, label
 
 
 def _matches_aspect(width: int, height: int, aspect: VideoAspect) -> bool:
@@ -140,36 +169,66 @@ def _query_commons(
         "format": "json",
     }
     query_url = f"{WIKIMEDIA_API_URL}?{urlencode(params)}"
-    try:
-        response = trace_http_call(
-            "GET",
-            requests.get,
-            query_url,
-            headers=request_headers(),
-            proxies=config.proxy,
-            verify=verify,
-            timeout=(30, 60),
-        )
-        status_code = int(getattr(response, "status_code", 200))
-        if status_code == 429:
-            logger.error("wikimedia commons API rate limit exceeded: status=429")
+    body: Any = None
+    for attempt in range(1, COMMONS_API_MAX_ATTEMPTS + 1):
+        try:
+            response = trace_http_call(
+                "GET",
+                requests.get,
+                query_url,
+                headers=request_headers(),
+                proxies=config.proxy,
+                verify=verify,
+                timeout=(30, 60),
+            )
+            status_code = int(getattr(response, "status_code", 200))
+            if status_code == 429:
+                if attempt < COMMONS_API_MAX_ATTEMPTS:
+                    logger.warning(
+                        "wikimedia commons rate limited, retrying "
+                        f"({attempt}/{COMMONS_API_MAX_ATTEMPTS}): status=429"
+                    )
+                    time.sleep(0.5 * (2 ** (attempt - 1)))
+                    continue
+                logger.error("wikimedia commons API rate limit exceeded: status=429")
+                return []
+            if status_code >= 400:
+                logger.error(f"wikimedia commons search failed: status={status_code}")
+                return []
+            body = response.json()
+        except ValueError:
+            logger.error("wikimedia commons returned non-JSON response")
             return []
-        if status_code >= 400:
-            logger.error(f"wikimedia commons search failed: status={status_code}")
+        except Exception as exc:
+            logger.error(
+                "wikimedia commons search failed: "
+                f"error={type(exc).__name__}, detail={_redact_proxy_credentials(exc)}"
+            )
             return []
-        body = response.json()
-    except ValueError:
-        logger.error("wikimedia commons returned non-JSON response")
-        return []
-    except Exception as exc:
-        logger.error(
-            "wikimedia commons search failed: "
-            f"error={type(exc).__name__}, detail={_redact_proxy_credentials(exc)}"
-        )
+
+        if not isinstance(body, dict):
+            logger.error("wikimedia commons returned an unexpected API response")
+            return []
+        error = body.get("error")
+        if isinstance(error, dict):
+            code = str(error.get("code") or "unknown")
+            detail = _redact_proxy_credentials(_strip_html(error.get("info")) or "unknown")
+            if code in COMMONS_BUSY_ERROR_CODES and attempt < COMMONS_API_MAX_ATTEMPTS:
+                logger.warning(
+                    "wikimedia commons busy, retrying "
+                    f"({attempt}/{COMMONS_API_MAX_ATTEMPTS}): code={code}, detail={detail}"
+                )
+                time.sleep(0.5 * (2 ** (attempt - 1)))
+                continue
+            logger.error(
+                f"wikimedia commons API error: code={code}, detail={detail}, "
+                f"attempt={attempt}/{COMMONS_API_MAX_ATTEMPTS}"
+            )
+            return []
+        break
+    else:
         return []
 
-    if not isinstance(body, dict):
-        return []
     pages = (body.get("query") or {}).get("pages")
     if isinstance(pages, dict):
         items = [page for page in pages.values() if isinstance(page, dict)]
@@ -206,6 +265,12 @@ def _build_source_info(
             "height": height,
         },
     }
+    try:
+        file_size = int(info.get("size") or 0)
+    except (TypeError, ValueError, OverflowError):
+        file_size = 0
+    if file_size > 0:
+        source_info["rendition"]["size_bytes"] = file_size
     if artist:
         source_info["creator"] = {"name": artist}
     return source_info
@@ -232,6 +297,20 @@ def _filter_video_pages(
 
         video_url = info.get("url")
         if not isinstance(video_url, str) or not video_url.startswith(("http://", "https://")):
+            continue
+
+        # Commons reports the original file size in imageinfo.size. Skip files
+        # we already know exceed the download limit instead of starting a
+        # multi-gigabyte transfer that can only fail later.
+        try:
+            file_size = int(info.get("size") or 0)
+        except (TypeError, ValueError, OverflowError):
+            file_size = 0
+        if file_size > MAX_VIDEO_DOWNLOAD_BYTES:
+            logger.warning(
+                f"skipping oversized wikimedia video: url={video_url}, "
+                f"size={file_size}, limit={MAX_VIDEO_DOWNLOAD_BYTES}"
+            )
             continue
 
         is_safe, license_name = is_attribution_free_license(info.get("extmetadata"))

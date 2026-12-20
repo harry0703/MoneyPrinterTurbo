@@ -28,6 +28,9 @@ def _commons_page(
     thumburl: str | None = None,
     copyrighted: str = "False",
     artist: str = "Commons Author",
+    size: int | None = None,
+    attribution_required: str | None = None,
+    license_url: str | None = None,
 ) -> dict:
     info = {
         "mediatype": mediatype,
@@ -42,8 +45,14 @@ def _commons_page(
             "Artist": {"value": f"<span>{artist}</span>"},
         },
     }
+    if attribution_required is not None:
+        info["extmetadata"]["AttributionRequired"] = {"value": attribution_required}
+    if license_url is not None:
+        info["extmetadata"]["LicenseUrl"] = {"value": license_url}
     if duration is not None:
         info["duration"] = duration
+    if size is not None:
+        info["size"] = size
     if thumburl is not None:
         info["thumburl"] = thumburl
     return {
@@ -58,15 +67,16 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
     def test_attribution_free_license_filtering(self):
         for safe_lic in (
             "Public domain",
+            "Public domain mark",
             "PD-US",
+            "PD-old-100",
             "CC0",
-            "No known copyright restrictions",
-            "No restrictions",
+            "CC Zero",
         ):
             ok, _ = wikimedia.is_attribution_free_license(
                 {"LicenseShortName": {"value": safe_lic}}
             )
-            self.assertTrue(ok, f"Expected PD/CC0 license to pass: {safe_lic}")
+            self.assertTrue(ok, f"Expected explicit PD/CC0 license to pass: {safe_lic}")
 
         for unsafe_lic in (
             "CC BY 4.0",
@@ -77,6 +87,9 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
             "Fair use",
             "All rights reserved",
             "Non-commercial",
+            "No restrictions",
+            "No known copyright restrictions",
+            "Not in public domain",
             "Public domain / CC BY-SA 4.0",
             "",
         ):
@@ -84,6 +97,45 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
                 {"LicenseShortName": {"value": unsafe_lic}, "Copyrighted": {"value": "True"}}
             )
             self.assertFalse(ok, f"Expected non-PD/CC0 license to fail: {unsafe_lic}")
+
+    def test_license_filter_rejects_ambiguous_and_conflicting_metadata(self):
+        ambiguous = (
+            "No restrictions",
+            "No known copyright restrictions",
+            "Not in public domain",
+            "Public domain, but attribution required",
+        )
+        for label in ambiguous:
+            ok, _ = wikimedia.is_attribution_free_license(
+                {
+                    "LicenseShortName": {"value": label},
+                    "Copyrighted": {"value": "False"},
+                }
+            )
+            self.assertFalse(ok, f"Expected ambiguous license to fail: {label}")
+
+        conflicting = (
+            {"AttributionRequired": {"value": "True"}},
+            {"Copyrighted": {"value": "True"}},
+            {"License": {"value": "CC BY-SA 4.0"}},
+            {"UsageTerms": {"value": "Attribution required"}},
+        )
+        for extra in conflicting:
+            metadata = {"LicenseShortName": {"value": "Public domain"}, **extra}
+            ok, _ = wikimedia.is_attribution_free_license(metadata)
+            self.assertFalse(ok, f"Expected conflicting metadata to fail: {extra}")
+
+        ok, _ = wikimedia.is_attribution_free_license(
+            {
+                "LicenseShortName": {"value": "CC0"},
+                "LicenseUrl": {
+                    "value": "https://creativecommons.org/publicdomain/zero/1.0/"
+                },
+                "Copyrighted": {"value": "False"},
+                "AttributionRequired": {"value": "False"},
+            }
+        )
+        self.assertTrue(ok)
 
     def test_search_videos_filters_mime_license_duration_and_aspect(self):
         payload = {
@@ -192,8 +244,99 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
             SimpleNamespace(status_code=503, json=lambda: {}),
             SimpleNamespace(status_code=200, json=lambda: (_ for _ in ()).throw(ValueError("bad json"))),
         ):
-            with patch("app.services.wikimedia.requests.get", return_value=resp):
+            with (
+                patch("app.services.wikimedia.requests.get", return_value=resp),
+                patch("app.services.wikimedia.time.sleep"),
+            ):
                 self.assertEqual(wikimedia.search_videos("ocean", 3), [])
+
+    def test_search_videos_skips_oversized_files(self):
+        payload = {
+            "query": {
+                "pages": {
+                    "1": _commons_page(
+                        pageid=1,
+                        index=1,
+                        title="File:HugeClip.webm",
+                        mediatype="VIDEO",
+                        mime="video/webm",
+                        url="https://upload.wikimedia.org/huge.webm",
+                        width=1080,
+                        height=1920,
+                        duration=30.0,
+                        license_short="CC0",
+                        size=2 * 1024 * 1024 * 1024,
+                    ),
+                    "2": _commons_page(
+                        pageid=2,
+                        index=2,
+                        title="File:ReasonableClip.mp4",
+                        mediatype="VIDEO",
+                        mime="video/mp4",
+                        url="https://upload.wikimedia.org/reasonable.mp4",
+                        width=1080,
+                        height=1920,
+                        duration=12.0,
+                        license_short="CC0",
+                        size=100 * 1024 * 1024,
+                    ),
+                }
+            }
+        }
+        fake_response = SimpleNamespace(status_code=200, json=lambda: payload)
+        with patch("app.services.wikimedia.requests.get", return_value=fake_response):
+            items = wikimedia.search_videos("apollo 11 nasa", 5)
+
+        self.assertEqual([item.url for item in items], [
+            "https://upload.wikimedia.org/reasonable.mp4"
+        ])
+        self.assertEqual(
+            items[0].source_info["rendition"]["size_bytes"], 100 * 1024 * 1024
+        )
+
+    def test_query_commons_retries_busy_api_error_and_surfaces_it(self):
+        busy = SimpleNamespace(
+            status_code=200,
+            json=lambda: {
+                "error": {
+                    "code": "cirrussearch-too-busy-error",
+                    "info": "The search backend is too busy",
+                }
+            },
+        )
+        ok = SimpleNamespace(
+            status_code=200,
+            json=lambda: {"query": {"pages": {"1": {"pageid": 1, "index": 1}}}},
+        )
+        with (
+            patch(
+                "app.services.wikimedia.requests.get",
+                side_effect=[busy, busy, ok],
+            ) as get,
+            patch("app.services.wikimedia.time.sleep") as sleep,
+        ):
+            pages = wikimedia._query_commons("ocean", "video")
+
+        self.assertEqual(get.call_count, 3)
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(len(pages), 1)
+
+        with (
+            patch("app.services.wikimedia.requests.get", return_value=busy) as get,
+            patch("app.services.wikimedia.time.sleep") as sleep,
+            patch("app.services.wikimedia.logger.error") as log_error,
+        ):
+            pages = wikimedia._query_commons("sunset", "video")
+
+        self.assertEqual(pages, [])
+        self.assertEqual(get.call_count, wikimedia.COMMONS_API_MAX_ATTEMPTS)
+        self.assertEqual(sleep.call_count, wikimedia.COMMONS_API_MAX_ATTEMPTS - 1)
+        self.assertTrue(
+            any(
+                "cirrussearch-too-busy-error" in str(call.args)
+                for call in log_error.call_args_list
+            )
+        )
 
     def test_search_images_prefers_matching_aspect_and_filters_unsafe(self):
         payload = {
