@@ -532,6 +532,12 @@ PAUSE_TAG_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# The word for seconds in the other languages that have a pause keyword above: Spanish and
+# Portuguese, Catalan, Italian, French, German, Russian and Korean.
+_LOCAL_SECOND_UNITS = (
+    r"segundos?|segons?|second[oi]|secondes?|sek|sekunden?|сек|секунд[аыу]?|с|초"
+)
+
 # 停顿时长安全阈值（单位：秒）：
 # 最小有效停顿为 0.1 秒（100ms），小于此值的请求会被校验并修正为 0.1s；
 # 小于等于 0 秒或非法非数字的停顿标签会被判定为无效标签并直接移除，不朗读也不生成静音；
@@ -594,7 +600,9 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
         else:
             raw_arg_str = raw_arg.strip()
             num_match = re.match(
-                r"^([+-]?\d+(?:\.\d+)?)\s*(s|sec|secs|second|seconds|ms|msec|msecs|秒|毫秒)?$",
+                # A decimal comma, as in "0,5s", has one or two digits after it: "1,000 ms" is no decimal.
+                r"^([+-]?\d+(?:\.\d+|,\d{1,2})?)"
+                rf"\s*(s|sec|secs|second|seconds|ms|msec|msecs|秒|毫秒|{_LOCAL_SECOND_UNITS})?$",
                 raw_arg_str,
                 re.IGNORECASE,
             )
@@ -605,7 +613,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
                 last_idx = end
                 continue
 
-            val = float(num_match.group(1))
+            val = float(num_match.group(1).replace(",", "."))
             unit = (num_match.group(2) or "s").lower()
             duration = val / 1000.0 if ("ms" in unit or "毫秒" in unit) else val
 
