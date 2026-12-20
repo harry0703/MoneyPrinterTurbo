@@ -71,7 +71,7 @@ def test_generation_lifecycle_keeps_the_key_off_the_signed_download(monkeypatch,
     assert result.source_info["asset_id"] == "gen-1"
 
 
-@pytest.mark.parametrize("failure", [requests.Timeout(), _response(503)])
+@pytest.mark.parametrize("failure", [requests.Timeout(), _response(408), _response(503)])
 def test_unconfirmed_submission_is_never_resent(monkeypatch, tmp_path, settings, failure):
     # ImagineArt has no idempotency key, so an ambiguous submission may
     # already be a paid generation and must not be submitted again.

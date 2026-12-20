@@ -159,7 +159,7 @@ def _headers(settings):
 
 
 def _submit(payload, settings):
-    # ImagineArt 没有幂等键合同：提交只发一次。无响应或 5xx 时生成可能已经
+    # ImagineArt 没有幂等键合同：提交只发一次。无响应、408 或 5xx 时生成可能已经
     # 被接受并计费，绝不自动重发，避免同一段素材产生第二笔费用。
     url = f"{BASE_URL}/video/generate"
     try:
@@ -170,7 +170,7 @@ def _submit(payload, settings):
     except requests.RequestException:
         status_code, body = 0, {}
     detail = _details(body, settings.key)
-    if status_code == 0 or status_code >= 500 or 300 <= status_code < 400:
+    if status_code in {0, 408} or status_code >= 500 or 300 <= status_code < 400:
         raise ImagineArtVideoError(
             f"ImagineArt submission unconfirmed: HTTP {status_code or 'no response'} {detail}; "
             "check the ImagineArt generation history before retrying"
