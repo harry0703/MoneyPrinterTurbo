@@ -16,7 +16,11 @@ from app.providers.llm.response import (
     _json_answer,
     _normalize_text_response,
 )
-from app.providers.llm.transport import coerce_subscription_timeout, sanitize_error_message
+from app.providers.llm.transport import (
+    bind_error_credentials,
+    coerce_subscription_timeout,
+    sanitize_error_message,
+)
 from app.utils import utils
 
 _max_retries = 5
@@ -108,147 +112,14 @@ def _generate_response(
 ) -> str:
     credentials = []
     try:
-        # WebUI 在视频生成期间允许用户准备下一条文案。调用方可以传入提交瞬间
-        # 的配置快照，确保模型请求重试期间不会因为后台任务结束并应用新配置，
-        # 而切换到另一个 Provider、Base URL 或模型。
-        runtime_app_config = app_config if app_config is not None else config.app
-        llm_provider = str(
-            runtime_app_config.get("llm_provider", DEFAULT_LLM_PROVIDER_ID)
-        ).lower()
-        provider = get_llm_provider(llm_provider)
-        if provider is None:
-            raise ValueError(f"{llm_provider}: unsupported llm provider")
-
-        logger.info(f"llm provider: {llm_provider}")
-        # TOML supports many value types. A malformed saved override must not
-        # redirect a real request (potentially with credentials) to a default.
-        def configured_text(suffix):
-            key = provider.config_key(suffix)
-            value = runtime_app_config.get(key)
-            if value is None:
-                return ""
-            if not isinstance(value, str):
-                raise ValueError(f"{llm_provider}: {key} must be a string")
-            return value
-
-        api_key = configured_text("api_key").strip()
-        credentials.append(api_key)
-        configured_model = configured_text("model_name")
-        model_name = provider.resolve_model_name(
-            configured_model, configured_text("base_url")
-        )
-        if configured_model and model_name != configured_model:
-            logger.warning(
-                f"{llm_provider} model '{configured_model}' is deprecated, "
-                f"fallback to '{model_name}'"
-            )
-        configured_base_url = configured_text("base_url")
-        base_url = provider.resolve_base_url(configured_base_url)
-        if configured_base_url and configured_base_url.strip().rstrip("/") in {
-            url.rstrip("/") for url in provider.deprecated_base_urls
-        }:
-            logger.warning(
-                f"{llm_provider} base URL '{configured_base_url}' is deprecated, "
-                f"fallback to '{base_url}'"
-            )
-        adapter = provider.adapter
-        api_version = ""
-
-        # Ollama 的默认地址依赖当前是否运行在容器中，无法作为静态 Registry
-        # 值保存；Registry 仍负责模型和必填规则，运行环境差异在这里解析。
-        if llm_provider == "ollama":
-            api_key = "ollama"
-            if not base_url:
-                base_url = config.get_default_ollama_base_url()
-
-        if adapter == "azure":
-            api_version = runtime_app_config.get(
-                provider.config_key("api_version"), "2024-02-15-preview"
-            )
-
-        extra_values = {
-            field.config_suffix: _resolve_provider_field_value(
-                runtime_app_config.get(provider.config_key(field.config_suffix)),
-                field.default_value,
-            )
-            for field in provider.extra_fields
-        }
-
-        if provider.requires_api_key and not api_key:
-            raise ValueError(
-                f"{llm_provider}: api_key is not set, please set it in the config.toml file."
-            )
-        if provider.requires_model_name and not model_name:
-            raise ValueError(
-                f"{llm_provider}: model_name is not set, please set it in the config.toml file."
-            )
-        if provider.requires_base_url and not base_url:
-            raise ValueError(
-                f"{llm_provider}: base_url is not set, please set it in the config.toml file."
-            )
-
-        for field in provider.extra_fields:
-            if field.required and not extra_values[field.config_suffix]:
-                raise ValueError(
-                    f"{llm_provider}: {field.config_suffix} is not set, "
-                    "please set it in the config.toml file."
-                )
-
-        if adapter == "qwen":
-            return qwen.generate(
-                prompt=prompt, model_name=model_name, llm_provider=llm_provider,
-                api_key=api_key, base_url=base_url, request_timeout=request_timeout,
-            )
-
-        if adapter == "gemini":
-            return gemini.generate(
-                prompt=prompt, model_name=model_name, llm_provider=llm_provider,
-                api_key=api_key, base_url=base_url, request_timeout=request_timeout,
-                max_retries=max_retries,
-            )
-
-        if adapter == "litellm":
-            return litellm.generate(
-                prompt=prompt, model_name=model_name, llm_provider=llm_provider,
-                base_url=base_url, request_timeout=request_timeout,
-                max_retries=max_retries,
-            )
-
-        if adapter in {"openai_codex", "openai_chatgpt"}:
-            if adapter == "openai_chatgpt":
-                from app.services import chatgpt_oauth as subscription_provider
-            else:
-                from app.services import codex_oauth as subscription_provider
-
-            timeout_seconds = coerce_subscription_timeout(
-                extra_values.get("timeout"), provider.config_key("timeout")
-            )
-            if request_timeout is not None:
-                timeout_seconds = min(timeout_seconds, request_timeout)
-            return _normalize_text_response(
-                subscription_provider.generate_text(prompt, model_name, timeout_seconds),
-                llm_provider,
-            )
-
-        if adapter == "claude_code":
-            return claude_code.generate(
-                prompt=prompt, model_name=model_name, llm_provider=llm_provider,
-                provider=provider, extra_values=extra_values,
+        with bind_error_credentials(credentials):
+            return _generate_response_inner(
+                prompt=prompt,
+                app_config=app_config,
                 request_timeout=request_timeout,
-            )
-
-        if adapter in openai_adapter.ADAPTERS:
-            return openai_adapter.generate(
-                adapter=adapter, prompt=prompt, model_name=model_name,
-                llm_provider=llm_provider, api_key=api_key, base_url=base_url,
-                api_version=api_version, extra_values=extra_values,
-                request_timeout=request_timeout, max_retries=max_retries,
+                max_retries=max_retries,
                 credentials=credentials,
-                default_headers=provider.request_headers_for(base_url),
             )
-
-        raise ValueError(f"{llm_provider}: unsupported LLM adapter '{adapter}'")
-
     except Exception as e:
         error_response = f"Error: {sanitize_error_message(e, credentials=credentials)}"
         # ModelGo 的余额或预算不足返回 402，Modelflare 在 403 中区分额度与权限。
@@ -258,6 +129,156 @@ def _generate_response(
         ):
             return _LLMBillingFailure(error_response)
         return error_response
+
+
+def _generate_response_inner(
+    *,
+    prompt: str,
+    app_config,
+    request_timeout: float | None,
+    max_retries: int | None,
+    credentials: list,
+) -> str:
+    # WebUI 在视频生成期间允许用户准备下一条文案。调用方可以传入提交瞬间
+    # 的配置快照，确保模型请求重试期间不会因为后台任务结束并应用新配置，
+    # 而切换到另一个 Provider、Base URL 或模型。
+    runtime_app_config = app_config if app_config is not None else config.app
+    llm_provider = str(
+        runtime_app_config.get("llm_provider", DEFAULT_LLM_PROVIDER_ID)
+    ).lower()
+    provider = get_llm_provider(llm_provider)
+    if provider is None:
+        raise ValueError(f"{llm_provider}: unsupported llm provider")
+
+    logger.info(f"llm provider: {llm_provider}")
+    # TOML supports many value types. A malformed saved override must not
+    # redirect a real request (potentially with credentials) to a default.
+    def configured_text(suffix):
+        key = provider.config_key(suffix)
+        value = runtime_app_config.get(key)
+        if value is None:
+            return ""
+        if not isinstance(value, str):
+            raise ValueError(f"{llm_provider}: {key} must be a string")
+        return value
+
+    api_key = configured_text("api_key").strip()
+    credentials.append(api_key)
+    configured_model = configured_text("model_name")
+    model_name = provider.resolve_model_name(
+        configured_model, configured_text("base_url")
+    )
+    if configured_model and model_name != configured_model:
+        logger.warning(
+            f"{llm_provider} model '{configured_model}' is deprecated, "
+            f"fallback to '{model_name}'"
+        )
+    configured_base_url = configured_text("base_url")
+    base_url = provider.resolve_base_url(configured_base_url)
+    if configured_base_url and configured_base_url.strip().rstrip("/") in {
+        url.rstrip("/") for url in provider.deprecated_base_urls
+    }:
+        logger.warning(
+            f"{llm_provider} base URL '{configured_base_url}' is deprecated, "
+            f"fallback to '{base_url}'"
+        )
+    adapter = provider.adapter
+    api_version = ""
+
+    # Ollama 的默认地址依赖当前是否运行在容器中，无法作为静态 Registry
+    # 值保存；Registry 仍负责模型和必填规则，运行环境差异在这里解析。
+    if llm_provider == "ollama":
+        api_key = "ollama"
+        if not base_url:
+            base_url = config.get_default_ollama_base_url()
+
+    if adapter == "azure":
+        api_version = runtime_app_config.get(
+            provider.config_key("api_version"), "2024-02-15-preview"
+        )
+
+    extra_values = {
+        field.config_suffix: _resolve_provider_field_value(
+            runtime_app_config.get(provider.config_key(field.config_suffix)),
+            field.default_value,
+        )
+        for field in provider.extra_fields
+    }
+
+    if provider.requires_api_key and not api_key:
+        raise ValueError(
+            f"{llm_provider}: api_key is not set, please set it in the config.toml file."
+        )
+    if provider.requires_model_name and not model_name:
+        raise ValueError(
+            f"{llm_provider}: model_name is not set, please set it in the config.toml file."
+        )
+    if provider.requires_base_url and not base_url:
+        raise ValueError(
+            f"{llm_provider}: base_url is not set, please set it in the config.toml file."
+        )
+
+    for field in provider.extra_fields:
+        if field.required and not extra_values[field.config_suffix]:
+            raise ValueError(
+                f"{llm_provider}: {field.config_suffix} is not set, "
+                "please set it in the config.toml file."
+            )
+
+    if adapter == "qwen":
+        return qwen.generate(
+            prompt=prompt, model_name=model_name, llm_provider=llm_provider,
+            api_key=api_key, base_url=base_url, request_timeout=request_timeout,
+        )
+
+    if adapter == "gemini":
+        return gemini.generate(
+            prompt=prompt, model_name=model_name, llm_provider=llm_provider,
+            api_key=api_key, base_url=base_url, request_timeout=request_timeout,
+            max_retries=max_retries,
+        )
+
+    if adapter == "litellm":
+        return litellm.generate(
+            prompt=prompt, model_name=model_name, llm_provider=llm_provider,
+            base_url=base_url, request_timeout=request_timeout,
+            max_retries=max_retries,
+        )
+
+    if adapter in {"openai_codex", "openai_chatgpt"}:
+        if adapter == "openai_chatgpt":
+            from app.services import chatgpt_oauth as subscription_provider
+        else:
+            from app.services import codex_oauth as subscription_provider
+
+        timeout_seconds = coerce_subscription_timeout(
+            extra_values.get("timeout"), provider.config_key("timeout")
+        )
+        if request_timeout is not None:
+            timeout_seconds = min(timeout_seconds, request_timeout)
+        return _normalize_text_response(
+            subscription_provider.generate_text(prompt, model_name, timeout_seconds),
+            llm_provider,
+        )
+
+    if adapter == "claude_code":
+        return claude_code.generate(
+            prompt=prompt, model_name=model_name, llm_provider=llm_provider,
+            provider=provider, extra_values=extra_values,
+            request_timeout=request_timeout,
+        )
+
+    if adapter in openai_adapter.ADAPTERS:
+        return openai_adapter.generate(
+            adapter=adapter, prompt=prompt, model_name=model_name,
+            llm_provider=llm_provider, api_key=api_key, base_url=base_url,
+            api_version=api_version, extra_values=extra_values,
+            request_timeout=request_timeout, max_retries=max_retries,
+            credentials=credentials,
+            default_headers=provider.request_headers_for(base_url),
+        )
+
+    raise ValueError(f"{llm_provider}: unsupported LLM adapter '{adapter}'")
 
 
 def test_connection(app_config=None) -> tuple[bool, str, float]:
