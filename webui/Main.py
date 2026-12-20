@@ -317,6 +317,7 @@ support_locales = [
     "id-ID",
     "it-IT",
     "ru-RU",
+    "uk-UA",
     "vi-VN",
     "th-TH",
     "tr-TR",

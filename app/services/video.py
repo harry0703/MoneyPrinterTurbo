@@ -767,15 +767,23 @@ def _open_image_clip_with_fallback(image_path: str):
     # CMYK JPEG channels must become RGB; LA must become RGBA so MoviePy
     # creates a proper opacity mask rather than treating alpha as a color band.
     # Bilevel pixels must become byte-range RGB rather than bool values0/1.
+    # PNGs without an alpha channel can mark colors as transparent, as pngquant
+    # output does. MoviePy would show the color stored under those pixels.
     # Ordinary RGB inputs retain the direct path.
     try:
         with Image.open(image_path) as image:
             orientation = image.getexif().get(274, 1)
             image_mode = image.mode
+            has_transparent_colors = "transparency" in image.info
     except Exception:
         orientation = 1
         image_mode = None
-    if orientation in range(2, 9) or image_mode in {"CMYK", "LA", "1", "I;16", "I;16B", "I;16L"}:
+        has_transparent_colors = False
+    if (
+        orientation in range(2, 9)
+        or image_mode in {"CMYK", "LA", "1", "I;16", "I;16B", "I;16L"}
+        or has_transparent_colors
+    ):
         sanitized_path = _sanitize_image_file(image_path)
         return ImageClip(sanitized_path), sanitized_path
 
@@ -788,6 +796,38 @@ def _open_image_clip_with_fallback(image_path: str):
         )
         sanitized_path = _sanitize_image_file(image_path)
         return ImageClip(sanitized_path), sanitized_path
+
+
+def _use_decoded_frame_rate(clip, video_path: str) -> None:
+    """
+    Read variable frame rate footage at the rate FFmpeg decodes it.
+
+    MoviePy finds a frame by its number, counted at the average rate of the
+    file. FFmpeg sends it a constant rate instead, repeating frames where the
+    footage has few. A screen recording with 24.5 fps on average can arrive at
+    60 fps, so it played 2.5 times slower and its end was never shown. PyAV
+    applies FFmpeg's own rule for that rate. It is not always the "tbr" value
+    MoviePy can read, which is 90000 for some files with uneven timestamps.
+    """
+    try:
+        # Imported here like faster-whisper, which installs PyAV: without it,
+        # or for a file it cannot read, the rate MoviePy found is kept.
+        import av
+
+        with av.open(video_path) as container:
+            rate = float(container.streams.best("video").guessed_rate)
+    except Exception as exc:
+        logger.debug(f"keep the average frame rate of {video_path}: {exc}")
+        return
+    reader = getattr(clip, "reader", None)
+    if reader is None or rate <= 0 or rate == reader.fps:
+        return
+    logger.debug(
+        f"variable frame rate video: path={video_path}, "
+        f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
+    )
+    reader.fps = clip.fps = rate
+    reader.n_frames = int(reader.duration * rate)
 
 
 _moviepy_reader_open_lock = threading.Lock()
@@ -824,6 +864,7 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
             f"{video_path}, chars: {len(moviepy_stdout)}"
         )
 
+    _use_decoded_frame_rate(clip, video_path)
     return clip
 
 
