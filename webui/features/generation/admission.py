@@ -25,7 +25,7 @@ from webui.features.generation.loomloom_video import create_loomloom_video_backe
 from webui.features.material.video_providers import (
     MATERIAL_CHARGE_LABELS, hiapi_charge_scope, imagineart_charge_scope,
     infistar_charge_scope, jalapeno_charge_signature, material_charge_key, material_charge_scope,
-    modelflare_charge_scope, yir_charge_scope, pixelrouter_charge_scope,
+    modelflare_charge_scope, yir_charge_scope,
 )
 
 
@@ -166,7 +166,7 @@ def prepare_generation_inputs(
             settings = pixelrouter_video.video_settings(config.snapshot_config_with_pending(config.app))
             if (not st.session_state.get("pixelrouter_confirm_charge", False)
                     or st.session_state.get("pixelrouter_charge_scope")
-                    != pixelrouter_charge_scope(settings, params)):
+                    != material_charge_scope(settings.charge_signature(), params, voice_mode, uploaded_audio_id)):
                 raise pixelrouter_video.PixelRouterVideoError("Confirm Pixel Router Charge Required")
             pixelrouter_charge_signature = settings.charge_signature()
         except pixelrouter_video.PixelRouterVideoError as exc:

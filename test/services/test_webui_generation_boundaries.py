@@ -703,3 +703,30 @@ def test_cleanup_revalidates_task_ownership_after_worker_refuses(page, monkeypat
     assert rejected_paths
     assert list((root / "attempt").iterdir()) == [Path(rejected_paths[0])]
     assert Path(rejected_paths[0]).read_bytes() == b"synthetic media bytes"
+
+
+def test_pixelrouter_narration_and_script_require_fresh_consent(settings, monkeypatch):
+    values, state = settings
+    values["pixelrouter_api_key"] = "pr_test_" + "a" * 48
+    params = _params("pixelrouter", video_script="Short script")
+    ui = Mock(session_state=state)
+    monkeypatch.setattr(video_providers, "st", ui)
+
+    def render(file_id):
+        video_providers.render_estimated_material_charge(
+            params, "upload", SimpleNamespace(file_id=file_id), tr=lambda key: key,
+        )
+
+    render("four-seconds")
+    state["pixelrouter_confirm_charge"] = True
+    render("four-seconds")
+    assert _admit(params, "upload", audio=True, audio_id="four-seconds")["pixelrouter_charge_signature"]
+    required = "Confirm Pixel Router Charge Required"
+    _reject(params, required, "upload", audio=True, audio_id="fourteen-seconds")
+    render("fourteen-seconds")
+    assert not state["pixelrouter_confirm_charge"]
+    state["pixelrouter_confirm_charge"] = True
+    params.video_script = "Much longer script. " * 50
+    _reject(params, required, "upload", audio=True, audio_id="fourteen-seconds")
+    render("fourteen-seconds")
+    assert not state["pixelrouter_confirm_charge"]

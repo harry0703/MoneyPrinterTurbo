@@ -25,7 +25,6 @@ from webui.features.material.video_providers import (
     render_imagineart_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
-    render_pixelrouter_charge_confirmation,
     render_pixelrouter_model_selector,
     sync_jalapeno_charge_confirmation,
 )
@@ -524,7 +523,7 @@ def render_video_settings(
             if params.video_source == "yir":
                 render_yir_charge_confirmation(params, tr=tr)
             if params.video_source == "pixelrouter":
-                render_pixelrouter_charge_confirmation(params, tr=tr)
+                charge_panel = st.container()
             if params.video_source == "imagineart":
                 render_imagineart_charge_confirmation(params, tr=tr)
             if params.video_source in MATERIAL_CHARGE_LABELS and (

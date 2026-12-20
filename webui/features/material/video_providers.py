@@ -79,6 +79,8 @@ def estimate_paid_material_count(params, voice_mode, settings):
 
 
 def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
+    if params.video_source == "pixelrouter":
+        return render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     source = params.video_source
     settings = config.snapshot_config_with_pending(config.app)
     label = MATERIAL_CHARGE_LABELS[source]
@@ -309,24 +311,21 @@ def render_imagineart_model_selector(*, tr):
     return profile
 
 
-def pixelrouter_charge_scope(settings, params):
-    return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
-            params.video_count, params.video_clip_speed)
-
-
 def imagineart_charge_scope(settings, params):
     return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
             params.video_count, params.video_clip_speed)
 
 
-def render_pixelrouter_charge_confirmation(params, *, tr):
+def render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
     try:
         settings = pixelrouter_video.video_settings(config.snapshot_config_with_pending(config.app))
     except pixelrouter_video.PixelRouterVideoError as exc:
         st.session_state["pixelrouter_confirm_charge"] = False
         st.caption(tr(str(exc)))
         return
-    scope = pixelrouter_charge_scope(settings, params)
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
     if st.session_state.get("pixelrouter_charge_scope") != scope:
         st.session_state["pixelrouter_confirm_charge"] = False
         st.session_state["pixelrouter_charge_scope"] = scope
