@@ -119,11 +119,25 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
             {"Copyrighted": {"value": "True"}},
             {"License": {"value": "CC BY-SA 4.0"}},
             {"UsageTerms": {"value": "Attribution required"}},
+            {"LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0/"}},
         )
         for extra in conflicting:
             metadata = {"LicenseShortName": {"value": "Public domain"}, **extra}
             ok, _ = wikimedia.is_attribution_free_license(metadata)
             self.assertFalse(ok, f"Expected conflicting metadata to fail: {extra}")
+
+        # A CC BY URL alone (or with a generic/unknown text label) must not pass.
+        ok, _ = wikimedia.is_attribution_free_license(
+            {"LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0/"}}
+        )
+        self.assertFalse(ok)
+        ok, _ = wikimedia.is_attribution_free_license(
+            {
+                "LicenseShortName": {"value": "unknown"},
+                "LicenseUrl": {"value": "https://creativecommons.org/licenses/by/4.0/"},
+            }
+        )
+        self.assertFalse(ok)
 
         ok, _ = wikimedia.is_attribution_free_license(
             {
@@ -136,6 +150,47 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
             }
         )
         self.assertTrue(ok)
+
+    def test_conflicting_license_url_rejected_for_images_and_videos(self):
+        # Harry's synthetic case: CC BY URL with no/PD text metadata must not pass.
+        by_url = "https://creativecommons.org/licenses/by/4.0/"
+        video_payload = {
+            "query": {
+                "pages": {
+                    "1": _commons_page(
+                        pageid=1, index=1, title="File:BadUrl.webm", mediatype="VIDEO", mime="video/webm",
+                        url="https://upload.wikimedia.org/bad.webm", width=1080, height=1920, duration=10.0,
+                        license_short="Public domain", license_url=by_url,
+                    ),
+                    "2": _commons_page(
+                        pageid=2, index=2, title="File:NoLabel.webm", mediatype="VIDEO", mime="video/webm",
+                        url="https://upload.wikimedia.org/nolabel.webm", width=1080, height=1920, duration=10.0,
+                        license_short="", license_url=by_url,
+                    ),
+                }
+            }
+        }
+        image_payload = {
+            "query": {
+                "pages": {
+                    "1": _commons_page(
+                        pageid=1, index=1, title="File:BadUrl.jpg", mediatype="BITMAP", mime="image/jpeg",
+                        url="https://upload.wikimedia.org/bad.jpg", thumburl="https://upload.wikimedia.org/thumb/bad.jpg",
+                        width=1080, height=1920, license_short="Public domain", license_url=by_url,
+                    ),
+                    "2": _commons_page(
+                        pageid=2, index=2, title="File:NoLabel.jpg", mediatype="BITMAP", mime="image/jpeg",
+                        url="https://upload.wikimedia.org/nolabel.jpg", thumburl="https://upload.wikimedia.org/thumb/nolabel.jpg",
+                        width=1080, height=1920, license_short="", license_url=by_url,
+                    ),
+                }
+            }
+        }
+        with patch("app.services.wikimedia.requests.get", return_value=SimpleNamespace(status_code=200, json=lambda: video_payload)):
+            self.assertEqual(wikimedia.search_videos("test", 5), [])
+        with patch("app.services.wikimedia.requests.get", return_value=SimpleNamespace(status_code=200, json=lambda: image_payload)):
+            self.assertEqual(wikimedia.search_images("test", VideoAspect.portrait), [])
+
 
     def test_search_videos_filters_mime_license_duration_and_aspect(self):
         payload = {
@@ -237,6 +292,51 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
             "https://commons.wikimedia.org/wiki/File:FirstRelevant.mp4",
         )
         self.assertIn("User-Agent", get.call_args.kwargs["headers"])
+
+
+    def test_wikimedia_image_fallback_preserves_script_order(self):
+        # logo has only an image, recording has only a video. The fallback image
+        # for "logo" must fill the first script slot, not be appended after video.
+        def fake_search_videos(search_term, minimum_duration, video_aspect, **kwargs):
+            if search_term == "recording":
+                return [MaterialInfo(provider="wikimedia", url="https://commons/rec.webm", duration=2.0,
+                                     source_info={"search_term": "recording", "provider": "wikimedia", "asset_id": "v1",
+                                                  "license": "CC0", "rendition": {"id": "orig", "width": 1920, "height": 1080, "size_bytes": 999}})]
+            return []
+
+        def fake_search_images(search_term, video_aspect, **kwargs):
+            if search_term == "logo":
+                return [MaterialInfo(provider="wikimedia", url="https://commons/logo.jpg", duration=0,
+                                     source_info={"search_term": "logo", "provider": "wikimedia", "asset_id": "i1",
+                                                  "license": "CC0", "rendition": {"id": "1920w", "width": 1920, "height": 1080, "size_bytes": 1234}})]
+            return []
+
+        with (
+            patch("app.services.material.wikimedia.search_videos", side_effect=fake_search_videos),
+            patch("app.services.material.wikimedia.search_images", side_effect=fake_search_images),
+            patch("app.services.material.wikimedia.download_image", return_value="/tmp/logo.jpg"),
+            patch("app.services.material.wikimedia.request_headers", return_value={}),
+            patch("app.services.material.save_video", side_effect=lambda *a, **k: "/tmp/recording.mp4"),
+            patch("app.services.material.video.render_image_zoom_video", return_value="/tmp/logo_rendered.mp4"),
+            patch("app.services.material.video_orientation.get_video_orientation", return_value="portrait"),
+            patch("app.services.material._get_downloaded_video_duration", return_value=2.0),
+            patch("app.services.material.task_artifacts.patch_script_data") as patch_script,
+        ):
+            paths = material.download_videos(
+                task_id="t1",
+                search_terms=["logo", "recording"],
+                source="wikimedia",
+                video_aspect=VideoAspect.portrait,
+                audio_duration=4.0,
+                max_clip_duration=2,
+                match_script_order=True,
+            )
+
+        self.assertEqual(paths, ["/tmp/logo_rendered.mp4", "/tmp/recording.mp4"])
+        # Source record should preserve license/size_bytes for traceability.
+        saved = patch_script.call_args.kwargs.get("material_sources") or []
+        self.assertTrue(any(r.get("license") == "CC0" for r in saved))
+        self.assertTrue(any((r.get("rendition") or {}).get("size_bytes") == 1234 for r in saved))
 
     def test_search_videos_handles_http_errors_and_bad_json(self):
         for resp in (
