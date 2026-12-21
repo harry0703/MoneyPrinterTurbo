@@ -927,6 +927,8 @@ def generate_social_metadata(
     """
     platform = _resolve_social_platform(platform)
     language = _normalize_social_language(language)
+    # Pause tags are for the narration. Without an LLM the script is the caption.
+    video_script = utils.remove_pause_tags(video_script or "")
     video_subject = _limit_social_text(
         video_subject, MAX_SOCIAL_SUBJECT_LENGTH, "video_subject"
     )
