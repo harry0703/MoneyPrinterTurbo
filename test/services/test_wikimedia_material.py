@@ -318,7 +318,6 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
             patch("app.services.material.wikimedia.request_headers", return_value={}),
             patch("app.services.material.save_video", side_effect=lambda *a, **k: "/tmp/recording.mp4"),
             patch("app.services.material.video.render_image_zoom_video", return_value="/tmp/logo_rendered.mp4"),
-            patch("app.services.material.video_orientation.get_video_orientation", return_value="portrait"),
             patch("app.services.material._get_downloaded_video_duration", return_value=2.0),
             patch("app.services.material.task_artifacts.patch_script_data") as patch_script,
         ):
