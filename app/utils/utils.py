@@ -580,16 +580,25 @@ def remove_pause_tags(text: str) -> str:
     return cleaned.strip()
 
 
+# Marks that Edge TTS returns no audio for when they are the whole request, checked with
+# an English and a Chinese voice. It does speak others: "&" is read as "and" / "和".
+_SILENT_MARKS = frozenset(
+    ".,!?;:\"'()[]{}-~|"
+    "。，！？；：、…·•–—"
+    "“”‘’«»（）【】《》「」『』"
+)
+
+
 def _append_speech_segment(segments: list[tuple[str, Any]], text: str) -> None:
     """
-    Add the text between two pause tags, unless it has no letter or digit.
+    Add the text between two pause tags, unless it only has marks TTS is silent for.
 
-    Such text is a mark left over next to a tag, as in "Thanks [pause: 2s]." or
-    "\"Go home [pause: 1s]\"", or a separator line such as "---". TTS does not
-    speak it, so a request for it alone fails and the whole narration with it.
+    Such text is left over next to a tag, as in "Thanks [pause: 2s]." or
+    "\"Go home [pause: 1s]\"", or is a separator line such as "---". A request for
+    it alone returns no audio, which fails the whole narration.
     """
     text = text.strip()
-    if re.sub(r"[_\W]+", "", text):
+    if any(char not in _SILENT_MARKS and not char.isspace() for char in text):
         segments.append(("speech", text))
 
 

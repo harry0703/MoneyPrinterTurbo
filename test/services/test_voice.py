@@ -2702,7 +2702,11 @@ class TestElevenLabsVoice(unittest.TestCase):
             self.assertAlmostEqual(result.cues[0].end.total_seconds(), 1.2, places=2)
 
     def test_marks_next_to_a_pause_tag_are_not_synthesized_alone(self):
-        """TTS speaks nothing for a chunk such as ".", which failed the narration."""
+        """Edge TTS returns no audio for a chunk such as ".", which failed the narration.
+
+        It does speak a lone "&", so that chunk must stay.
+        """
+        silent = {".", "。", '"', '."', "---", "）。"}
         cases = [
             ("Thanks for watching [pause: 2s].", ["Thanks for watching"], 2.0),
             ("谢谢大家的观看[停顿: 2秒]。", ["谢谢大家的观看"], 2.0),
@@ -2712,7 +2716,11 @@ class TestElevenLabsVoice(unittest.TestCase):
                 ["Welcome.", "Let us begin."],
                 2.0,
             ),
+            ("好的（停一下 [pause: 1s]）。", ["好的（停一下"], 1.0),
+            ('He said "stop [pause: 1s]."', ['He said "stop'], 1.0),
             ("First. [pause: 1s] 2 [pause: 1s] Go!", ["First.", "2", "Go!"], 2.0),
+            ("A [pause: 1s] & [pause: 1s] B.", ["A", "&", "B."], 2.0),
+            ("A [pause: 1s] % [pause: 1s] B.", ["A", "%", "B."], 2.0),
         ]
 
         for script, expected_speech, pause_seconds in cases:
@@ -2720,7 +2728,7 @@ class TestElevenLabsVoice(unittest.TestCase):
 
             def fake_single_tts(text, voice_file, **kwargs):
                 requests.append(text)
-                if not any(char.isalnum() for char in text):
+                if text in silent:
                     return None
                 _write_test_wav(voice_file, 1.0)
                 return vs.ensure_legacy_submaker_fields(vs.SubMaker())
