@@ -40,7 +40,7 @@ def material_charge_scope(signature, params, voice_mode, uploaded_audio_id):
         signature, params.video_aspect, params.video_clip_duration, params.video_count,
         utils.normalize_clip_speed(params.video_clip_speed), params.video_subject,
         params.video_script, str(params.video_terms), voice_mode, params.voice_name,
-        params.voice_rate, uploaded_audio_id,
+        params.voice_rate, uploaded_audio_id, params.match_materials_to_script,
     )
 
 

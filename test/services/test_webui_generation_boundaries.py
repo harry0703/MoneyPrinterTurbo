@@ -730,3 +730,28 @@ def test_pixelrouter_narration_and_script_require_fresh_consent(settings, monkey
     _reject(params, required, "upload", audio=True, audio_id="fourteen-seconds")
     render("fourteen-seconds")
     assert not state["pixelrouter_confirm_charge"]
+
+
+def test_pixelrouter_script_order_toggle_requires_fresh_consent(settings, monkeypatch):
+    values, state = settings
+    values["pixelrouter_api_key"] = "pr_test_" + "a" * 48
+    params = _params("pixelrouter", video_script="Short script", video_terms="",
+                     video_clip_duration=5, match_materials_to_script=False)
+    monkeypatch.setattr(video_providers, "st", Mock(session_state=state))
+    audio = SimpleNamespace(file_id="same-narration")
+
+    def render():
+        video_providers.render_estimated_material_charge(params, "upload", audio, tr=lambda key: key)
+
+    render()
+    for enabled in (True, False):
+        state["pixelrouter_confirm_charge"] = True
+        render()
+        assert _admit(params, "upload", audio=True, audio_id=audio.file_id)["pixelrouter_charge_signature"]
+        params.match_materials_to_script = enabled
+        _reject(params, "Confirm Pixel Router Charge Required", "upload", audio=True, audio_id=audio.file_id)
+        render()
+        assert not state["pixelrouter_confirm_charge"]
+        _reject(params, "Confirm Pixel Router Charge Required", "upload", audio=True, audio_id=audio.file_id)
+    state["pixelrouter_confirm_charge"] = True
+    assert _admit(params, "upload", audio=True, audio_id=audio.file_id)["pixelrouter_charge_signature"]
