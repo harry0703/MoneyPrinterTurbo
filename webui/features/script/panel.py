@@ -98,6 +98,7 @@ def render_local_script_generation(params, *, tr, run_llm_read_operation):
                 amount=8 if params.match_materials_to_script else 5,
                 match_script_order=params.match_materials_to_script,
                 app_config=app_config_snapshot,
+                split_commas=True,
             )
             return script, terms
 
