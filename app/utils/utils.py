@@ -314,6 +314,13 @@ _TITLE_BEFORE_NAME = re.compile(r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt)$")
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
 # "U.S." are left out: they can end a sentence.
 _ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IGNORECASE)
+# Abbreviations that stand before a number, as in "the No. 1 seller", "Fig. 3",
+# "Vol. 2", "pp. 10" and the date "Jan. 5, 2026". They only count before a
+# digit, and apart from "pp." only capitalised, so a sentence can still end
+# with "He said no. 5 people had already left." or "It happened in Jan. Snow fell."
+_ABBREVIATION_BEFORE_NUMBER = re.compile(
+    r"(?<!\w)(?:No|Fig|Vol|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp)$"
+)
 # The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
 # "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
 _LIST_ITEM_NUMBER = re.compile(
@@ -465,6 +472,17 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if char == "." and next_char == " " and _ABBREVIATION_INSIDE_SENTENCE.search(txt):
             # Edge TTS reads "vs.", "e.g." and "i.e." with no pause after them. A line break there
             # showed "e.g" alone as a subtitle for a fraction of a second.
+            txt += char
+            continue
+
+        if (
+            char == "."
+            and next_char == " "
+            and s[i + 2 : i + 3].isdigit()
+            and _ABBREVIATION_BEFORE_NUMBER.search(txt)
+        ):
+            # "No. 1", "Fig. 3" and "Jan. 5" stay in one line: a line break
+            # there showed "No", "Fig" or "Jan" alone as a subtitle.
             txt += char
             continue
 
