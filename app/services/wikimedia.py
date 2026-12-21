@@ -40,7 +40,7 @@ _RESTRICTED_LICENSE_RE = re.compile(
 # "No restrictions" or "No known copyright restrictions" are ambiguous and must
 # not be treated as PD/CC0 (see harry0703/MoneyPrinterTurbo#1877).
 _EXPLICIT_PD_CC0_RE = re.compile(
-    r"(?<!not )(?<!non-)\bpublic domain\b|\bpd(?:[- ][a-z0-9]+)*\b|\bcc[- ]?zero\b|\bcc0\b",
+    r"(?<!not )(?<!non-)\bpublic\s*domain\b|\bpd(?:[- ][a-z0-9]+)*\b|\bcc[- ]?zero\b|\bcc0\b|\bpublicdomain\b",
     re.IGNORECASE,
 )
 _AMBIGUOUS_LICENSE_RE = re.compile(
@@ -93,6 +93,23 @@ def _metadata_value(extmetadata: dict[str, Any], key: str) -> str:
     return _strip_html(entry)
 
 
+def _is_pd_cc0_license_url(value: str) -> bool:
+    """Return True only for explicit Public Domain / CC0 license URLs."""
+    url = str(value or "").strip().lower()
+    if not url:
+        return False
+    if "creativecommons.org/publicdomain/" in url:
+        return True
+    if "creativecommons.org/licenses/publicdomain" in url:
+        return True
+    # CC0 can appear as cc0/cc-zero in the URL path.
+    if re.search(r"(^|[^a-z0-9])cc[-_ ]?0([^a-z0-9]|$)", url):
+        return True
+    if re.search(r"(^|[^a-z0-9])cc[-_ ]?zero([^a-z0-9]|$)", url):
+        return True
+    return False
+
+
 def is_attribution_free_license(extmetadata: Any) -> tuple[bool, str]:
     """Verify Commons metadata contains only explicit PD/CC0 identifiers.
 
@@ -111,10 +128,9 @@ def is_attribution_free_license(extmetadata: Any) -> tuple[bool, str]:
     attribution_required = _metadata_value(extmetadata, "AttributionRequired").lower()
 
     label = license_short or license_code or usage_terms or "unknown"
+    text_parts = (license_short, license_code, usage_terms)
     combined = " ".join(
-        part
-        for part in (license_short, license_code, usage_terms, license_url)
-        if part
+        part for part in (*text_parts, license_url) if part
     )
     if not combined:
         return False, label
@@ -125,12 +141,21 @@ def is_attribution_free_license(extmetadata: Any) -> tuple[bool, str]:
     if copyrighted == "true" or attribution_required == "true":
         return False, label
 
-    # Every non-empty license label has to be an explicit PD/CC0 identifier;
-    # a neutral label next to a PD one is still treated as a conflict.
-    # LicenseUrl is only screened above because its slug format varies.
-    for part in (license_short, license_code, usage_terms):
-        if part and not _EXPLICIT_PD_CC0_RE.search(part):
-            return False, label
+    # Require at least one explicit PD/CC0 text identifier. A URL alone is not
+    # enough because it may not describe the actual file license.
+    has_explicit_pd = False
+    for part in text_parts:
+        if part:
+            if not _EXPLICIT_PD_CC0_RE.search(part):
+                return False, label
+            has_explicit_pd = True
+    if not has_explicit_pd:
+        return False, label
+
+    # A present license URL must also be an explicit PD/CC0 URL. This blocks
+    # conflicting or unrecognized URLs such as CC BY.
+    if license_url and not _is_pd_cc0_license_url(license_url):
+        return False, label
 
     return True, label
 
