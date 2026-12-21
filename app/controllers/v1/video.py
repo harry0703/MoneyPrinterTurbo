@@ -317,6 +317,15 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "beatapi"
+            and not body.confirm_beatapi_charge
+        ):
+            raise ValueError(
+                "confirm_beatapi_charge must be true with video_source=beatapi"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)
