@@ -1468,20 +1468,72 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
                 units.append(char)
         return units
 
+    line_start_punctuation = "，。！？；：、,.!?;:)]}）】》」』”’"
+    line_end_punctuation = "([{（【《「『“‘"
+
+    def is_wide(unit):
+        return unicodedata.east_asian_width(unit[0]) in {"W", "F"}
+
+    def unbroken_text_units(line, keep_words=True):
+        # Chinese and Japanese put no spaces around an English word or a number,
+        # as in "去Starbucks买咖啡" and "卖出1,250,000杯". A line may end between any
+        # two of their characters, but not inside the word or the number, before a
+        # closing mark or after an opening mark: "《Starbucks》" is one unit.
+        units = []
+        previous = " "
+        in_word = False
+        for unit in attached_text_units(line):
+            closes = unit[0] in line_start_punctuation
+            is_word = not unit.isspace() and not is_wide(unit)
+            if (
+                not unit.isspace()
+                and not previous.isspace()
+                and (
+                    closes
+                    or previous[0] in line_end_punctuation
+                    or (keep_words and is_word and in_word)
+                )
+            ):
+                units[-1] += unit
+            else:
+                units.append(unit)
+            # The comma in "真好,Starbucks" belongs to the Chinese text before it,
+            # so the word after it is a unit of its own.
+            in_word = is_word and (in_word or not closes)
+            previous = unit
+        return units
+
+    def fitting_text_units(token):
+        # Only a unit that is wider than a whole line is split by character, and
+        # then a mark still stays with the character next to it if they fit.
+        if not any(is_wide(unit) for unit in attached_text_units(token)):
+            return attached_text_units(token)
+        units = []
+        for unit in unbroken_text_units(token):
+            if get_text_size(unit)[0] <= max_width:
+                units.append(unit)
+                continue
+            for part in unbroken_text_units(unit, keep_words=False):
+                if get_text_size(part)[0] <= max_width:
+                    units.append(part)
+                else:
+                    units.extend(attached_text_units(part))
+        return units
+
     def split_long_token(token):
         # 当一个 token 本身就超宽时（常见于中文无空格长句，或英文超长单词），
         # 退化为字符级拆分。关键点是：检测到 candidate 超宽时，先提交上一个
         # 仍然合法的 current，再把当前字符放入下一行，不能把超宽字符塞回上一行。
         lines = []
         current = ""
-        for char in attached_text_units(token):
-            candidate = f"{current}{char}"
+        for unit in fitting_text_units(token):
+            candidate = f"{current}{unit}"
             candidate_width, _ = get_text_size(candidate)
             if candidate_width <= max_width or not current:
                 current = candidate
                 continue
             lines.append(current)
-            current = char
+            current = unit
         if current:
             lines.append(current)
         return lines
@@ -1512,7 +1564,6 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     if current:
         lines.append(current)
 
-    line_start_punctuation = "，。！？；：、,.!?;:)]}）】》」』”’"
     # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整。
     for index in range(1, 1 if shaped else len(lines)):
         # 中文长句按字符拆分时，最后一个句号、逗号等闭合标点可能被单独
@@ -1525,6 +1576,9 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
             continue
 
         previous_units = attached_text_units(lines[index - 1])
+        if any(is_wide(unit) for unit in previous_units):
+            # 中文或日文行末的英文单词、数字要整体移动，不能只移走最后一个字母。
+            previous_units = unbroken_text_units(lines[index - 1])
         if len(previous_units) <= 1:
             continue
         last_unit = previous_units[-1]
