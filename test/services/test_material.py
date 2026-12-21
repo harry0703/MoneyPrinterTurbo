@@ -1424,6 +1424,92 @@ class TestMaterialTlsVerification(unittest.TestCase):
         )
         self.assertEqual(result, ["/tmp/good.mp4"])
 
+    def _download_in_script_order(self, broken, concurrency=1, audio_duration=18):
+        """Download three keywords with five results each; ``broken`` files fail."""
+        attempted = []
+
+        def fake_search(search_term, minimum_duration, video_aspect):
+            return [
+                material.MaterialInfo(
+                    provider="pexels",
+                    url=f"https://v.example/{search_term}-{n}.mp4",
+                    duration=10,
+                    source_info={"provider": "pexels", "asset_id": f"{search_term}-{n}"},
+                )
+                for n in range(1, 6)
+            ]
+
+        def fake_save_video(video_url, save_dir=""):
+            name = video_url.rsplit("/", 1)[-1].removesuffix(".mp4")
+            attempted.append(name)
+            if name in broken:
+                raise requests.ConnectionError("connection broken")
+            return f"/tmp/{name}.mp4"
+
+        with (
+            patch.dict(
+                config.app,
+                {"material_directory": "", "material_concurrency": concurrency},
+            ),
+            patch.object(pexels, "search_videos_pexels", side_effect=fake_search),
+            patch.object(material, "save_video", side_effect=fake_save_video),
+            patch.object(
+                material.material_cache,
+                "load_material_search_cache",
+                return_value=None,
+            ),
+            patch.object(material.material_cache, "save_material_search_cache"),
+            patch.object(
+                material.task_artifacts, "patch_script_data", return_value=True
+            ),
+        ):
+            result = material.download_videos(
+                task_id="ordered-failed-download",
+                search_terms=["sunrise", "harbor", "market"],
+                source="pexels",
+                audio_duration=audio_duration,
+                max_clip_duration=6,
+                match_script_order=True,
+            )
+        return [os.path.basename(path).removesuffix(".mp4") for path in result], attempted
+
+    def test_script_order_replaces_a_failed_download_in_its_own_slot(self):
+        """
+        One failed download must not move the topic behind the last one of the
+        script, or leave a topic out while another one is shown twice.
+        """
+        for concurrency in (1, 4):
+            for broken, expected in (
+                ({"sunrise-1"}, ["sunrise-2", "harbor-1", "market-1", "sunrise-3"]),
+                ({"harbor-1"}, ["sunrise-1", "harbor-2", "market-1", "sunrise-2"]),
+                (
+                    {"sunrise-1", "sunrise-2", "market-1"},
+                    ["sunrise-3", "harbor-1", "market-2", "sunrise-4"],
+                ),
+            ):
+                with self.subTest(concurrency=concurrency, broken=broken):
+                    result, attempted = self._download_in_script_order(
+                        broken, concurrency
+                    )
+                    self.assertEqual(result, expected)
+                    self.assertEqual(len(attempted), len(set(attempted)))
+
+    def test_script_order_limits_replacements_for_an_unavailable_keyword(self):
+        """
+        A failed download can take minutes to time out. A keyword whose files
+        are all unreachable must not have every result tried before the next
+        round fills the time.
+        """
+        result, attempted = self._download_in_script_order(
+            {f"harbor-{n}" for n in range(1, 6)}, audio_duration=17
+        )
+
+        self.assertEqual(result, ["sunrise-1", "market-1", "sunrise-2"])
+        self.assertEqual(
+            [name for name in attempted if name.startswith("harbor")],
+            ["harbor-1", "harbor-2", "harbor-3"],
+        )
+
     def test_script_order_does_not_skip_unattempted_candidates(self):
         """
         回归：脚本顺序模式下，本轮未被选中的候选不能推进下标。
