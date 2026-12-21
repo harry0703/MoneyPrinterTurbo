@@ -202,6 +202,17 @@
   </tr>
   <tr>
     <td align="center" width="120">
+      <a href="https://a6api.ai/?auth=register&amp;aff=EgM2"><img src="docs/sponsors/a6api-logo.webp" alt="A6API" width="64"></a>
+    </td>
+    <td align="left">
+      <a href="https://a6api.ai/?auth=register&amp;aff=EgM2">A6API｜トークンの直接取引・AIモデル料金比較サイト</a> による本プロジェクトへのご支援に感謝します。<br>
+      💰 <strong>提供元が価格を競う卸売市場。</strong>GPT の料金倍率は最低 <strong>0.01 倍</strong>です。<br>
+      🛡️ <strong>偽モデルには 10 倍の補償。</strong>モデルの品質低下やすり替え、トークン数の水増しを厳しくチェックします。<br>
+      ⚡️ <strong>中国国内から直接接続でき、遅延は最短 14 ms。</strong>スマートルーティングで複数の接続先を自動的に切り替えます。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
       <a href="https://reccloud.com?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_logo"><img src="docs/sponsors/reccloud-logo.svg" alt="RecCloud" height="36"></a><br>
       <a href="https://reccloud.com?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_brand">RecCloud</a>
     </td>

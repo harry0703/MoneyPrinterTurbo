@@ -19,6 +19,7 @@ from app.providers.llm.definitions import (
     minimax,
     mimo,
     hiapi,
+    a6api,
     apixo,
     apinebula,
     jalapeno,
@@ -99,6 +100,7 @@ _PROVIDER_ENTRIES = (
     # 聚合与统一接入平台
     (hiapi.PROVIDER, "gateway"),
     (api88.PROVIDER, "gateway"),
+    (a6api.PROVIDER, "gateway"),
     (apixo.PROVIDER, "gateway"),
     (apinebula.PROVIDER, "gateway"),
     (jalapeno.PROVIDER, "gateway"),

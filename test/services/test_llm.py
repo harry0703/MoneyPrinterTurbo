@@ -873,6 +873,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "mimo",
                 "hiapi",
                 "88api",
+                "a6api",
                 "apixo",
                 "apinebula",
                 "jalapeno",
@@ -2233,6 +2234,25 @@ class TestLiteLLMProvider(unittest.TestCase):
             llm._generate_response("Say hello")
 
         self.assertNotIn("default_headers", openai_client.call_args.kwargs)
+
+    def test_a6api_requires_its_own_token_and_preserves_model_case(self):
+        settings = {"llm_provider": "a6api", "openai_api_key": "unrelated-key"}
+        with patch.object(openai_adapter, "generate", return_value="OK") as generate:
+            error = llm._generate_response("生成文案", app_config=settings)
+            self.assertIn("a6api: api_key is not set", error)
+            generate.assert_not_called()
+
+            settings["a6api_api_key"] = "fixture-key"
+            for model in ("", "Vendor/Model-X"):
+                with self.subTest(model=model):
+                    settings["a6api_model_name"] = model
+                    result = llm._generate_response("生成文案", app_config=settings)
+                    self.assertEqual(result, "OK")
+                    arguments = generate.call_args.kwargs
+                    self.assertEqual(arguments["adapter"], "openai_compatible")
+                    self.assertEqual(arguments["api_key"], "fixture-key")
+                    self.assertEqual(arguments["base_url"], "https://a6api666.top/v1")
+                    self.assertEqual(arguments["model_name"], model or "deepseek-v4-flash")
 
     def test_kunavo_uses_its_own_key_and_chat_defaults(self):
         settings = {

@@ -368,6 +368,8 @@
     "llm_provider_tips.hiapi": "##### HiAPI 配置说明\n- **API Key**：在 HiAPI 控制台创建密钥，参见[接入指南]({api_key_url})。\n- **Base Url**：默认 `{default_base_url}`\n- **Model Name**：默认 `{default_model}`，其他模型请查看[文本模型列表]({model_docs_url})。\n\n一个 API Key 即可用 HiAPI 生成脚本、封面和视频素材。",
     "llm_provider_label.88api": "88API",
     "llm_provider_tips.88api": "##### 88API 配置说明\n- **API Key**：登录 [88API 官网]({api_key_url})，在控制台创建令牌，确保所选分组支持目标模型。\n- **Base Url**：默认 `{default_base_url}`\n- **Model Name**：默认 `{default_model}`，也可填写其他支持 Chat Completions 的模型 ID。",
+    "llm_provider_label.a6api": "A6API",
+    "llm_provider_tips.a6api": "##### A6API 配置说明\n- **API Key**：登录 [A6API]({api_key_url})，在控制台的「令牌管理」创建令牌。\n- **Base Url**：默认 `{default_base_url}`\n- **Model Name**：默认 `{default_model}`。可从模型市场复制令牌允许且支持 Chat Completions 的模型 ID，保留原始大小写。\n\n如需固定商家或使用个人路由池，请在 A6API 配置[令牌与模型路由]({model_docs_url})。测试连接和生成内容可能产生费用。",
     "llm_provider_label.modelflare": "Modelflare",
     "llm_provider_tips.modelflare": "##### Modelflare 配置说明\n- **API Key**：通过 [Modelflare 入口]({api_key_url})注册后，在控制台创建密钥\n- **Base Url**：默认 `{default_base_url}`\n- **Model Name**：默认 `{default_model}`；其他模型 ID 请查看[模型与定价]({model_docs_url})\n\nModelflare 由美国 Havenbyte LLC 运营，提供稳定、低成本的 AI API 服务，支持 GPT、Claude、Gemini、Grok 等主流模型及常用兼容协议，并提供 40 多种图像与视频模型，支持中国大陆商务合作。[接入文档](https://docs.modelflare.dev/zh/quickstart/?utm_source=github&utm_campaign=moneyprinterturbo)",
     "llm_provider_label.modelgo": "ModelGo",

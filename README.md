@@ -201,6 +201,17 @@
   </tr>
   <tr>
     <td align="center" width="120">
+      <a href="https://a6api.ai/?auth=register&amp;aff=EgM2"><img src="docs/sponsors/a6api-logo.webp" alt="A6API"></a>
+    </td>
+    <td align="left">
+      感谢 <a href="https://a6api.ai/?auth=register&amp;aff=EgM2">A6API｜AI Token 交易平台 · Token 界的「拼多多」</a> 赞助本项目！<br>
+      🎁 <strong>每天免费用 1000 万 Token</strong>，额度每日自动刷新。每邀请 1 位好友注册，再送 <strong>1000 万 Token</strong>，邀请奖励永不过期！<br>
+      🛒 <strong>万家竞价，一站比价</strong>。GPT 倍率低至 <strong>0.01</strong>。一个 API Key 调用全网模型，智能路由自动挑选又快又省的渠道。<br>
+      🛡️ <strong>保真渠道，假一赔十</strong>。严查模型掺水、假冒模型和 Token 用量虚报，低价也有品质保障。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
       <a href="https://reccloud.cn?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_logo"><img src="docs/sponsors/reccloud-logo.svg" alt="录咖" height="36"></a><br>
       <a href="https://reccloud.cn?utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_brand">录咖 AI</a>
     </td>

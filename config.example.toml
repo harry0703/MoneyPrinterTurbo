@@ -449,6 +449,12 @@ infistar_video_run_timeout = 1800
 88api_base_url = ""
 88api_model_name = ""
 
+# A6API：在控制台配置令牌和模型路由，详见 https://a6api.cc/#/docs?topic=routing
+# 地址和模型留空时使用 https://a6api666.top/v1 和 deepseek-v4-flash。
+a6api_api_key = ""
+a6api_base_url = ""
+a6api_model_name = ""
+
 # HiAPI：https://hiapi.ai/en/docs
 # LLM 地址和模型留空时使用 https://api.hiapi.sh/v1 和 deepseek-v4-flash。
 hiapi_api_key = ""
