@@ -819,6 +819,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(hopscotch.requires_api_key)
         self.assertEqual(hopscotch.api_key_url, "https://platform.hopscotchlabs.ai/keys")
         self.assertEqual(hopscotch.model_docs_url, "https://hopscotchlabs.ai/models")
+        bullmodel = get_llm_provider("bullmodel")
+        self.assertEqual(bullmodel.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(bullmodel.default_base_url, "https://api.bullmodel.com/v1")
+        self.assertEqual(bullmodel.adapter, "openai_compatible")
+        self.assertTrue(bullmodel.requires_api_key)
+        self.assertEqual(bullmodel.api_key_url, "https://www.bullmodel.com/console/")
+        self.assertEqual(bullmodel.model_docs_url, "https://www.bullmodel.com/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -915,6 +922,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "fluence",
                 "atlara",
                 "hopscotch",
+                "bullmodel",
                 "ollama",
                 "claude_code",
                 "oneapi",
