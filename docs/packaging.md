@@ -36,7 +36,7 @@ mpt cli --help
 在同一个终端中检查上一步生成的 wheel 和 sdist：
 
 ```sh
-uvx twine check --strict "$dist_dir"/*.whl "$dist_dir"/*.tar.gz
+uvx twine@7.0.0 check --strict "$dist_dir"/*.whl "$dist_dir"/*.tar.gz
 ```
 
 检查 PyPI 说明页、发行包元数据和依赖可安装性，并在新虚拟环境中完成视频生成。
