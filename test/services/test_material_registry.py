@@ -25,12 +25,12 @@ def test_registry_preserves_existing_sources_and_ui_order():
             "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed", "muapi", "useapi",
         ),
         "ai_image": ("openai_image", "codex_image", "useapi_image"),
-        "local": ("local",),
+        "local": ("local", "episodes"),
     }
-    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 19
+    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 20
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
-    assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
-    assert MATERIAL_DOWNLOAD_SOURCES == SUPPORTED_VIDEO_SOURCES - {"local", "loomloom"}
+    assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom", "episodes"}
+    assert MATERIAL_DOWNLOAD_SOURCES == SUPPORTED_VIDEO_SOURCES - {"local", "episodes", "loomloom"}
     labels = material_provider_labels(lambda _: "")
     assert set(labels) == SUPPORTED_VIDEO_SOURCES
     assert len(set(labels.values())) == len(labels)
@@ -40,7 +40,7 @@ def test_registry_preserves_existing_sources_and_ui_order():
     assert labels["codex_image"] == "OpenAI Codex Images"
 
 
-@pytest.mark.parametrize("source", ["unknown-provider", "", None, "local", "loomloom"])
+@pytest.mark.parametrize("source", ["unknown-provider", "", None, "local", "episodes", "loomloom"])
 def test_downloader_never_falls_back_to_stock_for_unsupported_source(source):
     with (
         patch.object(pexels, "search_videos_pexels") as pexels_search,

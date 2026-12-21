@@ -23,6 +23,7 @@ from webui.features.material.video_providers import (
     render_modelflare_model_selector,
     sync_jalapeno_charge_confirmation,
 )
+from webui.features.material.episodes import render_episode_downloads
 from webui.settings.material import OFOX_REFERRAL_URL
 from webui.settings.material_video import useapi_selected_image_model, useapi_selected_model
 
@@ -186,6 +187,8 @@ def render_video_settings(
                 st.caption(tr("useapi.net Nano Banana Images Help"))
             if params.video_source == "local":
                 uploaded_files = render_local_material_upload(tr=tr)
+            if params.video_source == "episodes":
+                render_episode_downloads(tr=tr)
 
             # 文案顺序匹配会从关键词生成到最终合成全程保持叙事顺序，因此开启时
             # 顺序拼接是唯一符合实际执行逻辑的选项。同步控件值可避免界面仍显示

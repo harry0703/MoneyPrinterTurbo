@@ -252,9 +252,11 @@ def prepare_generation_inputs(
     ):
         raise GenerationAdmissionError(tr("ElevenLabs API Key Required"))
 
-    if params.video_source == "local" and not has_local_materials:
+    if params.video_source in {"local", "episodes"} and not has_local_materials:
         # 本地素材为空时继续执行会先产生 TTS/字幕，最后才在素材预处理阶段失败。
         # 在任务启动前拦截，可以避免无意义的 API 调用和中间文件。
+        if params.video_source == "episodes":
+            raise GenerationAdmissionError(tr("Download Episodes First"))
         raise GenerationAdmissionError(tr("Please Upload Local Materials First"))
 
     if voice_mode == VOICE_MODE_UPLOAD and not has_custom_audio:

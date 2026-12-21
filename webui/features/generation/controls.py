@@ -43,7 +43,9 @@ def render_generation_controls(
         "task_restore_upload_requirements", {}
     )
     has_local_materials = bool(
-        uploaded_files or st.session_state.get("local_video_materials", [])
+        uploaded_files
+        or st.session_state.get("local_video_materials", [])
+        or st.session_state.get("episode_video_materials", [])
     )
     has_custom_audio = bool(uploaded_audio_file)
     unmet_restore_requirements = _get_unmet_restore_upload_requirements(

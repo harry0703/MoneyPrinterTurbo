@@ -42,6 +42,9 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("codex_image", "ai_image", "OpenAI Codex Images", label_key="codex.image.label"),
     MaterialProviderSpec("useapi_image", "ai_image", "useapi.net AI Image", label_key="useapi.net AI Image"),
     MaterialProviderSpec("local", "local", "Local Files", label_key="Local file"),
+    MaterialProviderSpec(
+        "episodes", "local", "Episode Download", label_key="Episode Download", cli_supported=False
+    ),
 )
 
 MATERIAL_PROVIDERS = {spec.provider_id: spec for spec in MATERIAL_PROVIDER_REGISTRY}
@@ -57,7 +60,7 @@ CLI_VIDEO_SOURCES = tuple(
     spec.provider_id for spec in MATERIAL_PROVIDER_REGISTRY if spec.cli_supported
 )
 # These two sources use separate task workflows rather than the material downloader.
-MATERIAL_DOWNLOAD_SOURCES = SUPPORTED_VIDEO_SOURCES - {"local", "loomloom"}
+MATERIAL_DOWNLOAD_SOURCES = SUPPORTED_VIDEO_SOURCES - {"local", "episodes", "loomloom"}
 
 
 def material_provider_labels(translate):

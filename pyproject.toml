@@ -46,6 +46,7 @@ dependencies = [
     "khatt[video]==0.4.0",
     # WebUI subtitle font metadata (same FreeType dependency as khatt).
     "freetype-py==2.5.1",
+    "yt-dlp>=2026.12.12",
 ]
 
 [project.scripts]

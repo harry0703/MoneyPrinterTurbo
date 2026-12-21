@@ -33,3 +33,5 @@ litellm==1.103.1
 khatt[video]==0.4.0
 # WebUI reads SFNT names using the same FreeType dependency as khatt.
 freetype-py==2.5.1
+# Episode download (playlist/channel -> local videos) in the WebUI.
+yt-dlp>=2026.12.12

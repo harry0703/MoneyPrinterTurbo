@@ -142,6 +142,22 @@ def stage_generation_uploads(
             m.duration = material_entry.get("duration", 0)
             if m.url:
                 params.video_materials.append(m)
+    elif params.video_source == "episodes":
+        # 下载型素材在面板里已经写入 storage/local_videos/episodes，这里只把
+        # 会话中最近一次下载结果转换成任务素材；没有下载结果时阻止提交。
+        episode_materials = st.session_state.get("episode_video_materials", [])
+        if not episode_materials:
+            _remove_active_generation_task(task_id)
+            st.error(tr("Download Episodes First"))
+            st.stop()
+        params.video_materials = []
+        for material_entry in episode_materials:
+            m = MaterialInfo()
+            m.provider = material_entry.get("provider", "local")
+            m.url = material_entry.get("url", "")
+            m.duration = material_entry.get("duration", 0) or 0
+            if m.url:
+                params.video_materials.append(m)
 
     reusable_voice_preview = get_reusable_full_voice_preview(
         params,

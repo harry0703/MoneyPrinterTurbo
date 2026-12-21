@@ -167,6 +167,8 @@ def _apply_restored_params(params, *, tr):
     # 历史任务只保存素材路径，不能保证这些文件在当前环境仍然存在。
     # 同时清空当前页面已缓存的上传素材，避免恢复后误用另一个任务的文件。
     st.session_state["local_video_materials"] = []
+    # 下载型素材同样不能跨任务复用会话状态，恢复后需要重新下载或选择。
+    st.session_state["episode_video_materials"] = []
     st.session_state.pop("custom_audio_file_uploader", None)
     reset_voxcpm_inputs()
     st.session_state.pop("custom_bgm_uploader", None)

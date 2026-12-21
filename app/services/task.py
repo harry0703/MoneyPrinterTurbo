@@ -843,7 +843,7 @@ def get_video_materials(
     codex_image_context: codex_image.CodexImageContext | None = None,
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
 ):
-    if params.video_source == "local":
+    if params.video_source in {"local", "episodes"}:
         logger.info("\n\n## preprocess local materials")
         materials = video.preprocess_video(
             materials=params.video_materials,
@@ -1165,7 +1165,7 @@ def generate_final_videos(
             warnings=warnings,
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
-        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi",
+        "pexels", "pixabay", "coverr", "aigei", "local", "episodes", "modelflare", "hiapi",
     }
     source_usage = {}
     material_selections = []
@@ -1173,7 +1173,7 @@ def generate_final_videos(
     source_groups = (
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
-            and params.video_source not in {"local", "modelflare", "hiapi"})
+            and params.video_source not in {"local", "episodes", "modelflare", "hiapi"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1712,7 +1712,7 @@ def _run_pipeline(
         generation_finished_at=None,
         generation_skipped_stages=[
             stage for stage, skipped in (
-                ("terms", getattr(params, "video_source", None) == "local"),
+                ("terms", getattr(params, "video_source", None) in {"local", "episodes"}),
                 ("subtitle", not getattr(params, "subtitle_enabled", True)),
             ) if skipped
         ],
@@ -1961,7 +1961,10 @@ def _run_pipeline(
     generation_progress.stage("terms")
     # 2. Generate terms
     video_terms = ""
-    if stop_at in {"terms", "materials", "video"} and params.video_source != "local":
+    if (
+        stop_at in {"terms", "materials", "video"}
+        and params.video_source not in {"local", "episodes"}
+    ):
         video_terms = generate_terms(task_id, params, video_script)
         if not video_terms:
             return _mark_task_failed(
