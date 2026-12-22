@@ -7,6 +7,7 @@ import streamlit as st
 from app.config import config
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
+    clipcloud,
     infistar_video,
     jalapeno_video,
     metaso_minimax,
@@ -608,6 +609,41 @@ def _render_modelflare_provider_settings(*, tr):
         _set_runtime_config("app", config_key, value.strip())
 
 
+def _render_clipcloud_provider_settings(app_settings, *, tr):
+    api_key = st.text_input(
+        material_credential_label("ClipCloud API Key", tr=tr),
+        value=str(app_settings.get("clipcloud_api_key", "") or ""),
+        type="password",
+        help=tr("ClipCloud API Key Help"),
+        key="clipcloud_api_key_input",
+        on_change=save_setting_from_widget,
+        args=("app", "clipcloud_api_key", "clipcloud_api_key_input", str.strip),
+    )
+    _set_runtime_config("app", "clipcloud_api_key", api_key.strip())
+    # Resolve labels now: the format function also runs outside the script run,
+    # where translations are not available.
+    labels = {"": tr("ClipCloud Style Auto")}
+    labels.update(
+        {name: f"{name} ({width}x{height})" for name, (width, height) in clipcloud.STYLES.items()}
+    )
+    configured = str(app_settings.get("clipcloud_style", "") or "").strip()
+    if configured not in labels:
+        # Keep an unknown saved style visible instead of silently replacing it.
+        labels[configured] = configured
+        st.error(tr("Unsupported ClipCloud Style").format(style=configured))
+    style = stable_selectbox(
+        tr("ClipCloud Style"),
+        options=list(labels),
+        default_value=configured,
+        key="clipcloud_style_select",
+        format_func=labels.get,
+        help=tr("ClipCloud Style Help"),
+        on_change=save_setting_from_widget,
+        args=("app", "clipcloud_style", localized_widget_key("clipcloud_style_select"), str),
+    )
+    _set_runtime_config("app", "clipcloud_style", style)
+
+
 def _render_useapi_token_input(widget_key, app_settings, *, tr):
     """
     The video and image sections edit one shared token and can be on screen
@@ -755,5 +791,7 @@ def render_material_provider_settings(provider, *, tr):
             ),
         )
         _set_runtime_config("app", "useapi_image_model", useapi_image_model)
+    elif provider == "clipcloud_image":
+        _render_clipcloud_provider_settings(app_settings, tr=tr)
     elif provider in {"codex_image", "openai_image"}:
         render_material_image_settings(provider, app_settings, tr=tr)

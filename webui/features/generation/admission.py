@@ -13,6 +13,7 @@ from app.services import (
 )
 from app.services import bgm as bgm_service, elevenlabs_music as elevenlabs_music_service, sonilo as sonilo_service
 from app.services import useapi_audio, useapi_audio_billing, useapi_music as useapi_music_service
+from app.services import clipcloud
 from webui.features.audio import VOICE_MODE_TTS, VOICE_MODE_UPLOAD
 from webui.features.audio.useapi_charge import (
     MUSIC_CHARGE_KEY, VOICE_CHARGE_KEY, charge_confirmed, music_charge_scope, voice_charge_scope,
@@ -220,6 +221,11 @@ def prepare_generation_inputs(
         useapi.is_enabled(config.snapshot_config_with_pending(config.app))
     ):
         raise GenerationAdmissionError(tr("Please Enter the useapi.net API Token"))
+
+    if params.video_source == "clipcloud_image" and not (
+        clipcloud.is_enabled(config.snapshot_config_with_pending(config.app))
+    ):
+        raise GenerationAdmissionError(tr("Please Enter a ClipCloud Key"))
 
     material_charge_signature = None
     if label := MATERIAL_CHARGE_LABELS.get(params.video_source):

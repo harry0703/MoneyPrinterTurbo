@@ -1196,7 +1196,7 @@ def download_videos(
             source=source,
             endpoint_snapshot=jalapeno_video_endpoint,
         )
-    if source in {"openai_image", "codex_image", "useapi_image"}:
+    if source in {"openai_image", "codex_image", "useapi_image", "clipcloud_image"}:
         # 与 WaveSpeed 相同的按需付费语义：文生图按张计费，逐段生成、凑够
         # 所需时长立即停止。生成结果是一次性的本地图片文件，也不参与 24
         # 小时搜索缓存——缓存会让不同任务反复拿到同一张图。
@@ -1210,6 +1210,12 @@ def download_videos(
         elif source == "useapi_image":
             image_options = {
                 "image_generator": image.generate_images_useapi,
+                "provider": source,
+            }
+        elif source == "clipcloud_image":
+            image.log_clipcloud_price(video_aspect)
+            image_options = {
+                "image_generator": image.generate_images_clipcloud,
                 "provider": source,
             }
         return _download_videos_openai_image_on_demand(

@@ -274,6 +274,7 @@
 - [x] 支持通过 [ImagineArt](https://platform.imagine.art/docs) 用一个 API Key 调用 Seedance、Kling、MiniMax H3 Turbo、Happy Wan 等文生视频模型。
 - [x] 支持通过 [OpenAI 兼容文生图](https://platform.openai.com/docs/guides/image-generation) 接入云端服务、自定义图片网关或配套的 [本地 SDXL 图片服务](docs/local-image-server/README.md)。本地及生成图片均可保持静止或添加缓慢缩放效果。
 - [x] 支持通过 [OpenAI - Codex 生图](docs/codex-provider.md) 生成图片，可复用 ChatGPT 登录并单独选择生图模型。账号及所选模型需具备生图权限。
+- [x] 支持通过 [ClipCloud](https://clipcloud.cliplabs.top/) 为每个脚本片段生成一张 AI 图片，提供 35 种风格。每个 Key 每天可免费生成 25 张，之后每张 $0.0005 起。
 - [x] 支持调整片段时长、播放速度和转场，选择裁剪填满或留边适配，以及随机或顺序匹配素材。
 - [x] 支持通过 [TwelveLabs](https://playground.twelvelabs.io/) 按视频主题重排素材搜索词。
 

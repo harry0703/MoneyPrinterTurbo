@@ -312,6 +312,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         exclude=True,
         description="Allow Aigei to charge copper coins for this task's video downloads.",
     )
+    confirm_clipcloud_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow ClipCloud to create paid images for this request.",
+    )
     confirm_modelflare_charge: StrictBool = Field(
         default=False,
         exclude=True,

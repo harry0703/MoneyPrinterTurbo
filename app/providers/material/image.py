@@ -20,7 +20,7 @@ from app.providers.material.common import (
     _redact_secret,
     get_api_key,
 )
-from app.services import codex_image, generation_progress, useapi
+from app.services import clipcloud, codex_image, generation_progress, useapi
 from app.utils import utils
 from app.utils.request_logging import trace_http_call
 
@@ -39,6 +39,14 @@ class OpenAIImageUnconfirmedError(OpenAIImagePaidResultError):
 
 class UseAPIImageMaterialError(OpenAIImagePaidResultError):
     """Stop the useapi.net image loop; keeps the job ID when one is known."""
+
+    def __init__(self, message: str, task_id: str = ""):
+        super().__init__(message)
+        self.task_id = task_id
+
+
+class ClipCloudImageMaterialError(OpenAIImagePaidResultError):
+    """Stop the ClipCloud image loop; keeps the creation ID when one is known."""
 
     def __init__(self, message: str, task_id: str = ""):
         super().__init__(message)
@@ -605,3 +613,58 @@ def generate_images_useapi(
         "rendition": {"id": job_id or None, "width": width, "height": height},
     }
     return [item]
+
+
+def generate_images_clipcloud(
+    search_term: str,
+    minimum_duration: int,
+    video_aspect: VideoAspect = VideoAspect.portrait,
+    save_dir: str = "",
+) -> List[MaterialInfo]:
+    """Generate one ClipCloud image for a script segment.
+
+    An image blocked by the content filter (not charged) returns an empty list
+    so the next segment is tried. Errors that would repeat for every segment,
+    or leave a paid generation in an unknown state, stop the loop.
+    """
+    aspect = VideoAspect(video_aspect)
+    try:
+        image_bytes, creation_id = clipcloud.generate_image(search_term, aspect)
+    except clipcloud.ClipCloudError as exc:
+        raise ClipCloudImageMaterialError(str(exc), task_id=exc.task_id) from exc
+    if image_bytes is None:
+        return []
+    try:
+        image_path, width, height = _save_openai_image_file(image_bytes, save_dir)
+    except _OpenAIImageDecodeError as e:
+        logger.error(
+            "ClipCloud image is not a decodable image, skipping term: "
+            f"term={search_term!r}, error={type(e).__name__}, detail={e}"
+        )
+        return []
+    item = MaterialInfo()
+    item.provider = "clipcloud_image"
+    item.url = image_path
+    item.duration = max(int(minimum_duration), 1)
+    item.source_info = {
+        "provider": "clipcloud_image",
+        "search_term": search_term,
+        "asset_id": creation_id,
+        "rendition": {"id": creation_id or None, "width": width, "height": height},
+    }
+    return [item]
+
+
+def log_clipcloud_price(video_aspect: VideoAspect) -> None:
+    """Log the price of one image before the first paid request (free call)."""
+    try:
+        style = clipcloud.style_for(video_aspect)
+        price = clipcloud.quote_price(style)
+    except clipcloud.ClipCloudError as exc:
+        logger.warning(f"ClipCloud price check failed, generating anyway: {exc}")
+        return
+    free = price["free_images_left"]
+    free_text = "" if free is None else f", free_images_left_today={free}"
+    logger.info(
+        f"ClipCloud price: style={style}, per_image=${price['usd_per_image']:.4f}{free_text}"
+    )

@@ -25,6 +25,7 @@ from app.providers.tts.voices import parse_voice_name
 from app.services import bgm as bgm_service
 from app.services import (
     aigei,
+    clipcloud,
     codex_image,
     codex_oauth,
     elevenlabs_music,
@@ -1011,11 +1012,12 @@ def get_video_materials(
         except image.OpenAIImagePaidResultError as exc:
             # A paid request with an uncertain response, failed result download,
             # or failed local render must stop before another image order.
-            details = (
-                {"error_key": exc.key, "error_params": exc.params}
-                if isinstance(exc, image.CodexImageMaterialError)
-                else None
-            )
+            details = None
+            if isinstance(exc, image.CodexImageMaterialError):
+                details = {"error_key": exc.key, "error_params": exc.params}
+            elif isinstance(exc, image.ClipCloudImageMaterialError) and exc.task_id:
+                # Keep the ID so the user can look the image up later.
+                details = {"clipcloud_creation_id": exc.task_id}
             _mark_task_failed(task_id, "materials", str(exc), details=details)
             return None
         except ofox.OFoxError as exc:
@@ -1918,6 +1920,18 @@ def _run_pipeline(
                 )
             useapi.image_model_id()
         except useapi.UseAPIError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "clipcloud_image":
+        # Check the key and style before the script, voice and subtitles are
+        # generated, so a setup error costs nothing.
+        try:
+            if not clipcloud.is_enabled():
+                raise clipcloud.ClipCloudError(
+                    "ClipCloud image generation requires a ClipCloud API key"
+                )
+            clipcloud.style_for(params.video_aspect)
+        except clipcloud.ClipCloudError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
     if (

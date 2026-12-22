@@ -16,6 +16,7 @@ from webui.core.settings import _set_runtime_config
 from webui.core.widgets import localized_widget_key, save_setting_from_widget, stable_selectbox
 from webui.features.audio import VOICE_MODE_NONE, VOICE_MODE_UPLOAD
 from webui.features.audio.duration import estimate_voiceover_duration_range
+from webui.features.material.clipcloud_price import render_clipcloud_price
 from webui.settings.material_video import useapi_model_label, useapi_selected_image_model, useapi_selected_model
 
 
@@ -27,6 +28,7 @@ MATERIAL_CHARGE_LABELS = {
     "muapi": "MuAPI",
     "useapi": "useapi.net",
     "useapi_image": "useapi.net",
+    "clipcloud_image": "ClipCloud",
 }
 
 
@@ -105,6 +107,8 @@ def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
             st.warning(tr("Material Billing Notice Uploaded Audio"))
     else:
         st.warning(tr(f"{label} Billing Notice Without Script").format(**values))
+    if source == "clipcloud_image":
+        render_clipcloud_price(params, settings, tr=tr)
 
     key = material_charge_key(source)
     scope_key = f"{key}_scope"
