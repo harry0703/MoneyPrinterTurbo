@@ -1411,8 +1411,7 @@ class TestVoiceService(unittest.TestCase):
         self.assertEqual(
             utils.split_string_by_punctuations(text),
             [
-                "The U.S",
-                "economy grew",
+                "The U.S. economy grew",
                 "Visit example.com for the details",
                 "e.g. the prices",
             ],
@@ -1468,7 +1467,14 @@ class TestVoiceService(unittest.TestCase):
         )
 
         self.assertEqual(len(sub_items), len(script_lines))
-        self.assertIn("Smith arrives at 9 a.m", sub_items[-3])
+        self.assertEqual(
+            sub_items,
+            [
+                "1\n00:00:00,000 --> 00:00:01,750\nThe U.S. economy grew last year\n",
+                "2\n00:00:01,800 --> 00:00:03,550\nDr. Smith arrives at 9 a.m. sharp\n",
+                "3\n00:00:03,600 --> 00:00:05,050\nVisit example.com for the details\n",
+            ],
+        )
         self.assertIn("Visit example.com for the details", sub_items[-1])
 
     def test_script_split_keeps_dots_between_letters_and_digits(self):
