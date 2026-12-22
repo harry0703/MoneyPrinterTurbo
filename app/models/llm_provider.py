@@ -64,6 +64,7 @@ from app.providers.llm.definitions import (
     hopscotch,
     beatapi,
     ollama,
+    rapid_mlx,
     claude_code,
     oneapi,
     litellm,
@@ -147,6 +148,7 @@ _PROVIDER_ENTRIES = (
     (beatapi.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
+    (rapid_mlx.PROVIDER, "local"),
     (claude_code.PROVIDER, "account"),
     (oneapi.PROVIDER, "local"),
     (litellm.PROVIDER, "local"),
