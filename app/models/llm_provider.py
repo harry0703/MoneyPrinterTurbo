@@ -62,6 +62,7 @@ from app.providers.llm.definitions import (
     fluence,
     atlara,
     hopscotch,
+    beatapi,
     ollama,
     claude_code,
     oneapi,
@@ -143,6 +144,7 @@ _PROVIDER_ENTRIES = (
     (fluence.PROVIDER, "gateway"),
     (atlara.PROVIDER, "gateway"),
     (hopscotch.PROVIDER, "gateway"),
+    (beatapi.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (claude_code.PROVIDER, "account"),

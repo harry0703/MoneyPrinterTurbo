@@ -736,6 +736,14 @@ atlara_api_key = ""
 atlara_base_url = ""
 atlara_model_name = ""
 
+# BeatAPI, a pay-as-you-go OpenAI-compatible API gateway (one key for GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok and more).
+# API key: https://beatapi.io/dashboard/apikeys
+# Text models and docs: https://docs.beatapi.io/text-api
+# Optional base URLs: https://direct.beatapi.io/v1 (no 100s timeout) or https://api-asia.beatapi.io/v1 (Asia route)
+beatapi_api_key = ""
+beatapi_base_url = ""
+beatapi_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
