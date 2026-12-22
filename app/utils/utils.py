@@ -491,8 +491,8 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             # there showed "No", "Fig" or "Jan" alone as a subtitle.
             txt += char
             continue
-            
-           if (
+
+        if (
              char == "."
              and next_char == " "
              and s[i + 2 : i + 3].islower()
