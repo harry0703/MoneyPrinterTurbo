@@ -321,6 +321,9 @@ _ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IG
 _ABBREVIATION_BEFORE_NUMBER = re.compile(
     r"(?<!\w)(?:No|Fig|Vol|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp)$"
 )
+# Two or more initials before a name, as in "J. K. Rowling" and "George R. R. Martin". One
+# initial is left out: a letter can end a sentence, as in "This is plan B. We go now."
+_INITIALS_BEFORE_NAME = re.compile(r"(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,}(?=[^\W\d_])")
 # The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
 # "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
 _LIST_ITEM_NUMBER = re.compile(
@@ -338,6 +341,17 @@ _BOTH_WAYS_QUOTE_MARKS = "«»“‘"
 _TRACKED_QUOTE_MARKS = frozenset(_QUOTE_OPENERS) | frozenset(_QUOTE_OPENERS.values())
 _SPACES_BEFORE_GUILLEMET = " \u00a0\u202f"
 _SINGLE_CHARACTER_PUNCTUATIONS = frozenset(p for p in const.PUNCTUATIONS if len(p) == 1)
+
+
+def _find_initial_dots(s):
+    """Return the positions of the dots after initials that stand before a name."""
+    return {
+        index
+        for match in _INITIALS_BEFORE_NAME.finditer(s)
+        if all(c.isupper() for c in match.group() + s[match.end()] if c.isalpha())
+        for index in range(match.start(), match.end())
+        if s[index] == "."
+    }
 
 
 def _is_word_character(char):
@@ -414,6 +428,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     # stop split into several lines. A line break ends them.
     open_quotes = {}
     list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
+    initial_dots = _find_initial_dots(s)
     for i in range(len(s)):
         if i < skip_until:
             continue
@@ -460,6 +475,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in list_number_marks:
             # "1. Drink water" stays in one line: a line break there showed "1" alone as a
             # subtitle for a fraction of a second.
+            txt += char
+            continue
+
+        if i in initial_dots:
+            # "J. K. Rowling" stays in one line: a line break after each initial showed "J" and
+            # "K" alone as subtitles for a fraction of a second.
             txt += char
             continue
 
