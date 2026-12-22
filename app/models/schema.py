@@ -327,6 +327,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         exclude=True,
         description="Allow Yir to create paid video generation jobs for this request.",
     )
+    confirm_pixelrouter_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Pixel Router to create paid video generation jobs for this request.",
+    )
     confirm_imagineart_charge: StrictBool = Field(
         default=False,
         exclude=True,

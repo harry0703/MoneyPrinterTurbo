@@ -819,6 +819,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(hopscotch.requires_api_key)
         self.assertEqual(hopscotch.api_key_url, "https://platform.hopscotchlabs.ai/keys")
         self.assertEqual(hopscotch.model_docs_url, "https://hopscotchlabs.ai/models")
+        beatapi = get_llm_provider("beatapi")
+        self.assertEqual(beatapi.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(beatapi.default_base_url, "https://api.beatapi.io/v1")
+        self.assertEqual(beatapi.adapter, "openai_compatible")
+        self.assertTrue(beatapi.requires_api_key)
+        self.assertEqual(beatapi.api_key_url, "https://beatapi.io/dashboard/apikeys")
+        self.assertEqual(beatapi.model_docs_url, "https://docs.beatapi.io/text-api")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -916,6 +923,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "fluence",
                 "atlara",
                 "hopscotch",
+                "beatapi",
                 "ollama",
                 "claude_code",
                 "oneapi",
@@ -1395,6 +1403,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nfluence")
+
+    def test_beatapi_requires_its_own_api_key(self):
+        """BeatAPI 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "beatapi",
+                "beatapi_api_key": "",
+                "beatapi_base_url": "",
+                "beatapi_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_beatapi_uses_default_base_url_and_model_id(self):
+        """BeatAPI 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "beatapi",
+                "beatapi_api_key": "beatapi-test-key",
+                "beatapi_base_url": "",
+                "beatapi_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nbeatapi")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="beatapi-test-key",
+            base_url="https://api.beatapi.io/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-v4.1-flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nbeatapi")
 
     def test_infer_requires_its_own_api_key(self):
         """Infer 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""

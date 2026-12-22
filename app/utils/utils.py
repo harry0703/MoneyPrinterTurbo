@@ -320,6 +320,13 @@ _ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IG
 _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
     r"(?<![\w.])(?:etc|a\.m|p\.m|U\.S|U\.K|U\.N|E\.U)$", re.IGNORECASE
 )
+# Abbreviations that stand before a number, as in "the No. 1 seller", "Fig. 3",
+# "Vol. 2", "pp. 10" and the date "Jan. 5, 2026". They only count before a
+# digit, and apart from "pp." only capitalised, so a sentence can still end
+# with "He said no. 5 people had already left." or "It happened in Jan. Snow fell."
+_ABBREVIATION_BEFORE_NUMBER = re.compile(
+    r"(?<!\w)(?:No|Fig|Vol|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp)$"
+)
 # The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
 # "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
 _LIST_ITEM_NUMBER = re.compile(
@@ -477,7 +484,18 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if (
             char == "."
             and next_char == " "
-            and s[i + 2 : i + 3].islower()
+           and s[i + 2 : i + 3].isdigit()
+            and _ABBREVIATION_BEFORE_NUMBER.search(txt)
+        ):
+            # "No. 1", "Fig. 3" and "Jan. 5" stay in one line: a line break
+            # there showed "No", "Fig" or "Jan" alone as a subtitle.
+            txt += char
+            continue
+            
+           if (
+             char == "."
+             and next_char == " "
+             and s[i + 2 : i + 3].islower()
             and _ABBREVIATION_BEFORE_LOWERCASE.search(txt)
         ):
             # "The U.S. economy grew" and "9 a.m. sharp" stay in one line: a lowercase
@@ -598,6 +616,28 @@ def remove_pause_tags(text: str) -> str:
     return cleaned.strip()
 
 
+# Marks that Edge TTS returns no audio for when they are the whole request, checked with
+# an English and a Chinese voice. It does speak others: "&" is read as "and" / "和".
+_SILENT_MARKS = frozenset(
+    ".,!?;:\"'()[]{}-~|"
+    "。，！？；：、…·•–—"
+    "“”‘’«»（）【】《》「」『』"
+)
+
+
+def _append_speech_segment(segments: list[tuple[str, Any]], text: str) -> None:
+    """
+    Add the text between two pause tags, unless it only has marks TTS is silent for.
+
+    Such text is left over next to a tag, as in "Thanks [pause: 2s]." or
+    "\"Go home [pause: 1s]\"", or is a separator line such as "---". A request for
+    it alone returns no audio, which fails the whole narration.
+    """
+    text = text.strip()
+    if any(char not in _SILENT_MARKS and not char.isspace() for char in text):
+        segments.append(("speech", text))
+
+
 def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
     """
     解析脚本中的文本与停顿标签。
@@ -619,9 +659,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
     for match in PAUSE_TAG_PATTERN.finditer(text):
         start, end = match.span()
         if start > last_idx:
-            speech_text = text[last_idx:start].strip()
-            if speech_text:
-                segments.append(("speech", speech_text))
+            _append_speech_segment(segments, text[last_idx:start])
 
         raw_arg = match.group(1)
         if raw_arg is None or not raw_arg.strip():
@@ -680,9 +718,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
         last_idx = end
 
     if last_idx < len(text):
-        speech_text = text[last_idx:].strip()
-        if speech_text:
-            segments.append(("speech", speech_text))
+        _append_speech_segment(segments, text[last_idx:])
 
     return segments
 

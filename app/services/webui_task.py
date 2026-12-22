@@ -17,7 +17,7 @@ from app.services import state as sm
 from app.services import task as tm
 from app.services import (
     aigei, codex_image, hiapi_video, infistar_video, jalapeno_video,
-    imagineart_video, material_billing, modelflare_video, useapi_audio_billing,
+    imagineart_video, material_billing, modelflare_video, pixelrouter_video, useapi_audio_billing,
     volcengine_seedance, yir_video,
 )
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
@@ -63,7 +63,9 @@ def _submission_signature(
     hiapi_video_settings=None,
     infistar_charge_signature=None, material_charge_signature=None,
     uploaded_audio_digests=None, useapi_audio_charge_signature=None,
-    yir_charge_signature=None, imagineart_charge_signature=None,
+    yir_charge_signature=None,
+    pixelrouter_charge_signature=None,
+    imagineart_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -110,6 +112,8 @@ def _submission_signature(
         payload["hiapi_charge_signature"] = hiapi_video_settings.charge_signature()
     if yir_charge_signature is not None:
         payload["yir_charge_signature"] = yir_charge_signature
+    if pixelrouter_charge_signature is not None:
+        payload["pixelrouter_charge_signature"] = pixelrouter_charge_signature
     if imagineart_charge_signature is not None:
         payload["imagineart_charge_signature"] = imagineart_charge_signature
     if preview and not preview.get("audio_digest"):
@@ -160,6 +164,7 @@ def _run_generation(
     material_charge_signature: str | None = None,
     useapi_audio_charge_signature: str | None = None,
     yir_charge_signature: str | None = None,
+    pixelrouter_charge_signature: str | None = None,
     imagineart_charge_signature: str | None = None,
 ) -> dict:
     """
@@ -235,6 +240,12 @@ def _run_generation(
                     if yir_charge_signature != yir_video.video_settings().charge_signature():
                         raise yir_video.YirVideoError("Yir billing settings changed; confirm the charge again")
                 except yir_video.YirVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if pixelrouter_charge_signature is not None:
+                try:
+                    if pixelrouter_charge_signature != pixelrouter_video.video_settings().charge_signature():
+                        raise pixelrouter_video.PixelRouterVideoError("Pixel Router billing settings changed; confirm the charge again")
+                except pixelrouter_video.PixelRouterVideoError as exc:
                     return tm._mark_task_failed(task_id, "preflight", str(exc))
             if imagineart_charge_signature is not None:
                 try:
@@ -316,6 +327,7 @@ def submit_generation(
     useapi_audio_charge_signature: str | None = None,
     uploaded_audio_digests: dict[str, str] | None = None,
     yir_charge_signature: str | None = None,
+    pixelrouter_charge_signature: str | None = None,
     imagineart_charge_signature: str | None = None,
 ) -> str:
     """
@@ -376,6 +388,7 @@ def submit_generation(
         uploaded_audio_digests,
         useapi_audio_charge_signature,
         yir_charge_signature,
+        pixelrouter_charge_signature,
         imagineart_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
@@ -411,6 +424,8 @@ def submit_generation(
                if hiapi_video_settings is not None else {}),
             **({"yir_charge_signature": yir_charge_signature}
                if yir_charge_signature is not None else {}),
+            **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
+               if pixelrouter_charge_signature is not None else {}),
             **({"imagineart_charge_signature": imagineart_charge_signature}
                if imagineart_charge_signature is not None else {}),
         )
@@ -440,7 +455,9 @@ def _enqueue_generation(
     infistar_charge_signature=None,
     material_charge_signature=None,
     useapi_audio_charge_signature=None,
-    yir_charge_signature=None, imagineart_charge_signature=None,
+    yir_charge_signature=None,
+    pixelrouter_charge_signature=None,
+    imagineart_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -488,6 +505,8 @@ def _enqueue_generation(
                if hiapi_video_settings is not None else {}),
             **({"yir_charge_signature": yir_charge_signature}
                if yir_charge_signature is not None else {}),
+            **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
+               if pixelrouter_charge_signature is not None else {}),
             **({"imagineart_charge_signature": imagineart_charge_signature}
                if imagineart_charge_signature is not None else {}),
         )

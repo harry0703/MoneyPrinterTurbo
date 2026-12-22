@@ -94,7 +94,7 @@ tls_verify = true
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
 # "volcengine_seedance", "ofox", "modelflare", "hiapi", "metaso_minimax", "muapi", "useapi",
-# "yir", "imagineart", "loomloom", "openai_image", "useapi_image", "infistar", "local".
+# "yir", "pixelrouter", "imagineart", "loomloom", "openai_image", "useapi_image", "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
 # "loomloom" is a paid Shengsuan Cloud source and requires explicit
@@ -320,6 +320,14 @@ yir_api_key = ""
 yir_video_model = "bytedance/seedance-2.0-mini"
 yir_video_poll_interval = 5
 yir_video_run_timeout = 1800
+
+# Pixel Router text-to-video. Leave blank to use PIXELROUTER_API_KEY.
+# Sandbox keys return samples. Live jobs cost up to $2 each. Multiple clips
+# may be needed to cover the voiceover. Use --confirm-pixelrouter-charge
+# on the CLI or confirm_pixelrouter_charge=true on the video API.
+# Check dashboard activity after a timeout before starting another job.
+pixelrouter_api_key = ""
+pixelrouter_video_model = "auto"
 
 # ImagineArt generates clips through one async API for many image and video
 # models. Create a key at https://platform.imagine.art (docs and model prices:
@@ -727,6 +735,14 @@ hopscotch_model_name = ""
 atlara_api_key = ""
 atlara_base_url = ""
 atlara_model_name = ""
+
+# BeatAPI, a pay-as-you-go OpenAI-compatible API gateway (one key for GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok and more).
+# API key: https://beatapi.io/dashboard/apikeys
+# Text models and docs: https://docs.beatapi.io/text-api
+# Optional base URLs: https://direct.beatapi.io/v1 (no 100s timeout) or https://api-asia.beatapi.io/v1 (Asia route)
+beatapi_api_key = ""
+beatapi_base_url = ""
+beatapi_model_name = ""
 
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
