@@ -8,7 +8,7 @@ import random
 import tempfile
 import time
 from pathlib import Path
-from typing import Any, Callable, List
+from typing import Any, Callable, Iterable, List
 
 import requests
 from filelock import FileLock
@@ -47,6 +47,8 @@ from app.services import (
     video,
     video_orientation,
     imagineart_video,
+    yir_video,
+    pixelrouter_video,
     volcengine_seedance,
     wikimedia,
     yir_video,
@@ -64,6 +66,10 @@ _AIGEI_DOWNLOAD_LOCK_COUNT = 32
 # Retry an already-paid result, not the generation request itself.
 GENERATED_VIDEO_MAX_DOWNLOAD_RETRIES = 2
 _GENERATED_VIDEO_RETRY_BASE_SECONDS = 1.0
+# In script-order mode, other results of the same keyword to try at once when a
+# download fails. The limit keeps one unreachable file host from holding up the
+# keywords after it; results left over are still used by later rounds.
+_SCRIPT_ORDER_MAX_REPLACEMENTS = 2
 
 
 def _get_material_concurrency() -> int:
@@ -935,55 +941,51 @@ def _merge_wikimedia_images_by_script_order(
             hits = []
         candidate_groups.append(hits)
 
+    # Track the next image candidate per term separately from the filled-slot
+    # counts: existing videos occupy slots but must not skip over image
+    # candidates (e.g. counts [0, 2] previously jumped past term 0's image).
+    image_pos = [0 for _ in search_terms]
     while total_duration <= audio_duration:
-        active = [i for i, group in enumerate(candidate_groups) if term_counts[i] < len(group)]
-        if not active:
+        candidate_indices = [
+            i
+            for i in range(len(search_terms))
+            if image_pos[i] < len(candidate_groups[i])
+        ]
+        if not candidate_indices:
             break
-        next_round = max(term_counts) if term_counts else 0
-        round_indices = [i for i in active if term_counts[i] < next_round]
-        if not round_indices:
-            round_indices = active
-            next_round += 1
-        progress = False
-        for idx in round_indices:
-            if total_duration > audio_duration:
-                break
-            if term_counts[idx] != next_round - 1:
-                continue
-            group = candidate_groups[idx]
-            item = group[term_counts[idx]]
-            term_counts[idx] += 1
-            if item.url in seen_urls:
-                continue
-            seen_urls.add(item.url)
-            img_path = wikimedia.download_image(item.url, image_dir, verify=verify)
-            if not img_path:
-                continue
-            effective_clip_dur = max(1, int(max_clip_duration))
-            try:
-                rendered_mp4 = video.render_image_zoom_video(
-                    img_path, effective_clip_dur, image_motion=motion
-                )
-            except Exception as exc:
-                logger.warning(
-                    "failed to render wikimedia image clip: "
-                    f"image={img_path}, error={type(exc).__name__}, detail={exc}"
-                )
-                continue
-            if not rendered_mp4:
-                continue
-            item.duration = effective_clip_dur
-            rec = _material_source_record(item, rendered_mp4)
-            rec["search_term"] = search_terms[idx]
-            slot_records[idx].append(rec)
-            path_by_name[Path(rendered_mp4).name] = rendered_mp4
-            if on_downloaded is not None:
-                on_downloaded(item)
-            total_duration += _first_clip_duration(item, max_clip_duration, clip_speed)
-            progress = True
-        if not progress:
-            for i in active:
-                term_counts[i] += 1
+        # Fill the earliest gap first; ties keep script order.
+        idx = min(candidate_indices, key=lambda i: (term_counts[i], i))
+        group = candidate_groups[idx]
+        item = group[image_pos[idx]]
+        image_pos[idx] += 1
+        if item.url in seen_urls:
+            continue
+        seen_urls.add(item.url)
+        img_path = wikimedia.download_image(item.url, image_dir, verify=verify)
+        if not img_path:
+            continue
+        effective_clip_dur = max(1, int(max_clip_duration))
+        try:
+            rendered_mp4 = video.render_image_zoom_video(
+                img_path, effective_clip_dur, image_motion=motion
+            )
+        except Exception as exc:
+            logger.warning(
+                "failed to render wikimedia image clip: "
+                f"image={img_path}, error={type(exc).__name__}, detail={exc}"
+            )
+            continue
+        if not rendered_mp4:
+            continue
+        item.duration = effective_clip_dur
+        rec = _material_source_record(item, rendered_mp4)
+        rec["search_term"] = search_terms[idx]
+        slot_records[idx].append(rec)
+        path_by_name[Path(rendered_mp4).name] = rendered_mp4
+        if on_downloaded is not None:
+            on_downloaded(item)
+        term_counts[idx] += 1
+        total_duration += _first_clip_duration(item, max_clip_duration, clip_speed)
 
     ordered_sources: list[dict[str, Any]] = []
     max_len = max((len(items) for items in slot_records), default=0)
@@ -1419,6 +1421,16 @@ def download_videos(
             audio_duration=audio_duration, max_clip_duration=max_clip_duration,
             generate_video=partial(yir_video.generate_video, settings=yir_video.video_settings()),
             error_type=yir_video.YirVideoError, label="Yir",
+            clip_speed=clip_speed,
+        )
+    if source == "pixelrouter":
+        # 本地可发现的提示词错误要在第一段付费提交之前处理。
+        prompts = [pixelrouter_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(pixelrouter_video.generate_video, settings=pixelrouter_video.video_settings()),
+            error_type=pixelrouter_video.PixelRouterVideoError, label="Pixel Router",
             clip_speed=clip_speed,
         )
     if source == "imagineart":
@@ -2365,6 +2377,10 @@ def _download_videos_by_script_order(
     脚本主题就排不上时间线。这里按关键词分组后轮询下载：
     第 1 轮取每个关键词的第 1 个候选，第 2 轮取每个关键词的第 2 个候选。
     这样在不重写视频合成引擎的前提下，尽量保证素材顺序贴近文案顺序。
+
+    A download that fails is replaced by the next result of the same keyword in
+    the same place. Left to the next round, the replacement would be appended
+    after the last topic of the script.
     """
     logger.info("downloading videos with script-order material matching")
     candidate_groups = []
@@ -2401,7 +2417,15 @@ def _download_videos_by_script_order(
 
     video_paths = []
     material_sources: list[dict[str, Any]] = []
-    on_paid_failure = partial(_persist_interrupted_material_batch, task_id, material_sources)
+    # One round's files by keyword position, so a replacement keeps the place.
+    saved_materials: dict[int, tuple[str, MaterialInfo, str]] = {}
+
+    def on_paid_failure(downloaded: list[tuple[str, MaterialInfo, str]]) -> None:
+        # Files bought earlier in the round are not in material_sources yet.
+        _persist_interrupted_material_batch(
+            task_id, material_sources, [*saved_materials.values(), *downloaded]
+        )
+
     total_duration = 0.0
     on_downloaded = _covered_duration_reporter(
         progress_callback, audio_duration, max_clip_duration, clip_speed
@@ -2411,10 +2435,14 @@ def _download_videos_by_script_order(
     next_candidate_indices = [0] * len(candidate_groups)
     picked_urls = set()
     duration_reached = _aigei_duration_reached if save_paid_material else operator.gt
-    while candidate_groups and not duration_reached(total_duration, audio_duration):
-        round_materials = []
+
+    def next_candidates(
+        group_positions: Iterable[int],
+    ) -> list[tuple[int, str, MaterialInfo]]:
+        candidates = []
         round_urls = set()
-        for group_position, (search_term, term_items) in enumerate(candidate_groups):
+        for group_position in group_positions:
+            search_term, term_items = candidate_groups[group_position]
             # Skip candidates an earlier round or an earlier group of this round took.
             index = next_candidate_indices[group_position]
             while index < len(term_items) and (
@@ -2424,36 +2452,61 @@ def _download_videos_by_script_order(
                 index += 1
             next_candidate_indices[group_position] = index
             if index < len(term_items):
-                round_materials.append((group_position, search_term, term_items[index]))
+                candidates.append((group_position, search_term, term_items[index]))
                 round_urls.add(term_items[index].url)
-        if not round_materials:
+        return candidates
+
+    while candidate_groups and not duration_reached(total_duration, audio_duration):
+        attempts = next_candidates(range(len(candidate_groups)))
+        if not attempts:
             break
 
-        selected_materials = _select_materials_until_duration(
-            materials=[
-                (search_term, item) for _, search_term, item in round_materials
-            ],
-            max_clip_duration=max_clip_duration,
-            audio_duration=audio_duration,
-            current_duration=total_duration,
-            clip_speed=clip_speed,
-            duration_reached=duration_reached,
-        )
-        # _select_materials_until_duration 返回候选列表的前缀子集，
-        # 因此前 len(selected_materials) 个即本轮实际尝试下载的候选，
-        # 只推进这些候选所在分组的下标。
-        for group_position, _, item in round_materials[: len(selected_materials)]:
-            next_candidate_indices[group_position] += 1
-            picked_urls.add(item.url)
+        saved_materials.clear()
+        covered_duration = total_duration
+        replacements_left = _SCRIPT_ORDER_MAX_REPLACEMENTS
+        while attempts and not duration_reached(covered_duration, audio_duration):
+            selected_materials = _select_materials_until_duration(
+                materials=[(search_term, item) for _, search_term, item in attempts],
+                max_clip_duration=max_clip_duration,
+                audio_duration=audio_duration,
+                current_duration=covered_duration,
+                clip_speed=clip_speed,
+                duration_reached=duration_reached,
+            )
+            # _select_materials_until_duration 返回候选列表的前缀子集，
+            # 因此前 len(selected_materials) 个即本轮实际尝试下载的候选，
+            # 只推进这些候选所在分组的下标。
+            attempts = attempts[: len(selected_materials)]
+            for group_position, _, item in attempts:
+                next_candidate_indices[group_position] += 1
+                picked_urls.add(item.url)
 
-        downloaded_materials = _download_materials_in_parallel(
-            materials=selected_materials,
-            material_directory=material_directory,
-            on_downloaded=on_downloaded,
-            save_paid_material=save_paid_material,
-            on_paid_failure=on_paid_failure,
-        )
-        for search_term, item, saved_video_path in downloaded_materials:
+            downloaded_by_url = {
+                downloaded[1].url: downloaded
+                for downloaded in _download_materials_in_parallel(
+                    materials=selected_materials,
+                    material_directory=material_directory,
+                    on_downloaded=on_downloaded,
+                    save_paid_material=save_paid_material,
+                    on_paid_failure=on_paid_failure,
+                )
+            }
+            failed_positions = []
+            for group_position, _, item in attempts:
+                if item.url in downloaded_by_url:
+                    saved_materials[group_position] = downloaded_by_url[item.url]
+                    covered_duration += _first_clip_duration(
+                        item, max_clip_duration, clip_speed
+                    )
+                else:
+                    failed_positions.append(group_position)
+            if not replacements_left:
+                break
+            replacements_left -= 1
+            attempts = next_candidates(failed_positions)
+
+        # 按关键词位置还原顺序，补下载的素材留在原关键词的位置上。
+        for _, (search_term, item, saved_video_path) in sorted(saved_materials.items()):
             try:
                 source_info = (
                     item.source_info if isinstance(item.source_info, dict) else {}
@@ -2479,17 +2532,16 @@ def _download_videos_by_script_order(
                     total_duration += _first_clip_duration(
                         item, max_clip_duration, clip_speed
                     )
-                    if duration_reached(total_duration, audio_duration):
-                        logger.info(
-                            f"total duration of downloaded videos: {round(total_duration, 2)} seconds, skip downloading more"
-                        )
-                        break
             except Exception as e:
                 logger.error(
                     "failed to download ordered material video: "
                     f"provider={item.provider}, error={type(e).__name__}, "
                     f"detail={_redact_request_error(e, item.url)}"
                 )
+        if duration_reached(total_duration, audio_duration):
+            logger.info(
+                f"total duration of downloaded videos: {round(total_duration, 2)} seconds, skip downloading more"
+            )
 
     if fill_wikimedia_images and not duration_reached(total_duration, audio_duration):
         try:
