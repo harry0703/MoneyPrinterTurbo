@@ -45,8 +45,8 @@ _CONNECTION_FAILURE_MARKERS = (
 _BILLING_QUOTA_ERROR_CODES = ("insufficient_user_quota", "enterprise_member_budget_exhausted")
 
 
-class _LLMBillingFailure(str):
-    """保留错误文本的调用约定，同时让脚本生成识别需要调整额度的失败。"""
+class _NonRetryableLLMFailure(str):
+    """保留错误文本的调用约定，同时让脚本生成识别重试无法解决的失败。"""
 
 
 DEFAULT_SCRIPT_SYSTEM_PROMPT = """
@@ -107,6 +107,7 @@ def _generate_response(
     max_retries: int | None = None,
 ) -> str:
     credentials = []
+    provider = None
     try:
         # WebUI 在视频生成期间允许用户准备下一条文案。调用方可以传入提交瞬间
         # 的配置快照，确保模型请求重试期间不会因为后台任务结束并应用新配置，
@@ -251,12 +252,13 @@ def _generate_response(
 
     except Exception as e:
         error_response = f"Error: {sanitize_error_message(e, credentials=credentials)}"
-        # ModelGo 的余额或预算不足返回 402，Modelflare 在 403 中区分额度与权限。
+        # 保留通用余额判断，令牌权限等拒绝原因按各服务商的错误码识别。
         if isinstance(e, APIStatusError) and (
             e.status_code == 402
             or (e.status_code == 403 and e.code in _BILLING_QUOTA_ERROR_CODES)
+            or (provider is not None and (e.status_code, e.code) in provider.non_retryable_errors)
         ):
-            return _LLMBillingFailure(error_response)
+            return _NonRetryableLLMFailure(error_response)
         return error_response
 
 
@@ -433,7 +435,7 @@ def generate_script(
                 response = _generate_response(prompt=prompt)
             else:
                 response = _generate_response(prompt=prompt, app_config=app_config)
-            if isinstance(response, _LLMBillingFailure):
+            if isinstance(response, _NonRetryableLLMFailure):
                 logger.error(f"failed to generate script: {response}")
                 return ""
             if isinstance(response, str) and response.startswith("Error: "):
@@ -503,7 +505,9 @@ def generate_terms(
     app_config=None,
     *,
     keyword_language: Literal["en", "zh"] = "en",
+    split_commas: bool = False,
 ) -> List[str]:
+    """Split English terms for comma-separated fields only; list entries can be paid prompts."""
     video_script = utils.remove_pause_tags(video_script or "").strip()
     if match_script_order:
         goal = (
@@ -630,16 +634,15 @@ def generate_terms(
         # The model may ignore the requested count or return blank strings.
         # Enforce the prompt contract before material providers are contacted;
         # repeated topics remain meaningful in chronological mode.
-        if keyword_language == "zh":
-            # 和任务实际发送的搜索词使用相同分隔规则，再限制条数并校验语言。
-            search_terms = utils.split_comma_separated_terms(
-                ", ".join(search_terms)
-            )[:amount]
-            if not all(map(utils.contains_han, search_terms)):
-                logger.warning("some video search terms did not contain Chinese characters")
-                search_terms = []
+        if keyword_language == "zh" or split_commas:
+            search_terms = utils.split_comma_separated_terms(", ".join(search_terms))[:amount]
         else:
-            search_terms = [term.strip() for term in search_terms if term.strip()][:amount]
+            search_terms = [
+                term.strip() for term in search_terms if utils.split_comma_separated_terms(term)
+            ][:amount]
+        if keyword_language == "zh" and not all(map(utils.contains_han, search_terms)):
+            logger.warning("some video search terms did not contain Chinese characters")
+            search_terms = []
         if search_terms:
             break
         if i < _max_retries - 1:
@@ -926,6 +929,8 @@ def generate_social_metadata(
     """
     platform = _resolve_social_platform(platform)
     language = _normalize_social_language(language)
+    # Pause tags are for the narration. Without an LLM the script is the caption.
+    video_script = utils.remove_pause_tags(video_script or "")
     video_subject = _limit_social_text(
         video_subject, MAX_SOCIAL_SUBJECT_LENGTH, "video_subject"
     )

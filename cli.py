@@ -435,6 +435,10 @@ Batch manifests:
         help="confirm paid Yir video generation for materials or video output",
     )
     material_group.add_argument(
+        "--confirm-pixelrouter-charge", action="store_true",
+        help="confirm paid Pixel Router video generation for materials or video output",
+    )
+    material_group.add_argument(
         "--confirm-imagineart-charge", action="store_true",
         help="confirm paid ImagineArt video generation for materials or video output",
     )
@@ -904,6 +908,9 @@ Batch manifests:
     if (not args.batch_file and args.video_source == "yir"
             and stage_requires_materials and not args.confirm_yir_charge):
         parser.error("--confirm-yir-charge is required with --video-source yir")
+    if (not args.batch_file and args.video_source == "pixelrouter"
+            and stage_requires_materials and not args.confirm_pixelrouter_charge):
+        parser.error("--confirm-pixelrouter-charge is required with --video-source pixelrouter")
     if (not args.batch_file and args.video_source == "imagineart"
             and stage_requires_materials and not args.confirm_imagineart_charge):
         parser.error("--confirm-imagineart-charge is required with --video-source imagineart")
@@ -1321,6 +1328,7 @@ def _validate_batch_task_params(
     infistar_charge_confirmed: bool = False,
     modelflare_charge_confirmed: bool = False,
     yir_charge_confirmed: bool = False,
+    pixelrouter_charge_confirmed: bool = False,
     imagineart_charge_confirmed: bool = False,
     hiapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
@@ -1429,6 +1437,9 @@ def _validate_batch_task_params(
     if (params.video_source == "yir" and stop_at in {"materials", "video"}
             and not yir_charge_confirmed):
         raise ValueError("--confirm-yir-charge is required for Yir video generation")
+    if (params.video_source == "pixelrouter" and stop_at in {"materials", "video"}
+            and not pixelrouter_charge_confirmed):
+        raise ValueError("--confirm-pixelrouter-charge is required for Pixel Router video generation")
     if (params.video_source == "imagineart" and stop_at in {"materials", "video"}
             and not imagineart_charge_confirmed):
         raise ValueError(
@@ -1569,6 +1580,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 infistar_charge_confirmed=args.confirm_infistar_charge,
                 modelflare_charge_confirmed=args.confirm_modelflare_charge,
                 yir_charge_confirmed=args.confirm_yir_charge,
+                pixelrouter_charge_confirmed=args.confirm_pixelrouter_charge,
                 imagineart_charge_confirmed=args.confirm_imagineart_charge,
                 hiapi_charge_confirmed=args.confirm_hiapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,

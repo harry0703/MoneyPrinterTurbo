@@ -767,15 +767,23 @@ def _open_image_clip_with_fallback(image_path: str):
     # CMYK JPEG channels must become RGB; LA must become RGBA so MoviePy
     # creates a proper opacity mask rather than treating alpha as a color band.
     # Bilevel pixels must become byte-range RGB rather than bool values0/1.
+    # PNGs without an alpha channel can mark colors as transparent, as pngquant
+    # output does. MoviePy would show the color stored under those pixels.
     # Ordinary RGB inputs retain the direct path.
     try:
         with Image.open(image_path) as image:
             orientation = image.getexif().get(274, 1)
             image_mode = image.mode
+            has_transparent_colors = "transparency" in image.info
     except Exception:
         orientation = 1
         image_mode = None
-    if orientation in range(2, 9) or image_mode in {"CMYK", "LA", "1", "I;16", "I;16B", "I;16L"}:
+        has_transparent_colors = False
+    if (
+        orientation in range(2, 9)
+        or image_mode in {"CMYK", "LA", "1", "I;16", "I;16B", "I;16L"}
+        or has_transparent_colors
+    ):
         sanitized_path = _sanitize_image_file(image_path)
         return ImageClip(sanitized_path), sanitized_path
 
@@ -788,6 +796,38 @@ def _open_image_clip_with_fallback(image_path: str):
         )
         sanitized_path = _sanitize_image_file(image_path)
         return ImageClip(sanitized_path), sanitized_path
+
+
+def _use_decoded_frame_rate(clip, video_path: str) -> None:
+    """
+    Read variable frame rate footage at the rate FFmpeg decodes it.
+
+    MoviePy finds a frame by its number, counted at the average rate of the
+    file. FFmpeg sends it a constant rate instead, repeating frames where the
+    footage has few. A screen recording with 24.5 fps on average can arrive at
+    60 fps, so it played 2.5 times slower and its end was never shown. PyAV
+    applies FFmpeg's own rule for that rate. It is not always the "tbr" value
+    MoviePy can read, which is 90000 for some files with uneven timestamps.
+    """
+    try:
+        # Imported here like faster-whisper, which installs PyAV: without it,
+        # or for a file it cannot read, the rate MoviePy found is kept.
+        import av
+
+        with av.open(video_path) as container:
+            rate = float(container.streams.best("video").guessed_rate)
+    except Exception as exc:
+        logger.debug(f"keep the average frame rate of {video_path}: {exc}")
+        return
+    reader = getattr(clip, "reader", None)
+    if reader is None or rate <= 0 or rate == reader.fps:
+        return
+    logger.debug(
+        f"variable frame rate video: path={video_path}, "
+        f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
+    )
+    reader.fps = clip.fps = rate
+    reader.n_frames = int(reader.duration * rate)
 
 
 _moviepy_reader_open_lock = threading.Lock()
@@ -824,6 +864,7 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
             f"{video_path}, chars: {len(moviepy_stdout)}"
         )
 
+    _use_decoded_frame_rate(clip, video_path)
     return clip
 
 
@@ -1427,20 +1468,72 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
                 units.append(char)
         return units
 
+    line_start_punctuation = "，。！？；：、,.!?;:)]}）】》」』”’"
+    line_end_punctuation = "([{（【《「『“‘"
+
+    def is_wide(unit):
+        return unicodedata.east_asian_width(unit[0]) in {"W", "F"}
+
+    def unbroken_text_units(line, keep_words=True):
+        # Chinese and Japanese put no spaces around an English word or a number,
+        # as in "去Starbucks买咖啡" and "卖出1,250,000杯". A line may end between any
+        # two of their characters, but not inside the word or the number, before a
+        # closing mark or after an opening mark: "《Starbucks》" is one unit.
+        units = []
+        previous = " "
+        in_word = False
+        for unit in attached_text_units(line):
+            closes = unit[0] in line_start_punctuation
+            is_word = not unit.isspace() and not is_wide(unit)
+            if (
+                not unit.isspace()
+                and not previous.isspace()
+                and (
+                    closes
+                    or previous[0] in line_end_punctuation
+                    or (keep_words and is_word and in_word)
+                )
+            ):
+                units[-1] += unit
+            else:
+                units.append(unit)
+            # The comma in "真好,Starbucks" belongs to the Chinese text before it,
+            # so the word after it is a unit of its own.
+            in_word = is_word and (in_word or not closes)
+            previous = unit
+        return units
+
+    def fitting_text_units(token):
+        # Only a unit that is wider than a whole line is split by character, and
+        # then a mark still stays with the character next to it if they fit.
+        if not any(is_wide(unit) for unit in attached_text_units(token)):
+            return attached_text_units(token)
+        units = []
+        for unit in unbroken_text_units(token):
+            if get_text_size(unit)[0] <= max_width:
+                units.append(unit)
+                continue
+            for part in unbroken_text_units(unit, keep_words=False):
+                if get_text_size(part)[0] <= max_width:
+                    units.append(part)
+                else:
+                    units.extend(attached_text_units(part))
+        return units
+
     def split_long_token(token):
         # 当一个 token 本身就超宽时（常见于中文无空格长句，或英文超长单词），
         # 退化为字符级拆分。关键点是：检测到 candidate 超宽时，先提交上一个
         # 仍然合法的 current，再把当前字符放入下一行，不能把超宽字符塞回上一行。
         lines = []
         current = ""
-        for char in attached_text_units(token):
-            candidate = f"{current}{char}"
+        for unit in fitting_text_units(token):
+            candidate = f"{current}{unit}"
             candidate_width, _ = get_text_size(candidate)
             if candidate_width <= max_width or not current:
                 current = candidate
                 continue
             lines.append(current)
-            current = char
+            current = unit
         if current:
             lines.append(current)
         return lines
@@ -1471,7 +1564,6 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     if current:
         lines.append(current)
 
-    line_start_punctuation = "，。！？；：、,.!?;:)]}）】》」』”’"
     # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整。
     for index in range(1, 1 if shaped else len(lines)):
         # 中文长句按字符拆分时，最后一个句号、逗号等闭合标点可能被单独
@@ -1484,6 +1576,9 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
             continue
 
         previous_units = attached_text_units(lines[index - 1])
+        if any(is_wide(unit) for unit in previous_units):
+            # 中文或日文行末的英文单词、数字要整体移动，不能只移走最后一个字母。
+            previous_units = unbroken_text_units(lines[index - 1])
         if len(previous_units) <= 1:
             continue
         last_unit = previous_units[-1]
