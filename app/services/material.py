@@ -51,7 +51,6 @@ from app.services import (
     pixelrouter_video,
     volcengine_seedance,
     wikimedia,
-    yir_video,
 )
 from app.services.material_billing import coverage_reached
 from app.utils import logging_utils, utils
