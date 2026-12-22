@@ -744,6 +744,14 @@ beatapi_api_key = ""
 beatapi_base_url = ""
 beatapi_model_name = ""
 
+# Sidehop, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, GLM, Qwen, MiniMax, Gemma, gpt-oss and uncensored models).
+# API key: https://sidehop.com/dashboard/keys/
+# Model list and prices: https://sidehop.com/models/
+# Docs: https://sidehop.com/docs/
+sidehop_api_key = ""
+sidehop_base_url = ""
+sidehop_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
