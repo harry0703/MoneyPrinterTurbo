@@ -1564,8 +1564,10 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     if current:
         lines.append(current)
 
-    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整。
-    for index in range(1, 1 if shaped else len(lines)):
+    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整；泰文字母互不
+    # 连写，仍需调整。
+    keep_words = shaped and not subtitle_shaping.is_thai(text)
+    for index in range(1, 1 if keep_words else len(lines)):
         # 中文长句按字符拆分时，最后一个句号、逗号等闭合标点可能被单独
         # 放到下一行，导致字幕背景被异常撑高，视觉上像一个小点掉在正文
         # 下方。这里在不重新设计换行算法的前提下，把上一行最后一个字
@@ -1954,7 +1956,8 @@ def generate_video(
             )
             if shaped:
                 # khatt 让画布容纳全部墨迹（例如高出字体上沿的古兰经停顿符号），
-                # 按上面的公式固定高度可能把它们裁掉，所以先量出自然高度。
+                # 按上面的公式固定高度可能把它们裁掉，所以先量出自然尺寸。逐字换行的
+                # 泰文常常正好占满一行，加上描边会比画布略宽，宽度也按自然尺寸放宽。
                 with subtitle_shaping.text_clip(
                     TextClip,
                     shaped_font=shaped_font,
@@ -1963,10 +1966,10 @@ def generate_video(
                     font_size=params.font_size,
                     stroke_width=params.stroke_width,
                     interline=interline,
-                    size=(size[0], None),
+                    size=(None, None),
                     text_align="center",
                 ) as natural:
-                    size = (size[0], max(size[1], natural.h))
+                    size = (max(size[0], natural.w), max(size[1], natural.h))
             _clip = subtitle_shaping.text_clip(
                 TextClip,
                 shaped_font=shaped_font,
