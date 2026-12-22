@@ -126,6 +126,12 @@ When `SEEDANCE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Seedance clip creates a paid Ark task. Only after the user explicitly
 confirms, rerun with `--confirm-seedance-charge`; never add this flag silently.
 
+When `PIXELROUTER_CHARGE_CONFIRMATION_REQUIRED` is present, explain that
+Pixel Router can charge for multiple generated clips to cover one voiceover.
+Wait for explicit approval before adding `--confirm-pixelrouter-charge`.
+Use `pixelrouter_api_key` in the local configuration or `PIXELROUTER_API_KEY`
+in the environment. Keep the key out of chat and command arguments.
+
 When `WAVESPEED_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated WaveSpeed clip is billed per request by WaveSpeed. Only after the user
 explicitly confirms, rerun with `--confirm-wavespeed-charge`; never add this

@@ -9,7 +9,7 @@ from app.config import config
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
     hiapi_video, imagineart_video, infistar_video, jalapeno_video, material_billing,
-    metaso_minimax, modelflare_video, useapi, voice, yir_video,
+    metaso_minimax, modelflare_video, pixelrouter_video, useapi, voice, yir_video,
 )
 from app.utils import utils
 from webui.core.settings import _set_runtime_config
@@ -40,7 +40,7 @@ def material_charge_scope(signature, params, voice_mode, uploaded_audio_id):
         signature, params.video_aspect, params.video_clip_duration, params.video_count,
         utils.normalize_clip_speed(params.video_clip_speed), params.video_subject,
         params.video_script, str(params.video_terms), voice_mode, params.voice_name,
-        params.voice_rate, uploaded_audio_id,
+        params.voice_rate, uploaded_audio_id, params.match_materials_to_script,
     )
 
 
@@ -79,6 +79,8 @@ def estimate_paid_material_count(params, voice_mode, settings):
 
 
 def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
+    if params.video_source == "pixelrouter":
+        return render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     source = params.video_source
     settings = config.snapshot_config_with_pending(config.app)
     label = MATERIAL_CHARGE_LABELS[source]
@@ -266,6 +268,27 @@ def render_yir_charge_confirmation(params, *, tr):
     st.checkbox(tr("Confirm Yir Charge"), key="yir_confirm_charge")
 
 
+def render_pixelrouter_model_selector(*, tr):
+    configured = pixelrouter_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(pixelrouter_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported Pixel Router text-to-video model"))
+    key = "pixelrouter_video_model_select"
+    model = stable_selectbox(
+        tr("Pixel Router Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: pixelrouter_video.MODELS[value].label if value in pixelrouter_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "pixelrouter_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "pixelrouter_video_model", model)
+    profile = pixelrouter_video.MODELS.get(model, pixelrouter_video.MODELS[pixelrouter_video.DEFAULT_MODEL])
+    st.caption(tr("Pixel Router Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, models_url=pixelrouter_video.MODELS_URL,
+    ))
+    return profile
+
+
 def render_imagineart_model_selector(*, tr):
     configured = imagineart_video.configured_model(config.snapshot_config_with_pending(config.app))
     options = list(imagineart_video.MODELS)
@@ -291,6 +314,23 @@ def render_imagineart_model_selector(*, tr):
 def imagineart_charge_scope(settings, params):
     return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
             params.video_count, params.video_clip_speed)
+
+
+def render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
+    try:
+        settings = pixelrouter_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except pixelrouter_video.PixelRouterVideoError as exc:
+        st.session_state["pixelrouter_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get("pixelrouter_charge_scope") != scope:
+        st.session_state["pixelrouter_confirm_charge"] = False
+        st.session_state["pixelrouter_charge_scope"] = scope
+    st.warning(tr("Pixel Router Video Billing Notice"))
+    st.checkbox(tr("Confirm Pixel Router Charge"), key="pixelrouter_confirm_charge")
 
 
 def render_imagineart_charge_confirmation(params, *, tr):

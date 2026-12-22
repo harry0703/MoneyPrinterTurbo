@@ -271,6 +271,13 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "pixelrouter"
+            and not body.confirm_pixelrouter_charge
+        ):
+            raise ValueError("confirm_pixelrouter_charge must be true with video_source=pixelrouter")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.video_source == "imagineart"
             and not body.confirm_imagineart_charge
         ):

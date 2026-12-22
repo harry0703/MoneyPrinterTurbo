@@ -25,6 +25,7 @@ from app.services import (
     volcengine_seedance,
     imagineart_video,
     yir_video,
+    pixelrouter_video,
 )
 
 
@@ -122,6 +123,7 @@ def configured_material_providers(settings, groups, codex_connected=False):
             "jalapeno": jalapeno_video.is_enabled(settings),
             "modelflare": bool(modelflare_video.get_api_key(settings)),
             "yir": bool(yir_video.get_api_key(settings)),
+            "pixelrouter": bool(pixelrouter_video.get_api_key(settings)),
             "imagineart": bool(imagineart_video.get_api_key(settings)),
             "hiapi": bool(hiapi_video.get_api_key(settings)),
             "muapi": muapi.is_enabled(settings),
