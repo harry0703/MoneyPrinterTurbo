@@ -57,6 +57,8 @@ class LLMProviderSpec:
     service_endpoints: tuple[LLMProviderEndpoint, ...] = ()
     default_service_endpoint_id: str = ""
     international_service_endpoint_id: str = ""
+    # 只有状态码和服务商错误码都匹配时，才停止文案生成层的重试。
+    non_retryable_errors: tuple[tuple[int, str], ...] = ()
 
     @property
     def label_key(self) -> str:

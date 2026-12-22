@@ -32,6 +32,7 @@ SUPPORTED_SOURCES = {
     "pixabay",
     "coverr",
     "aigei",
+    "pixelrouter",
     "wavespeed",
     "volcengine_seedance",
     "ofox",
@@ -549,6 +550,15 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("aigei_api_key")
         if not has_cli_option(cli_args, "--confirm-aigei-charge"):
             missing.append("confirm_aigei_charge")
+    elif source == "pixelrouter":
+        value = (
+            _plain_config_value(text, "pixelrouter_api_key").strip()
+            or os.environ.get("PIXELROUTER_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("pixelrouter_api_key")
+        if not has_cli_option(cli_args, "--confirm-pixelrouter-charge"):
+            missing.append("confirm_pixelrouter_charge")
     elif source == "wavespeed":
         # WaveSpeed 的运行时凭据只来自 wavespeed_api_keys，没有环境变量回退，
         # 这里保持同一口径。按次计费的生成源还必须显式确认收费。
@@ -759,6 +769,10 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("VOLCENGINE_ARK_API_KEY_ENV=MPT_VOLCENGINE_ARK_API_KEY")
     if "confirm_seedance_charge" in missing:
         print("SEEDANCE_CHARGE_CONFIRMATION_REQUIRED=--confirm-seedance-charge")
+    if "pixelrouter_api_key" in missing:
+        print("PIXELROUTER_API_KEY_ENV=PIXELROUTER_API_KEY")
+    if "confirm_pixelrouter_charge" in missing:
+        print("PIXELROUTER_CHARGE_CONFIRMATION_REQUIRED=--confirm-pixelrouter-charge")
     if "confirm_wavespeed_charge" in missing:
         print("WAVESPEED_CHARGE_CONFIRMATION_REQUIRED=--confirm-wavespeed-charge")
     if "aigei_api_key" in missing:

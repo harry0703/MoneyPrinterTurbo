@@ -51,6 +51,7 @@ from app.services import (
     voice,
     imagineart_video,
     yir_video,
+    pixelrouter_video,
 )
 from app.services import upload_post
 from app.services import state as sm
@@ -1071,6 +1072,12 @@ def get_video_materials(
                 details={"yir_job_id": exc.task_id} if exc.task_id else None,
             )
             return None
+        except pixelrouter_video.PixelRouterVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"pixelrouter_job_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except imagineart_video.ImagineArtVideoError as exc:
             _mark_task_failed(
                 task_id, "materials", str(exc),
@@ -1196,7 +1203,7 @@ def generate_final_videos(
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
         "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "yir",
-        "imagineart",
+        "pixelrouter", "imagineart",
     }
     source_usage = {}
     material_selections = []
@@ -1204,7 +1211,7 @@ def generate_final_videos(
     source_groups = (
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
-            and params.video_source not in {"local", "modelflare", "hiapi", "yir", "imagineart"})
+            and params.video_source not in {"local", "modelflare", "hiapi", "yir", "pixelrouter", "imagineart"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1839,6 +1846,11 @@ def _run_pipeline(
             yir_video.video_settings()
         except yir_video.YirVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
+    if stop_at in {"materials", "video"} and params.video_source == "pixelrouter":
+        try:
+            pixelrouter_video.video_settings()
+        except pixelrouter_video.PixelRouterVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
 
     if stop_at in {"materials", "video"} and params.video_source == "imagineart":
         try:
@@ -2109,7 +2121,7 @@ def _run_pipeline(
 
     generation_progress.stage("materials")
     material_audio_duration = audio_duration
-    if params.video_source in {"hiapi", "yir", "imagineart"}:
+    if params.video_source in {"hiapi", "yir", "pixelrouter", "imagineart"}:
         # 任务汇报保留原音频时长契约。付费素材选购使用成片实际读取的时长，避免取整后多买一段。
         measured_duration = voice.get_audio_duration(audio_file)
         if math.isfinite(measured_duration) and measured_duration > 0:

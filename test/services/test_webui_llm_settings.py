@@ -47,6 +47,7 @@ def _make_kimi_poll_due(app):
     ("modelflare", "https://modelflare.dev/v1", "gpt-5.6-sol", "Modelflare 入口"),
     ("hiapi", "https://api.hiapi.sh/v1", "deepseek-v4-flash", "接入指南"),
     ("88api", "https://api.88api.net/v1", "deepseek-v4-flash", "88API 官网"),
+    ("a6api", "https://a6api666.top/v1", "deepseek-v4-flash", "令牌与模型路由"),
     ("modelgo", "https://api.modelgo.ai/v1", "deepseek-flash", "ModelGo 入口"),
 ])
 def test_gateway_settings_defaults_and_connection_button(provider, base_url, model, tip):
@@ -319,7 +320,7 @@ def test_ai_video_settings_prioritize_sponsors_and_own_shengsuan_key():
         assert keys == [
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
             "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed",
-            "muapi", "useapi", "yir", "imagineart",
+            "muapi", "useapi", "yir", "pixelrouter", "imagineart",
         ]
         assert app.session_state["settings_material_providers"]["ai_video"] == "loomloom"
         assert any(
