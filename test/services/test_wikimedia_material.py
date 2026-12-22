@@ -337,6 +337,55 @@ class TestWikimediaCommonsProvider(unittest.TestCase):
         self.assertTrue(any(r.get("license") == "CC0" for r in saved))
         self.assertTrue(any((r.get("rendition") or {}).get("size_bytes") == 1234 for r in saved))
 
+    def test_wikimedia_image_fallback_fills_earliest_gap_six_seconds(self):
+        # logo has one image and no video; recording has two videos (slot
+        # counts start at [0, 2]). With 6s of narration the logo image must
+        # fill the earliest gap instead of being skipped entirely.
+        def fake_search_videos(search_term, minimum_duration, video_aspect, **kwargs):
+            if search_term == "recording":
+                return [
+                    MaterialInfo(provider="wikimedia", url="https://commons/rec1.webm", duration=2.0,
+                                 source_info={"search_term": "recording", "provider": "wikimedia", "asset_id": "v1",
+                                              "license": "CC0", "rendition": {"id": "orig", "width": 1920, "height": 1080, "size_bytes": 999}}),
+                    MaterialInfo(provider="wikimedia", url="https://commons/rec2.webm", duration=2.0,
+                                 source_info={"search_term": "recording", "provider": "wikimedia", "asset_id": "v2",
+                                              "license": "CC0", "rendition": {"id": "orig", "width": 1920, "height": 1080, "size_bytes": 888}}),
+                ]
+            return []
+
+        def fake_search_images(search_term, video_aspect, **kwargs):
+            if search_term == "logo":
+                return [MaterialInfo(provider="wikimedia", url="https://commons/logo.jpg", duration=0,
+                                     source_info={"search_term": "logo", "provider": "wikimedia", "asset_id": "i1",
+                                                  "license": "CC0", "rendition": {"id": "1920w", "width": 1920, "height": 1080, "size_bytes": 1234}})]
+            return []
+
+        with (
+            patch("app.services.material.wikimedia.search_videos", side_effect=fake_search_videos),
+            patch("app.services.material.wikimedia.search_images", side_effect=fake_search_images),
+            patch("app.services.material.wikimedia.download_image", return_value="/tmp/logo.jpg") as mock_download_image,
+            patch("app.services.material.wikimedia.request_headers", return_value={}),
+            patch("app.services.material.save_video", side_effect=["/tmp/recording1.mp4", "/tmp/recording2.mp4"]),
+            patch("app.services.material.video.render_image_zoom_video", return_value="/tmp/logo_rendered.mp4"),
+            patch("app.services.material._get_downloaded_video_duration", return_value=2.0),
+            patch("app.services.material.task_artifacts.patch_script_data") as patch_script,
+        ):
+            paths = material.download_videos(
+                task_id="t1",
+                search_terms=["logo", "recording"],
+                source="wikimedia",
+                video_aspect=VideoAspect.portrait,
+                audio_duration=6.0,
+                max_clip_duration=2,
+                match_script_order=True,
+            )
+
+        self.assertEqual(paths, ["/tmp/logo_rendered.mp4", "/tmp/recording1.mp4", "/tmp/recording2.mp4"])
+        mock_download_image.assert_called_once()
+        self.assertEqual(mock_download_image.call_args.args[0], "https://commons/logo.jpg")
+        saved = patch_script.call_args.kwargs.get("material_sources") or []
+        self.assertEqual([r.get("search_term") for r in saved], ["logo", "recording", "recording"])
+
     def test_search_videos_handles_http_errors_and_bad_json(self):
         for resp in (
             SimpleNamespace(status_code=429, json=lambda: {}),
