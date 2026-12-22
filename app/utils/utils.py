@@ -580,6 +580,28 @@ def remove_pause_tags(text: str) -> str:
     return cleaned.strip()
 
 
+# Marks that Edge TTS returns no audio for when they are the whole request, checked with
+# an English and a Chinese voice. It does speak others: "&" is read as "and" / "和".
+_SILENT_MARKS = frozenset(
+    ".,!?;:\"'()[]{}-~|"
+    "。，！？；：、…·•–—"
+    "“”‘’«»（）【】《》「」『』"
+)
+
+
+def _append_speech_segment(segments: list[tuple[str, Any]], text: str) -> None:
+    """
+    Add the text between two pause tags, unless it only has marks TTS is silent for.
+
+    Such text is left over next to a tag, as in "Thanks [pause: 2s]." or
+    "\"Go home [pause: 1s]\"", or is a separator line such as "---". A request for
+    it alone returns no audio, which fails the whole narration.
+    """
+    text = text.strip()
+    if any(char not in _SILENT_MARKS and not char.isspace() for char in text):
+        segments.append(("speech", text))
+
+
 def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
     """
     解析脚本中的文本与停顿标签。
@@ -601,9 +623,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
     for match in PAUSE_TAG_PATTERN.finditer(text):
         start, end = match.span()
         if start > last_idx:
-            speech_text = text[last_idx:start].strip()
-            if speech_text:
-                segments.append(("speech", speech_text))
+            _append_speech_segment(segments, text[last_idx:start])
 
         raw_arg = match.group(1)
         if raw_arg is None or not raw_arg.strip():
@@ -662,9 +682,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
         last_idx = end
 
     if last_idx < len(text):
-        speech_text = text[last_idx:].strip()
-        if speech_text:
-            segments.append(("speech", speech_text))
+        _append_speech_segment(segments, text[last_idx:])
 
     return segments
 
