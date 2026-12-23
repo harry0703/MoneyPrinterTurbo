@@ -840,6 +840,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(aigrow.requires_api_key)
         self.assertEqual(aigrow.api_key_url, "https://aigrow.gg/dashboard/api")
         self.assertEqual(aigrow.model_docs_url, "https://aigrow.gg/v1/models")
+        bullmodel = get_llm_provider("bullmodel")
+        self.assertEqual(bullmodel.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(bullmodel.default_base_url, "https://api.bullmodel.com/v1")
+        self.assertEqual(bullmodel.adapter, "openai_compatible")
+        self.assertTrue(bullmodel.requires_api_key)
+        self.assertEqual(bullmodel.api_key_url, "https://www.bullmodel.com/console/")
+        self.assertEqual(bullmodel.model_docs_url, "https://www.bullmodel.com/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -940,6 +947,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "beatapi",
                 "sidehop",
                 "aigrow",
+                "bullmodel",
                 "ollama",
                 "claude_code",
                 "oneapi",
