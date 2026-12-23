@@ -131,18 +131,15 @@
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_logo"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
-      <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_brand">RunningHub API</a>
+      <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_logo"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
+      <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_brand">RunningHub API</a>
     </td>
     <td align="left">
-      感谢 <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_thanks">RunningHub API</a> 赞助本项目！<br>
-      • Seedance 满血版 API 接入<strong>全网骨折价</strong>，在线工具低至 <strong>0.15元/秒</strong>，节省 <strong>60%-80%成本</strong>！<br>
-      • 超稳定高并发高<strong>折扣</strong>，随用随充按需弹性付费，不捆绑不排队不抽卡<br>
-      • 无限画布、ComfyUI、Agent 等在线工具从剧本到成片全链路制作<br>
-      • 一站式接入LLM API、多模态API、工作流API、Al应用<br>
-      • 400+ 主流模型（<strong>支持国际版权限</strong>）8000+版本<strong>任选</strong><br>
-      • 数千家企业信赖，<strong>500万C端月活</strong>验证<br>
-      折扣与免费测试可联系 <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>，或<a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_cta">查看模型与接口</a>。
+      感谢 <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_thanks">RunningHub API</a> 赞助！<a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_cta"><strong>免费测试 API</strong></a>【咨询折扣请联系 <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>】<br>
+      🎬 <strong>Seedance 2.6 Flash</strong> 在线生成 720p 视频低至 <strong>0.05&nbsp;元/秒</strong>。<br>
+      🎁 <strong>指定会员优惠</strong>｜Seedance 2.6 720p <strong>0.15&nbsp;元/秒</strong>起，HappyWan <strong>0.09&nbsp;元/秒</strong>起，Kling 4.5 <strong>0.12&nbsp;元/秒</strong>起，PixVerse V7 <strong>0.14&nbsp;元/秒</strong>起。限时加赠指定模型免费生成次数和积分。<br>
+      一个接口调用 <strong>400+ 主流模型、8,000+ 版本</strong>，支持高并发。可接入大模型、多模态和工作流 API，也可用无限画布、ComfyUI 和 Agent 在线制作视频。<br>
+      服务数千家企业，<strong>月活用户达 700 万</strong>。随用随充，按需弹性付费。
     </td>
   </tr>
   <tr>

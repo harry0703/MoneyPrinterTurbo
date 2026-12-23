@@ -132,18 +132,15 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en_logo"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
-      <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en_brand">RunningHub API</a>
+      <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en_logo"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
+      <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en_brand">RunningHub API</a>
     </td>
     <td align="left">
-      Thanks to <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en_thanks">RunningHub API</a> for sponsoring this project!<br>
-      • Access the full-capability Seedance API at discounted rates. Online tools start at <strong>CNY 0.15 per second</strong>, with <strong>60%–80% savings</strong>.<br>
-      • Get reliable access at high concurrency, with discounted pay-as-you-go rates and on-demand top-ups. Access is available without lock-in or queues.<br>
-      • Use the infinite canvas, ComfyUI, and agent tools to take a video from script to final cut.<br>
-      • Access LLM, multimodal, and workflow APIs alongside AI apps in one place.<br>
-      • Choose from <strong>400+ models and 8,000+ versions</strong>, with access to international editions.<br>
-      • Used by thousands of businesses and <strong>5 million monthly active consumer users</strong>.<br>
-      For discounts and free testing, contact <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a> or <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en_cta">browse the models and APIs</a>.
+      Sponsored by <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en_thanks">RunningHub API</a> · <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en_cta"><strong>Free API trial</strong></a> · Discounts via <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a><br>
+      🎬 Generate 720p video online with <strong>Seedance 2.6 Flash</strong> from <strong>CNY 0.05/sec</strong>.<br>
+      🎁 <strong>Member offers</strong> on select plans start at <strong>¥0.15/sec</strong> for Seedance 2.6 (720p), <strong>¥0.09/sec</strong> for HappyWan, <strong>¥0.12/sec</strong> for Kling 4.5 and <strong>¥0.14/sec</strong> for PixVerse V7 (CNY). Get bonus credits and free generations on select models for a limited time.<br>
+      Choose from <strong>400+ models and 8,000+ versions</strong>. Integrate LLM, multimodal and workflow APIs with high concurrency, or create videos online with the infinite canvas, ComfyUI and AI agents.<br>
+      RunningHub serves thousands of businesses and <strong>7 million monthly active users</strong>. Top up anytime and pay only for what you use.
     </td>
   </tr>
   <tr>

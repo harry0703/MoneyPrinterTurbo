@@ -132,18 +132,15 @@
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_logo"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
-      <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_brand">RunningHub API</a>
+      <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_logo"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
+      <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_brand">RunningHub API</a>
     </td>
     <td align="left">
-      本プロジェクトを支援してくださる <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_thanks">RunningHub API</a> に感謝します。<br>
-      • Seedance のフル機能を API から割引料金で利用できます。オンラインツールは <strong>1 秒あたり 0.15 元から</strong>で、<strong>60〜80% のコスト削減</strong>が可能です。<br>
-      • 多数のリクエストを同時に安定して処理できます。割引料金の従量課金制で、必要な分だけチャージできます。長期契約や順番待ちは不要です。<br>
-      • 無限キャンバス、ComfyUI、エージェントなどのツールで、台本から完成動画まで制作できます。<br>
-      • LLM API、マルチモーダル API、ワークフロー API、AI アプリをまとめて利用できます。<br>
-      • 国際版を含む <strong>400 種類以上のモデルと 8,000 以上のバージョン</strong>に対応。<br>
-      • 数千社の企業が利用し、個人向けサービスの<strong>月間アクティブユーザーは 500 万人</strong>です。<br>
-      割引や無料テストについては <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a> にお問い合わせいただくか、<a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_cta">モデルと API</a>をご覧ください。
+      協賛 <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_thanks">RunningHub API</a>｜<a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja_cta"><strong>API 無料体験</strong></a>｜割引のご相談は <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a> まで<br>
+      🎬 <strong>Seedance 2.6 Flash</strong> なら、720p の動画をオンラインで <strong>1 秒あたり 0.05 元</strong>から生成できます。<br>
+      🎁 <strong>対象プランの会員料金</strong>は、1 秒あたり Seedance 2.6（720p）が <strong>0.15 元</strong>、HappyWan が <strong>0.09 元</strong>、Kling 4.5 が <strong>0.12 元</strong>、PixVerse V7 が <strong>0.14 元</strong>から。期間限定で対象モデルの無料生成回数とボーナスポイントも付与されます。<br>
+      <strong>400 種類以上のモデルと 8,000 以上のバージョン</strong>から選べます。LLM、マルチモーダル、ワークフローの各 API は多数の同時リクエストに対応。無限キャンバス、ComfyUI、AI エージェントで台本作成から動画編集まで行えます。<br>
+      数千社が利用し、<strong>月間アクティブユーザーは 700 万人</strong>。必要なときにチャージでき、料金は使った分だけ。
     </td>
   </tr>
   <tr>
