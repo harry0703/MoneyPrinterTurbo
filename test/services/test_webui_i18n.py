@@ -218,6 +218,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.atlara",
         "llm_provider_label.hopscotch",
         "llm_provider_label.beatapi",
+        "llm_provider_label.sidehop",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",
