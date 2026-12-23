@@ -46,7 +46,7 @@ def test_script_split_keeps_a_title_with_the_name_after_it(script, lines):
         # title at the end of the script ends its line too.
         (
             "Visit our new shop on Main St. We open at 9 a.m. every day.",
-            ["Visit our new shop on Main St", "We open at 9 a.m", "every day"],
+            ["Visit our new shop on Main St", "We open at 9 a.m. every day"],
         ),
         (
             "This is the story of Martin Luther King Jr. He changed history.",
@@ -189,8 +189,7 @@ CASES = [
         ],
         [
             ("00:00:00,100 --> 00:00:01,975", "Visit our new shop on Main St"),
-            ("00:00:02,838 --> 00:00:04,175", "We open at 9 a.m"),
-            ("00:00:04,188 --> 00:00:04,888", "every day"),
+            ("00:00:02,838 --> 00:00:04,888", "We open at 9 a.m. every day"),
         ],
     ),
 ]
