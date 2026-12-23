@@ -7,7 +7,7 @@ from app.providers.material import image
 from app.providers.material.common import normalize_api_keys
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
-    aigei, hiapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom,
+    aigei, hiapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom, loopling_video,
     material_billing, metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, muapi, ofox, useapi,
     volcengine_seedance, voice, yir_video,
 )
@@ -231,6 +231,12 @@ def prepare_generation_inputs(
         useapi.is_enabled(config.snapshot_config_with_pending(config.app))
     ):
         raise GenerationAdmissionError(tr("Please Enter the useapi.net API Token"))
+
+    if params.video_source == "loopling":
+        try:
+            loopling_video.video_settings(config.snapshot_config_with_pending(config.app))
+        except loopling_video.LooplingVideoError as exc:
+            raise GenerationAdmissionError(tr(str(exc)))
 
     material_charge_signature = None
     if label := MATERIAL_CHARGE_LABELS.get(params.video_source):

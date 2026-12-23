@@ -294,6 +294,13 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "loopling"
+            and not body.confirm_loopling_charge
+        ):
+            raise ValueError("confirm_loopling_charge must be true with video_source=loopling")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)

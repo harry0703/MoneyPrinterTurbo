@@ -447,6 +447,10 @@ Batch manifests:
         help="confirm paid ImagineArt video generation for materials or video output",
     )
     material_group.add_argument(
+        "--confirm-loopling-charge", action="store_true",
+        help="confirm paid loopling video generation for materials or video output",
+    )
+    material_group.add_argument(
         "--confirm-hiapi-charge", action="store_true",
         help="confirm paid HiAPI video generation for materials or video output",
     )
@@ -921,6 +925,9 @@ Batch manifests:
     if (not args.batch_file and args.video_source == "imagineart"
             and stage_requires_materials and not args.confirm_imagineart_charge):
         parser.error("--confirm-imagineart-charge is required with --video-source imagineart")
+    if (not args.batch_file and args.video_source == "loopling"
+            and stage_requires_materials and not args.confirm_loopling_charge):
+        parser.error("--confirm-loopling-charge is required with --video-source loopling")
     if (not args.batch_file and args.video_source == "hiapi"
             and stage_requires_materials and not args.confirm_hiapi_charge):
         parser.error("--confirm-hiapi-charge is required with --video-source hiapi")
@@ -1338,6 +1345,7 @@ def _validate_batch_task_params(
     pixelrouter_charge_confirmed: bool = False,
     martllm_charge_confirmed: bool = False,
     imagineart_charge_confirmed: bool = False,
+    loopling_charge_confirmed: bool = False,
     hiapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
     useapi_charge_confirmed: bool = False,
@@ -1456,6 +1464,9 @@ def _validate_batch_task_params(
         raise ValueError(
             "--confirm-imagineart-charge is required for ImagineArt video generation"
         )
+    if (params.video_source == "loopling" and stop_at in {"materials", "video"}
+            and not loopling_charge_confirmed):
+        raise ValueError("--confirm-loopling-charge is required for loopling video generation")
     if (params.video_source == "hiapi" and stop_at in {"materials", "video"}
             and not hiapi_charge_confirmed):
         raise ValueError("--confirm-hiapi-charge is required for HiAPI video generation")
@@ -1594,6 +1605,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 pixelrouter_charge_confirmed=args.confirm_pixelrouter_charge,
                 martllm_charge_confirmed=args.confirm_martllm_charge,
                 imagineart_charge_confirmed=args.confirm_imagineart_charge,
+                loopling_charge_confirmed=args.confirm_loopling_charge,
                 hiapi_charge_confirmed=args.confirm_hiapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,
                 useapi_charge_confirmed=args.confirm_useapi_charge,

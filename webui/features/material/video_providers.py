@@ -8,7 +8,7 @@ import streamlit as st
 from app.config import config
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
-    hiapi_video, imagineart_video, infistar_video, jalapeno_video, material_billing,
+    hiapi_video, imagineart_video, infistar_video, jalapeno_video, loopling_video, material_billing,
     metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, useapi, voice, yir_video,
 )
 from app.utils import utils
@@ -27,6 +27,7 @@ MATERIAL_CHARGE_LABELS = {
     "muapi": "MuAPI",
     "useapi": "useapi.net",
     "useapi_image": "useapi.net",
+    "loopling": "loopling",
 }
 
 
@@ -393,6 +394,27 @@ def render_imagineart_charge_confirmation(params, *, tr):
         st.session_state["imagineart_charge_scope"] = scope
     st.warning(tr("ImagineArt Video Billing Notice"))
     st.checkbox(tr("Confirm ImagineArt Charge"), key="imagineart_confirm_charge")
+
+
+def render_loopling_model_selector(*, tr):
+    configured = loopling_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(loopling_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported loopling text-to-video model"))
+    key = "loopling_video_model_select"
+    model = stable_selectbox(
+        tr("loopling Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: loopling_video.MODELS[value].label if value in loopling_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "loopling_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "loopling_video_model", model)
+    profile = loopling_video.MODELS.get(model, loopling_video.MODELS[loopling_video.DEFAULT_MODEL])
+    st.caption(tr("loopling Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, models_url=loopling_video.MODELS_URL,
+    ))
+    return profile
 
 
 def render_modelflare_model_selector(*, tr):

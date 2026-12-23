@@ -23,6 +23,7 @@ from webui.features.material.video_providers import (
     render_modelflare_model_selector,
     render_imagineart_charge_confirmation,
     render_imagineart_model_selector,
+    render_loopling_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
     render_pixelrouter_model_selector,
@@ -177,6 +178,8 @@ def render_video_settings(
                 martllm_profile = render_martllm_model_selector(tr=tr)
             if params.video_source == "imagineart":
                 imagineart_profile = render_imagineart_model_selector(tr=tr)
+            if params.video_source == "loopling":
+                loopling_profile = render_loopling_model_selector(tr=tr)
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
                 video_model, _ = jalapeno_video.video_defaults(source_settings)
@@ -374,6 +377,8 @@ def render_video_settings(
                 video_clip_durations = [martllm_profile.seconds]
             elif params.video_source == "imagineart":
                 video_clip_durations = [imagineart_profile.seconds]
+            elif params.video_source == "loopling":
+                video_clip_durations = [loopling_profile.seconds]
             elif params.video_source == "metaso_minimax":
                 video_clip_durations = list(
                     range(
