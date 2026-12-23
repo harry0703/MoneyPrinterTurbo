@@ -259,8 +259,8 @@ name = "asteroid-filterbanks"
 version = "0.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "torch" },
     { name = "typing-extensions" },
 ]
@@ -733,8 +733,6 @@ name = "contourpy"
 version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.14'",
-    "python_full_version == '3.13.*'",
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
@@ -970,9 +968,13 @@ wheels = [
 name = "ctranslate2"
 version = "4.4.0"
 source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version == '3.12.*'",
+    "python_full_version < '3.12'",
+]
 dependencies = [
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "pyyaml" },
     { name = "setuptools" },
 ]
@@ -985,6 +987,63 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/02/19/99ace6662e0b079db28904a67323c2be4e2f4bfe9ea1e61310d6d53f8c19/ctranslate2-4.4.0-cp312-cp312-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:0658aa1cde18ddb30a1750561a65b3162669a4290ea90c560947cfea3a2dde34", size = 16321841, upload-time = "2024-09-09T10:51:12.878Z" },
     { url = "https://files.pythonhosted.org/packages/ba/dc/2fe22d425e6d3ce574155c0a37217ba53f64958a772e65cb58045fb6728c/ctranslate2-4.4.0-cp312-cp312-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:1656fca5ed866596aea49f045ad7aeb1438ba4d9a56477ae29844672692d5e78", size = 37600163, upload-time = "2024-09-09T10:51:15.584Z" },
     { url = "https://files.pythonhosted.org/packages/77/53/d95bac0fe66051bfe5693efe96189959651dbeb072590ca48199f346b562/ctranslate2-4.4.0-cp312-cp312-win_amd64.whl", hash = "sha256:3b39c69ecd2f3a71de37b0bcc911416d570c47e4456434a961846359df01b0ba", size = 19328235, upload-time = "2024-09-09T10:51:18.319Z" },
+]
+
+[[package]]
+name = "ctranslate2"
+version = "4.9.4"
+source = { registry = "https://pypi.org/simple" }
+resolution-markers = [
+    "python_full_version >= '3.14'",
+    "python_full_version == '3.13.*'",
+]
+dependencies = [
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" } },
+    { name = "pyyaml" },
+]
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e5/d6/0d2d397db59560dd03a94ed103de70cf48436c922bd45d429cadebe64e16/ctranslate2-4.9.4-cp311-cp311-macosx_11_0_arm64.whl", hash = "sha256:c4531b1c5f0e38c050178bb960e4861aee606c4c75f41008fa0681396cfe173c", size = 1703308, upload-time = "2026-12-18T08:48:10.358Z" },
+    { url = "https://files.pythonhosted.org/packages/81/b6/587fd1c722e84ea98d1f2b29f445573ecc0bc16acb0a99817ece1733e89c/ctranslate2-4.9.4-cp311-cp311-macosx_11_0_x86_64.whl", hash = "sha256:3d4fafda2f372cd8ca316df237026d0f17bcdb67237464cb1a4d65c2cf6c145b", size = 12229070, upload-time = "2026-12-18T08:48:12.228Z" },
+    { url = "https://files.pythonhosted.org/packages/12/bc/64f48a432a47caab2922af5e340d30664762efe202f05601aad862c278b1/ctranslate2-4.9.4-cp311-cp311-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:aaa11d8cf7d4a057467d0610214a44e0bc6c0c5b78cbcf280ab4cd3057ebc5ec", size = 2161290, upload-time = "2026-12-18T08:48:14.16Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/6c/37eeafeba1d9388b59a0ce7ce8757a1c9245e16460cdf9471b34e64ff612/ctranslate2-4.9.4-cp311-cp311-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8b4d267ebc99bbc44ec52570abbb4886d68c9b5527b40eefbeaa41c2c75591aa", size = 28782993, upload-time = "2026-12-18T08:48:17.006Z" },
+    { url = "https://files.pythonhosted.org/packages/e9/43/f99317f20f99afb3a59f96878987d9ef17693c5e1fbbe98e15cb389785f2/ctranslate2-4.9.4-cp311-cp311-win_amd64.whl", hash = "sha256:db6ab30a7a1e4d89c65d1fb5f47be029e63b362266e1cdc0fc59149ec39cc735", size = 23572255, upload-time = "2026-12-18T08:48:20.961Z" },
+    { url = "https://files.pythonhosted.org/packages/63/fc/ed5707b0c9ef58415fe7218164d0e5a5182ac84b55c5e66deca6fc52abd4/ctranslate2-4.9.4-cp311-cp311-win_arm64.whl", hash = "sha256:a59ca5230710e561df53d5272bed8e05c666086dc1550320fb44889923c013a5", size = 2391552, upload-time = "2026-12-18T08:48:23.618Z" },
+    { url = "https://files.pythonhosted.org/packages/df/97/ac18c73f0a710810146873e8993b65bbbe0968064b0b2ba67baad439185a/ctranslate2-4.9.4-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:88720832699ffd033c552fa1d05cf44b4fd50abc1901f0d876eac69fae1cf724", size = 1703742, upload-time = "2026-12-18T08:48:24.889Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/69/5d777c13f01c6704445654885c62b22f29b8bae990f915cfef47e5b80691/ctranslate2-4.9.4-cp312-cp312-macosx_11_0_x86_64.whl", hash = "sha256:10dda03ce25bf49789e28b85432be115ffb96a4c221c7ee031e6d2ce0871657d", size = 12234136, upload-time = "2026-12-18T08:48:27.378Z" },
+    { url = "https://files.pythonhosted.org/packages/34/2b/2e495972743b7a454104f32e7a0e2ba6bc4491ad2bb66a0cd2d013ef3628/ctranslate2-4.9.4-cp312-cp312-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:bcb78ce92c25336ed21d0bbe6189afcfe1d0000dd9db43535f5f7f62d649327c", size = 2163698, upload-time = "2026-12-18T08:48:29.47Z" },
+    { url = "https://files.pythonhosted.org/packages/af/bf/2e1916033f06b1e5db8f2f2c66b9bbbcd99084dd0dfe3bce65ab1929d22a/ctranslate2-4.9.4-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8bd37fe8d5146685c38b3f09f9d01d4f061096383b3a9f44a7fb8a07d1c78d6c", size = 28791074, upload-time = "2026-12-18T08:48:33.513Z" },
+    { url = "https://files.pythonhosted.org/packages/d4/2b/f2338098f354b32a9bca0992af32c6746975da2f7246b3bcb01fab3aa4f8/ctranslate2-4.9.4-cp312-cp312-win_amd64.whl", hash = "sha256:df1bec3e2f3d675e1e3606bbc6be12f69bfb0c060a9c583227758ad2b364f8b0", size = 23574107, upload-time = "2026-12-18T08:48:37.738Z" },
+    { url = "https://files.pythonhosted.org/packages/a5/27/7a75861c9f829c6dd945a288696e41e57fcfde577f38207f77c5cdb69d1e/ctranslate2-4.9.4-cp312-cp312-win_arm64.whl", hash = "sha256:d56301ea6b3cf7ed76fd134bfef483167e24665b0ef4c6d1e7bb1c7fa152b25a", size = 2392257, upload-time = "2026-12-18T08:48:40.285Z" },
+    { url = "https://files.pythonhosted.org/packages/01/20/50320db9577b390fd7f0e5969fc30fc30383ca59666cc2850e5019a3d0b9/ctranslate2-4.9.4-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:a44cced9024d42147773e873a71ee8bf6c71fe625d894260026a8fc879471359", size = 1703608, upload-time = "2026-12-18T08:48:42.102Z" },
+    { url = "https://files.pythonhosted.org/packages/7f/bb/c02c507531a502d44a56416851004dc2e2aee1644f1eb3f0fdd292145cc2/ctranslate2-4.9.4-cp313-cp313-macosx_11_0_x86_64.whl", hash = "sha256:55daab309e94e24bca2c0a65bdf62c6c6c26730d3d5bf6c06ebdb87fc9b770d1", size = 12234089, upload-time = "2026-12-18T08:48:44.151Z" },
+    { url = "https://files.pythonhosted.org/packages/61/cf/b6d2c12a7a0ed448a0a9efa130b44bfd7b8ab1c9618ed70c472d2a1e712e/ctranslate2-4.9.4-cp313-cp313-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:a1f61e44652bb2c22eb21765f84ce5cd36445edeb067cde37aade33adb2da35b", size = 2164807, upload-time = "2026-12-18T08:48:46.578Z" },
+    { url = "https://files.pythonhosted.org/packages/88/68/006e797506ad96c159deafdd7bbad5c3caa221a458fae256b67b1bfb7b01/ctranslate2-4.9.4-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:79c4756b2b1f53826bdbe869cf2d8747b2a65013ead20e5cb1457e8288cf902e", size = 28793182, upload-time = "2026-12-18T08:48:50.028Z" },
+    { url = "https://files.pythonhosted.org/packages/3e/04/62a3d7fc86f357353e3ff3e63ba22cca380a8fc3c957c912f34aff066bee/ctranslate2-4.9.4-cp313-cp313-win_amd64.whl", hash = "sha256:82be3083f6f54d4c6d1facdb74438e5beb2b15898a5ccff5c8d4269e3515020f", size = 23574222, upload-time = "2026-12-18T08:48:54.656Z" },
+    { url = "https://files.pythonhosted.org/packages/d6/d6/560a646045bafe80563a15b1dc67e05f52a872f00bee805062cd50c448af/ctranslate2-4.9.4-cp313-cp313-win_arm64.whl", hash = "sha256:b8e98ea8af634eea7e348582456c90afb6b1c35a85deabef645f1048c4370ef0", size = 2392220, upload-time = "2026-12-18T08:48:56.86Z" },
+    { url = "https://files.pythonhosted.org/packages/af/25/c3ed0fc82cc2736f4434d51f7a9dd272e59009bdfa8cb3bbbf6e96455bc3/ctranslate2-4.9.4-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:5eef6788f250665c7c0bd2cf16006b739aa21751eac26c8e9711735074aa4c92", size = 1704720, upload-time = "2026-12-18T08:48:58.424Z" },
+    { url = "https://files.pythonhosted.org/packages/22/1e/aa847df8fcde31eb23280200ddd4e0f7b7ed6cf1c6a742bb2901cb3aaaac/ctranslate2-4.9.4-cp314-cp314-macosx_11_0_x86_64.whl", hash = "sha256:3e0a33a26d1639cc9a0cedfa1a41fff13f3ba0a4d7d2b6ec3dbd1900a2b57834", size = 12234255, upload-time = "2026-12-18T08:49:00.358Z" },
+    { url = "https://files.pythonhosted.org/packages/6f/24/bfb24c46334dfbf8ee5ada4682f95095081f0fd0d5491eb96b9cf0efa797/ctranslate2-4.9.4-cp314-cp314-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:9f5232b6b39f8b0615f0972cb1d315eda09d3655a4d138a8d636e552c2352f5d", size = 2168309, upload-time = "2026-12-18T08:49:02.569Z" },
+    { url = "https://files.pythonhosted.org/packages/93/62/3e35378c6a6a7bb87555eceaa8e485dd8705cdaf116c64ac1a971a11c561/ctranslate2-4.9.4-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8274c9c6dc09c34db335873416e0a747c0298c6669ceba415a7232168ef39b6f", size = 28794644, upload-time = "2026-12-18T08:49:05.956Z" },
+    { url = "https://files.pythonhosted.org/packages/58/df/096ae70978b84bfabb85d455dece42cc5d4f3f81814f49bb9be1865025cf/ctranslate2-4.9.4-cp314-cp314-win_amd64.whl", hash = "sha256:caf07d0d429999cf4886668eda2110e32b2f68f3b8dd656132029ff97f9b3633", size = 23855190, upload-time = "2026-12-18T08:49:09.981Z" },
+    { url = "https://files.pythonhosted.org/packages/df/c6/d1893e73d47e893a5d54d237cecbb4e38169afa2b640ab4eec046835ccbe/ctranslate2-4.9.4-cp314-cp314-win_arm64.whl", hash = "sha256:01cfbfdd4e1f724731dadd6b43956f7f685d4ad1a1ccacebefb0bd615b05735c", size = 2469784, upload-time = "2026-12-18T08:49:12.473Z" },
+    { url = "https://files.pythonhosted.org/packages/5f/de/14fa49126d18f52f4bfec31686ae19d035628bd5dd6464ffbadb740144e2/ctranslate2-4.9.4-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:8f7404602cd8d5c2d95233735c9c50369916b08e0ebf7c96dd234aae138861b4", size = 1732914, upload-time = "2026-12-18T08:49:13.733Z" },
+    { url = "https://files.pythonhosted.org/packages/32/3e/662054de3a32af50f73ed4968e3c320322c52315761cde7c25d0f288ec12/ctranslate2-4.9.4-cp314-cp314t-macosx_11_0_x86_64.whl", hash = "sha256:7257de97657ecb15356e7395d228da5f40dc2ad90c3f46f54488ed4e872280d1", size = 12261193, upload-time = "2026-12-18T08:49:15.828Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/d5/1cc235587f11b33909169c089e70fa3424c26818b26320f6062d20efd42b/ctranslate2-4.9.4-cp314-cp314t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:f247704929fc81c18217be7a1780287748445a769a5cd0aec5048dcc5e04ce74", size = 2157373, upload-time = "2026-12-18T08:49:17.971Z" },
+    { url = "https://files.pythonhosted.org/packages/7b/c5/d3f8fc8f6402d9a5fb2ba61253477d04051eaeda2cb5a535ea9081525217/ctranslate2-4.9.4-cp314-cp314t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:6a12ce87288aa58f206f1be344d37bd7d1a9c0d8874f1680164f2cbde0d9c04a", size = 28777824, upload-time = "2026-12-18T08:49:21.062Z" },
+    { url = "https://files.pythonhosted.org/packages/43/6d/e5f81478735b81cbca29a8cebc2460dfc1eeba19fc4b56d6ffd9f7d71307/ctranslate2-4.9.4-cp314-cp314t-win_amd64.whl", hash = "sha256:0aa2de97b4d4d499c640e85b70f1eb451e56e2f610ff8a710946fea9fd7ff717", size = 23883223, upload-time = "2026-12-18T08:49:25.485Z" },
+    { url = "https://files.pythonhosted.org/packages/83/e8/ab13f8d69bae16e375c83ecbc325613d04b407d6b9024620aea4682aeaf5/ctranslate2-4.9.4-cp314-cp314t-win_arm64.whl", hash = "sha256:1ef07ed31e751e8b6208cfc8ffe7cfcbf7b70bb11f91937122ae32d7ed361dd5", size = 2486491, upload-time = "2026-12-18T08:49:28.138Z" },
+    { url = "https://files.pythonhosted.org/packages/f9/fc/e6c5eccfc82077c587537caf1df496f57863f876bb92441ca2aa0669c120/ctranslate2-4.9.4-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:20980f06add54fd3f11ccdf1c2da2330477f0c211fb4f235686bccd77a6cf930", size = 1705364, upload-time = "2026-12-18T08:49:29.612Z" },
+    { url = "https://files.pythonhosted.org/packages/64/7f/21047c9be566d2ac7d197ae402b11117a6c9619606b51eee6d5d3ce60ac6/ctranslate2-4.9.4-cp315-cp315-macosx_11_0_x86_64.whl", hash = "sha256:9193951d4b02a14d76af1216546eeb9d24c18ad9e43b032f9e304675d8f7ef34", size = 12234257, upload-time = "2026-12-18T08:49:31.546Z" },
+    { url = "https://files.pythonhosted.org/packages/2a/b1/6d65e14bba0b838427fcb03ddf252017fb5129591e177cef84936f071075/ctranslate2-4.9.4-cp315-cp315-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:2dd8774bc3dc706b348e008e961cd892d100a9a8ddfc573d79a70fdc1fb5e985", size = 2168873, upload-time = "2026-12-18T08:49:33.842Z" },
+    { url = "https://files.pythonhosted.org/packages/38/53/e90c2cd1d83b459a9635b22b8eec75e2459ff5e37f2a38e20d97ac8e2d4e/ctranslate2-4.9.4-cp315-cp315-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:b1c03faeeadcf09ac35d1ced1f3ca06a925d5f2265eeb101157e7f9f1670378e", size = 28796017, upload-time = "2026-12-18T08:49:36.717Z" },
+    { url = "https://files.pythonhosted.org/packages/98/be/b0b6235cd9f22ce16d816cfc29c7d18e2dabb7b4c93ac884051c6a71dc5e/ctranslate2-4.9.4-cp315-cp315-win_amd64.whl", hash = "sha256:17211ee05b761bd6867038fa15d02e81029635ed738650955627d7c1e2594b52", size = 23855228, upload-time = "2026-12-18T08:49:40.277Z" },
+    { url = "https://files.pythonhosted.org/packages/a3/5a/ab901d2c251607133a60ff1fe36a7c85d37ca9621fc29624f1f7e97752e2/ctranslate2-4.9.4-cp315-cp315-win_arm64.whl", hash = "sha256:a738b1462f5e9035791a5f31e3a28788ea291dbd9769d942f52a16246519fa2b", size = 2469771, upload-time = "2026-12-18T08:49:42.63Z" },
+    { url = "https://files.pythonhosted.org/packages/09/3b/905d0f343ed3e57b7b29488154ea34cecee6582470e901b18b6d0e50770f/ctranslate2-4.9.4-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:16290ee082efb3f46adffa7897f9b0d0f8a08baf1d4fdd8d71f60d03bd33c54f", size = 1733252, upload-time = "2026-12-18T08:49:44.022Z" },
+    { url = "https://files.pythonhosted.org/packages/f4/c3/f830d5fd94516b8f1dbfb3f788d4549a6f89e977c327333a0538f79a46b3/ctranslate2-4.9.4-cp315-cp315t-macosx_11_0_x86_64.whl", hash = "sha256:486b1c8867fea7a419f4a62fae86284da83367a5410635bf366ab6508c8c27e6", size = 12260988, upload-time = "2026-12-18T08:49:45.868Z" },
+    { url = "https://files.pythonhosted.org/packages/74/d2/ae991e87291dda6506da50ed98ec174b9c71f2e07086cda0adc42b5f2318/ctranslate2-4.9.4-cp315-cp315t-manylinux_2_27_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:2ec82af56fb79801238b44f80ecebd4307e7eb0eebf63901172de492367cfcc5", size = 2165803, upload-time = "2026-12-18T08:49:47.871Z" },
+    { url = "https://files.pythonhosted.org/packages/7d/b6/44e7f1a3c683a2c9c5808c73d082f3e73da270f0406b5e57377ba9d037ad/ctranslate2-4.9.4-cp315-cp315t-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:770eeb495a2af7335857bfc6acd0fede9376f9534e8bf027f482e85133f20c81", size = 28785898, upload-time = "2026-12-18T08:49:50.493Z" },
+    { url = "https://files.pythonhosted.org/packages/cb/5e/a1ce9c4ad2f96d8e534e61b07c22b9b070110381c53cec34f9aea69ea5fa/ctranslate2-4.9.4-cp315-cp315t-win_amd64.whl", hash = "sha256:f04a805b34a4c103a5f4df763118c9e3b5cfddd36a5e5159096f3ce519e8c0d6", size = 23883458, upload-time = "2026-12-18T08:49:54.041Z" },
+    { url = "https://files.pythonhosted.org/packages/2e/55/2ebe387cb0a1823aee2e4a6ae95fb2e57310361040e8cb1944f9b3891a6f/ctranslate2-4.9.4-cp315-cp315t-win_arm64.whl", hash = "sha256:4021342aed533d7302b8b3b334fb7afea221ecfebb0083cfdfb932b5190c85e8", size = 2486494, upload-time = "2026-12-18T08:49:56.218Z" },
 ]
 
 [[package]]
@@ -1082,7 +1141,8 @@ version = "1.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "av" },
-    { name = "ctranslate2" },
+    { name = "ctranslate2", version = "4.4.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13'" },
+    { name = "ctranslate2", version = "4.9.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
     { name = "huggingface-hub" },
     { name = "onnxruntime" },
     { name = "tokenizers" },
@@ -2194,13 +2254,13 @@ name = "matplotlib"
 version = "3.11.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "contourpy", version = "1.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "contourpy", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "contourpy", version = "1.3.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "contourpy", version = "1.4.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "cycler" },
     { name = "fonttools" },
     { name = "kiwisolver" },
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "packaging" },
     { name = "pillow" },
     { name = "pyparsing" },
@@ -2340,10 +2400,11 @@ twelvelabs = [
     { name = "twelvelabs" },
 ]
 whisperx = [
-    { name = "matplotlib" },
-    { name = "torch" },
-    { name = "torchaudio" },
-    { name = "whisperx" },
+    { name = "ctranslate2", version = "4.9.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13'" },
+    { name = "matplotlib", marker = "python_full_version < '3.13'" },
+    { name = "torch", marker = "python_full_version < '3.13'" },
+    { name = "torchaudio", marker = "python_full_version < '3.13'" },
+    { name = "whisperx", marker = "python_full_version < '3.13'" },
 ]
 
 [package.dev-dependencies]
@@ -2358,6 +2419,7 @@ requires-dist = [
     { name = "audioop-lts", marker = "python_full_version >= '3.13'", specifier = "==0.2.2" },
     { name = "av", specifier = "<19" },
     { name = "azure-cognitiveservices-speech", specifier = "==1.41.1" },
+    { name = "ctranslate2", marker = "python_full_version >= '3.13' and extra == 'whisperx'", specifier = ">=4.7.1" },
     { name = "dashscope", specifier = "==1.20.14" },
     { name = "edge-tts", specifier = "==7.3.1" },
     { name = "fastapi", specifier = "==0.136.3" },
@@ -2369,7 +2431,7 @@ requires-dist = [
     { name = "khatt", extras = ["video"], specifier = "==0.4.0" },
     { name = "litellm", specifier = "==1.103.1" },
     { name = "loguru", specifier = "==0.7.3" },
-    { name = "matplotlib", marker = "extra == 'whisperx'" },
+    { name = "matplotlib", marker = "python_full_version < '3.13' and extra == 'whisperx'" },
     { name = "moviepy", specifier = "==2.2.1" },
     { name = "openai", specifier = "==2.24.0" },
     { name = "packaging", specifier = "==24.2" },
@@ -2384,11 +2446,11 @@ requires-dist = [
     { name = "streamlit", specifier = "==1.66.1" },
     { name = "streamlit-tour", specifier = "==1.1.0" },
     { name = "toml", specifier = "==0.10.2" },
-    { name = "torch", marker = "extra == 'whisperx'", specifier = "==2.8.0" },
-    { name = "torchaudio", marker = "extra == 'whisperx'", specifier = "==2.8.0" },
+    { name = "torch", marker = "python_full_version < '3.13' and extra == 'whisperx'", specifier = "==2.8.0" },
+    { name = "torchaudio", marker = "python_full_version < '3.13' and extra == 'whisperx'", specifier = "==2.8.0" },
     { name = "twelvelabs", marker = "extra == 'twelvelabs'", specifier = ">=1.2.8" },
     { name = "uvicorn", specifier = "==0.32.1" },
-    { name = "whisperx", marker = "extra == 'whisperx'", specifier = ">=3.3.0" },
+    { name = "whisperx", marker = "python_full_version < '3.13' and extra == 'whisperx'", specifier = ">=3.3.0" },
 ]
 provides-extras = ["twelvelabs", "whisperx"]
 
@@ -2583,8 +2645,6 @@ name = "networkx"
 version = "3.7"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.14'",
-    "python_full_version == '3.13.*'",
     "python_full_version == '3.12.*'",
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/dc/76/3af777226b63a5e64a6b36b1ec5855c14e2b94a37096d4760e595fc43511/networkx-3.7.tar.gz", hash = "sha256:fd77a511bd90f39f3d016351345b52cf5319b813bdca01de3f755d3cca62e96a", size = 1866482, upload-time = "2026-09-21T16:45:16.974Z" }
@@ -2971,8 +3031,8 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alembic" },
     { name = "colorlog" },
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "sqlalchemy" },
@@ -3316,8 +3376,8 @@ name = "pyannote-core"
 version = "6.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "pandas" },
     { name = "sortedcontainers" },
 ]
@@ -3345,15 +3405,15 @@ name = "pyannote-metrics"
 version = "4.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "pandas" },
     { name = "pyannote-core" },
     { name = "pyannote-database" },
-    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5d/a3/e4bf7b5ade8bae051c6a8d5008ea5e9a415ec9c4c0b72889602e5b5d87c8/pyannote_metrics-4.3.0.tar.gz", hash = "sha256:f7ce663ef99740d89430d1e114357d8070255e278cd345c55d215fa884bc26a5", size = 1604106, upload-time = "2026-12-02T14:43:53.371Z" }
 wheels = [
@@ -3370,8 +3430,8 @@ dependencies = [
     { name = "pyannote-core" },
     { name = "pyannote-database" },
     { name = "pyyaml" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "tqdm" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0c/92/92f12076f3aefb346b192c6424067718ca46913d4c059743685dafc96228/pyannote_pipeline-4.1.0.tar.gz", hash = "sha256:b5a7bc909ce6d175a6cf5f860dac6f8ef9d231437b506b0cfaed856bb0c7f325", size = 1108256, upload-time = "2026-10-14T19:38:42.764Z" }
@@ -3829,10 +3889,10 @@ name = "pytorch-metric-learning"
 version = "2.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
-    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
+    { name = "scikit-learn", version = "1.9.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "scikit-learn", version = "1.10.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "torch" },
     { name = "tqdm" },
 ]
@@ -4176,7 +4236,7 @@ name = "ruamel-yaml"
 version = "0.18.17"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ruamel-yaml-clib", marker = "python_full_version < '3.15' and platform_python_implementation == 'CPython'" },
+    { name = "ruamel-yaml-clib", marker = "platform_python_implementation == 'CPython'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/3a/2b/7a1f1ebcd6b3f14febdc003e658778d81e76b40df2267904ee6b13f0c5c6/ruamel_yaml-0.18.17.tar.gz", hash = "sha256:9091cd6e2d93a3a4b157ddb8fabf348c3de7f1fb1381346d985b6b247dcd8d3c", size = 149602, upload-time = "2025-12-17T20:02:55.757Z" }
 wheels = [
@@ -4357,8 +4417,6 @@ name = "scikit-learn"
 version = "1.10.0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.14'",
-    "python_full_version == '3.13.*'",
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
@@ -4487,8 +4545,6 @@ name = "scipy"
 version = "1.18.1"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
-    "python_full_version >= '3.14'",
-    "python_full_version == '3.13.*'",
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
@@ -4670,8 +4726,8 @@ version = "0.14.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cffi" },
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d2/db/949331952a6fb1c5b12e9de80fd08747966c2039d1a61db4764fbd3981c2/soundfile-0.14.0.tar.gz", hash = "sha256:ba1c1a2d618bca5c406647c83b89f07cc8810fa506a50622a6993ba130c1de11", size = 47842, upload-time = "2026-06-06T08:58:47.869Z" }
@@ -4694,12 +4750,12 @@ dependencies = [
     { name = "huggingface-hub" },
     { name = "hyperpyyaml" },
     { name = "joblib" },
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "packaging" },
     { name = "requests" },
-    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "scipy", version = "1.17.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "scipy", version = "1.18.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "sentencepiece" },
     { name = "soundfile" },
     { name = "torch" },
@@ -4883,8 +4939,8 @@ name = "tensorboardx"
 version = "2.6.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "packaging" },
     { name = "protobuf" },
 ]
@@ -5016,8 +5072,8 @@ dependencies = [
     { name = "filelock" },
     { name = "fsspec" },
     { name = "jinja2" },
-    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "nvidia-cublas-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "nvidia-cuda-cupti-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "nvidia-cuda-nvrtc-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
@@ -5032,7 +5088,7 @@ dependencies = [
     { name = "nvidia-nccl-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "nvidia-nvjitlink-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "nvidia-nvtx-cu12", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
-    { name = "setuptools", marker = "python_full_version >= '3.12'" },
+    { name = "setuptools", marker = "python_full_version == '3.12.*'" },
     { name = "sympy" },
     { name = "triton", marker = "platform_machine == 'x86_64' and sys_platform == 'linux'" },
     { name = "typing-extensions" },
@@ -5118,8 +5174,8 @@ version = "1.9.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "lightning-utilities" },
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "packaging" },
     { name = "torch" },
 ]
@@ -5147,8 +5203,8 @@ source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "huggingface-hub" },
     { name = "kernels" },
-    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
-    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "numpy", version = "2.4.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version != '3.12.*'" },
+    { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*'" },
     { name = "packaging" },
     { name = "pyyaml" },
     { name = "regex" },
@@ -5385,7 +5441,7 @@ name = "whisperx"
 version = "3.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "ctranslate2" },
+    { name = "ctranslate2", version = "4.4.0", source = { registry = "https://pypi.org/simple" } },
     { name = "faster-whisper" },
     { name = "nltk" },
     { name = "pandas" },

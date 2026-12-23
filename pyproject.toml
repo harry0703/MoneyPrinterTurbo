@@ -65,16 +65,23 @@ twelvelabs = [
 # Optional WhisperX (https://github.com/m-bain/whisperX) forced alignment,
 # used to tighten faster-whisper's word-level subtitle timestamps. Only
 # loaded when `[whisper].align = true`; install with `uv sync --extra whisperx`.
+# Capped to Python <3.13: whisperx pins ctranslate2<4.5.0, which has no
+# Python 3.13 wheel, and letting that constrain the project's shared
+# ctranslate2 (via faster-whisper) would break 3.13 for everyone.
 whisperx = [
-    "whisperx>=3.3.0",
+    "whisperx>=3.3.0; python_version < '3.13'",
     # whisperx/pyannote don't cap torch, which lets the resolver pick a
     # torch newer than any published matching torchaudio build. Pin both
     # to the same (latest matched) release to avoid that mismatch.
-    "torch==2.8.0",
-    "torchaudio==2.8.0",
+    "torch==2.8.0; python_version < '3.13'",
+    "torchaudio==2.8.0; python_version < '3.13'",
     # pyannote.audio imports matplotlib at module load time without
     # declaring it as a dependency.
-    "matplotlib",
+    "matplotlib; python_version < '3.13'",
+    # On Python 3.13+ (where whisperx isn't installed and can't cap it),
+    # pin ctranslate2 to a version with a cp313 wheel — otherwise the
+    # resolver keeps the same version used on <3.13 branches, which lacks one.
+    "ctranslate2>=4.7.1; python_version >= '3.13'",
 ]
 
 [dependency-groups]
