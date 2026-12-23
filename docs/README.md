@@ -7,6 +7,7 @@ Start with the project README for setup and basic usage: [简体中文](../READM
 - [ChatGPT OAuth provider](chatgpt-provider.md)
 - [OpenAI Codex provider](codex-provider.md)
 - [PixelDojo local image and video materials](pixeldojo.md)
+- [Magic Hour local image and video materials](magic-hour.md)
 - [Docker configuration](docker-config-note.md)
 - [诊断日志 / Diagnostic logging (简体中文)](diagnostic-logging.md)
 - [Editable local video projects](video-projects.md)
