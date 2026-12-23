@@ -62,6 +62,20 @@ Issues = "https://github.com/harry0703/MoneyPrinterTurbo/issues"
 twelvelabs = [
     "twelvelabs>=1.2.8",
 ]
+# Optional WhisperX (https://github.com/m-bain/whisperX) forced alignment,
+# used to tighten faster-whisper's word-level subtitle timestamps. Only
+# loaded when `[whisper].align = true`; install with `uv sync --extra whisperx`.
+whisperx = [
+    "whisperx>=3.3.0",
+    # whisperx/pyannote don't cap torch, which lets the resolver pick a
+    # torch newer than any published matching torchaudio build. Pin both
+    # to the same (latest matched) release to avoid that mismatch.
+    "torch==2.8.0",
+    "torchaudio==2.8.0",
+    # pyannote.audio imports matplotlib at module load time without
+    # declaring it as a dependency.
+    "matplotlib",
+]
 
 [dependency-groups]
 dev = [
