@@ -65,6 +65,7 @@ from app.providers.llm.definitions import (
     beatapi,
     sidehop,
     aigrow,
+    bullmodel,
     ollama,
     claude_code,
     oneapi,
@@ -149,6 +150,7 @@ _PROVIDER_ENTRIES = (
     (beatapi.PROVIDER, "gateway"),
     (sidehop.PROVIDER, "gateway"),
     (aigrow.PROVIDER, "gateway"),
+    (bullmodel.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (claude_code.PROVIDER, "account"),
