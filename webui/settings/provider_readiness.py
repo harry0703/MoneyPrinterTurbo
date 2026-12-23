@@ -24,6 +24,7 @@ from app.services import (
     useapi,
     volcengine_seedance,
     imagineart_video,
+    studiorouter_video,
     yir_video,
     pixelrouter_video,
 )
@@ -125,6 +126,7 @@ def configured_material_providers(settings, groups, codex_connected=False):
             "yir": bool(yir_video.get_api_key(settings)),
             "pixelrouter": bool(pixelrouter_video.get_api_key(settings)),
             "imagineart": bool(imagineart_video.get_api_key(settings)),
+            "studiorouter": bool(studiorouter_video.get_api_key(settings)),
             "hiapi": bool(hiapi_video.get_api_key(settings)),
             "muapi": muapi.is_enabled(settings),
             "useapi": useapi.is_enabled(settings),

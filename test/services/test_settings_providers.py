@@ -32,6 +32,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.delenv("YIR_API_KEY", raising=False)
     monkeypatch.delenv("PIXELROUTER_API_KEY", raising=False)
     monkeypatch.delenv("IMAGINE_API_KEY", raising=False)
+    monkeypatch.delenv("STUDIOROUTER_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
 
     def unexpected_network(*args, **kwargs):
@@ -157,6 +158,7 @@ MATERIAL_VALUES = {
     "yir": {"yir_api_key": "synthetic-key"},
     "pixelrouter": {"pixelrouter_api_key": "synthetic-key"},
     "imagineart": {"imagineart_api_key": "synthetic-key"},
+    "studiorouter": {"studiorouter_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},
