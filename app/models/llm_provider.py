@@ -64,6 +64,7 @@ from app.providers.llm.definitions import (
     hopscotch,
     beatapi,
     sidehop,
+    gutsverse,
     aigrow,
     bullmodel,
     ollama,
@@ -150,6 +151,7 @@ _PROVIDER_ENTRIES = (
     (hopscotch.PROVIDER, "gateway"),
     (beatapi.PROVIDER, "gateway"),
     (sidehop.PROVIDER, "gateway"),
+    (gutsverse.PROVIDER, "gateway"),
     (aigrow.PROVIDER, "gateway"),
     (bullmodel.PROVIDER, "gateway"),
     # 本地部署与通用网关
