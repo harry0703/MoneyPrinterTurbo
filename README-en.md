@@ -575,6 +575,22 @@ run:
 uv run python cli.py --help
 ```
 
+To draft a job bulletin without a language model, specify public search terms
+and a location. This command sends those two fields to Tensorust and stops at
+the script stage. It does not render or publish a video.
+
+```shell
+uv run python cli.py --tensorust-jobs "software engineer" "United States" --stop-at script
+```
+
+Review `result.script` against the source links in `result.job_sample` before
+using it with `--video-script`. The free LinkedIn sample covers up to ten
+listings and may be cached. Check the observation time and allow at least
+15 minutes between scheduled runs. A capped sample includes a separate
+report URL with the search terms and optional paid comparisons. The CLI
+never opens it. Use `--video-language zh` for a Chinese introduction and
+closing. Listing text stays in its original language.
+
 To run several tasks sequentially, pass a UTF-8 JSON array or JSONL manifest. CLI
 options act as defaults, and each object overrides fields from `VideoParams`:
 

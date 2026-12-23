@@ -571,6 +571,18 @@ uv run python cli.py --video-subject "人工智能如何改变日常生活"
 uv run python cli.py --help
 ```
 
+如需生成职位播报文案，可直接提供公开关键词和地点。命令将这两项发送给 Tensorust，
+无需语言模型，仅生成文案，不会渲染或发布视频。
+
+```shell
+uv run python cli.py --tensorust-jobs "software engineer" "United States" --video-language zh --stop-at script
+```
+
+请用 `result.job_sample` 中的职位链接核对 `result.script` 后再通过 `--video-script` 使用。
+免费样本最多包含 10 条 LinkedIn 公开职位，可能来自缓存。请查看采集时间，定时运行建议
+间隔至少 15 分钟。达到上限时，会额外提供包含查询条件的报告链接，网页可选付费比较，
+命令不会自动打开。开场和结尾默认为英文，指定 `zh` 可使用中文，职位内容保持原文。
+
 如需顺序执行多个任务，可通过 `--batch-file` 提供 UTF-8 JSON 数组或 JSONL
 清单。CLI 参数作为全局默认值，每个对象可覆盖 `VideoParams` 字段：
 
