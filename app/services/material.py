@@ -944,7 +944,13 @@ def _merge_wikimedia_images_by_script_order(
     # counts: existing videos occupy slots but must not skip over image
     # candidates (e.g. counts [0, 2] previously jumped past term 0's image).
     image_pos = [0 for _ in search_terms]
-    while total_duration <= audio_duration:
+    # Also keep filling while any term still has no clip at all, even if later
+    # terms already cover the narration: an empty early slot must get its
+    # image chance before extra clips from later terms consume the timeline.
+    while total_duration <= audio_duration or any(
+        term_counts[i] == 0 and image_pos[i] < len(candidate_groups[i])
+        for i in range(len(search_terms))
+    ):
         candidate_indices = [
             i
             for i in range(len(search_terms))
@@ -2542,7 +2548,15 @@ def _download_videos_by_script_order(
                 f"total duration of downloaded videos: {round(total_duration, 2)} seconds, skip downloading more"
             )
 
-    if fill_wikimedia_images and not duration_reached(total_duration, audio_duration):
+    terms_with_material = {
+        str(rec.get("search_term") or "")
+        for rec in material_sources
+        if isinstance(rec, dict)
+    }
+    has_missing_term = any(term not in terms_with_material for term in search_terms)
+    if fill_wikimedia_images and (
+        has_missing_term or not duration_reached(total_duration, audio_duration)
+    ):
         try:
             video_paths[:], material_sources[:], total_duration = _merge_wikimedia_images_by_script_order(
                 search_terms=search_terms,
