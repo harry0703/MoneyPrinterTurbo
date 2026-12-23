@@ -285,6 +285,7 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
             "pixabay",
             "coverr",
             "aigei",
+            "wikimedia",
             "metaso_minimax",
             "ofox",
             "loomloom",
@@ -339,6 +340,7 @@ def test_stock_concurrency_only_appears_for_stock_sources():
             ("pixabay", True),
             ("coverr", True),
             ("aigei", True),
+            ("wikimedia", True),
             ("wavespeed", False),
             ("local", False),
             ("pexels", True),
@@ -399,6 +401,12 @@ def test_material_source_status_refreshes_without_changing_selection_or_order():
         assert harness.calls[-1]["data"]["selectionNote"] == ""
         assert list(options()) == original_order
         assert app.session_state["video_source_select_en"] == "pixabay"
+
+        harness.selected = "wikimedia"
+        app.run()
+        assert not app.exception
+        assert harness.calls[-1]["data"]["selectionNote"] == ""
+        assert options()["wikimedia"] == ("Wikimedia Commons", "")
 
         harness.selected = "local"
         app.run()

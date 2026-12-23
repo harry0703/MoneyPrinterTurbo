@@ -18,6 +18,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("pixabay", "stock_video", "Pixabay", "pixabay_api_keys"),
     MaterialProviderSpec("coverr", "stock_video", "Coverr", "coverr_api_keys"),
     MaterialProviderSpec("aigei", "stock_video", "Aigei", label_key="Aigei"),
+    MaterialProviderSpec("wikimedia", "stock_video", "Wikimedia Commons", label_key="Wikimedia Commons"),
     MaterialProviderSpec("metaso_minimax", "ai_video", "Metaso · MiniMax H3", label_key="Metaso MiniMax H3"),
     MaterialProviderSpec("ofox", "ai_video", "OfoxAI"),
     MaterialProviderSpec(

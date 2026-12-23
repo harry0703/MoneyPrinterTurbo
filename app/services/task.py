@@ -1202,7 +1202,7 @@ def generate_final_videos(
             warnings=warnings,
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
-        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "yir",
+        "pexels", "pixabay", "coverr", "wikimedia", "aigei", "local", "modelflare", "hiapi", "yir",
         "pixelrouter", "imagineart",
     }
     source_usage = {}

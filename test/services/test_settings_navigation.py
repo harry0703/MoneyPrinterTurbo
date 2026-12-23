@@ -22,6 +22,7 @@ FIELDS = {
     "pixabay": ("stock_video", "pixabay_api_keys_input"),
     "coverr": ("stock_video", "coverr_api_keys_input"),
     "aigei": ("stock_video", "aigei_api_key_input"),
+    "wikimedia": ("stock_video", None),
     "metaso_minimax": ("ai_video", "metaso_minimax_api_key_input"),
     "ofox": ("ai_video", "ofox_api_key_input"),
     "loomloom": ("ai_video", "loomloom_api_token_input"),
@@ -142,7 +143,7 @@ def test_default_settings_tab_and_legacy_general_state():
         assert app.session_state["settings_dialog_tabs_en"] == "LLM Settings"
         assert app.session_state["settings_active_tab"] == "llm"
         assert not any(str(x.key).startswith("settings_general_") for x in app.button)
-        assert not set(field for _, field in FIELDS.values()) & {x.key for x in app.text_input}
+        assert not {field for _, field in FIELDS.values() if field} & {x.key for x in app.text_input}
         assert settings["llm_provider"] == "openai"
         assert settings["video_source"] == "pexels"
         models.assert_not_called()
@@ -164,8 +165,17 @@ def assert_material_sections(app, locale):
     provider = app.session_state["settings_material_providers"][group]
     assert provider in options
     present = {x.key for x in app.text_input}
-    assert FIELDS[provider][1] in present
-    assert not ({field for p, (_, field) in FIELDS.items() if p != provider} & present)
+    if FIELDS[provider][1] is not None:
+        assert FIELDS[provider][1] in present
+    else:
+        translations = json.loads(
+            (ROOT / f"webui/i18n/{locale}.json").read_text(encoding="utf-8")
+        )["Translation"]
+        assert any(
+            translations["Wikimedia Commons No Key Help"] in item.value
+            for item in app.info
+        )
+    assert not ({field for p, (_, field) in FIELDS.items() if p != provider and field} & present)
     return dict(app.session_state["settings_material_providers"])
 
 
@@ -176,7 +186,8 @@ def test_only_selected_provider_in_active_material_category_is_rendered(provider
     with settings_app(target, provider=provider) as (app, settings, models, login):
         run(app)
         assert assert_material_sections(app, "en")[group] == provider
-        assert field in {x.key for x in app.text_input}
+        if field is not None:
+            assert field in {x.key for x in app.text_input}
         assert settings["video_source"] == "pexels"
         assert settings["llm_provider"] == "openai_codex"
         login.assert_not_called()
@@ -285,7 +296,7 @@ def test_final_material_edit_survives_interface_and_reopening():
         app.session_state["settings_dialog_target_tab"] = "interface"
         run(app)
         assert settings["pexels_api_keys"] == ["final-before-general"]
-        assert not {field for _, field in FIELDS.values()} & {
+        assert not {field for _, field in FIELDS.values() if field} & {
             item.key for item in app.text_input
         }
         app.session_state["settings_dialog_target_tab"] = "stock"

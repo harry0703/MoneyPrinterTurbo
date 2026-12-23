@@ -19,7 +19,7 @@ from app.services import material
 
 def test_registry_preserves_existing_sources_and_ui_order():
     assert VIDEO_SOURCE_GROUPS == {
-        "stock_video": ("pexels", "pixabay", "coverr", "aigei"),
+        "stock_video": ("pexels", "pixabay", "coverr", "aigei", "wikimedia"),
         "ai_video": (
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
             "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed", "muapi", "useapi", "yir",
@@ -28,7 +28,7 @@ def test_registry_preserves_existing_sources_and_ui_order():
         "ai_image": ("openai_image", "codex_image", "useapi_image"),
         "local": ("local",),
     }
-    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 22
+    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 23
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
     assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
     assert MATERIAL_DOWNLOAD_SOURCES == SUPPORTED_VIDEO_SOURCES - {"local", "loomloom"}
@@ -61,6 +61,7 @@ DOWNLOAD_HANDLERS = {
     "pixabay": "_download_videos_by_script_order",
     "coverr": "_download_videos_by_script_order",
     "aigei": "_download_videos_by_script_order",
+    "wikimedia": "_download_videos_by_script_order",
     "wavespeed": "_download_videos_wavespeed_on_demand",
     "ofox": "_download_videos_ofox_on_demand",
     "muapi": "_download_videos_muapi_on_demand",

@@ -100,6 +100,7 @@ def render_video_settings(
                 VIDEO_SOURCE_GROUPS,
                 provider_readiness(source_settings),
                 tr("Provider Configured"), tr("Provider Configure First"),
+                optional=("wikimedia",),
             )
             groups = [
                 (tr("Stock Video"), VIDEO_SOURCE_GROUPS["stock_video"]),

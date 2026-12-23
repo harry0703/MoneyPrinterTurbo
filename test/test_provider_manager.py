@@ -111,3 +111,16 @@ def test_material_source_status_keeps_order_and_excludes_local_files():
     )
     assert statuses == {"pexels": "Configured"}
     assert notes == {"pixabay": "Not configured", "useapi_image": "Not configured"}
+
+
+def test_material_source_status_skips_configure_note_for_optional_sources():
+    groups = {
+        "stock_video": ("pexels", "pixabay", "wikimedia"),
+        "local": ("local",),
+    }
+    statuses, notes = material_source_statuses(
+        groups, {"stock_video": ("pexels",), "local": ()},
+        "Configured", "Not configured", optional=("wikimedia",),
+    )
+    assert statuses == {"pexels": "Configured"}
+    assert notes == {"pixabay": "Not configured"}

@@ -127,13 +127,16 @@ def credential_field_label(original, generic):
     return generic
 
 
-def material_source_statuses(groups, readiness, configured_label, unconfigured_label):
+def material_source_statuses(
+    groups, readiness, configured_label, unconfigured_label, *, optional=()
+):
     """Return separate option statuses and selected-source notes.
 
     Local files require no credentials. The selector owns presentation and
     never needs to know how a provider's configuration is determined.
     """
     configured = {provider for ids in readiness.values() for provider in ids}
+    optional = set(optional)
     statuses = {}
     notes = {}
     for group, providers in groups.items():
@@ -142,6 +145,6 @@ def material_source_statuses(groups, readiness, configured_label, unconfigured_l
         for provider in providers:
             if provider in configured:
                 statuses[provider] = configured_label
-            else:
+            elif provider not in optional:
                 notes[provider] = unconfigured_label
     return statuses, notes

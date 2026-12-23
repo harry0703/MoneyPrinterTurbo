@@ -21,7 +21,7 @@ def test_ai_video_source_order_keeps_ofox_below_metaso():
         "modelflare", "hiapi", "jalapeno", "wavespeed", "muapi",
         "useapi", "yir", "pixelrouter", "imagineart",
     )
-    assert groups["stock_video"] == ("pexels", "pixabay", "coverr", "aigei")
+    assert groups["stock_video"] == ("pexels", "pixabay", "coverr", "aigei", "wikimedia")
 
 
 @pytest.mark.parametrize("language", sorted(file.stem for file in (WEBUI.parent / "i18n").glob("*.json")))

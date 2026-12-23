@@ -143,6 +143,8 @@ def render_material_library_settings(provider, app_settings, *, tr):
             args=("app", "aigei_api_key", "aigei_api_key_input", str.strip),
         )
         _set_runtime_config("app", "aigei_api_key", key.strip())
+    elif provider == "wikimedia":
+        st.info(tr("Wikimedia Commons No Key Help"))
     elif provider in VIDEO_SOURCE_GROUPS["stock_video"]:
         labels = {
             "pexels": "Pexels API Key",

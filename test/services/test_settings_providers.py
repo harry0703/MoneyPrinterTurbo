@@ -193,10 +193,16 @@ def test_every_material_provider_requires_local_configuration(provider_id):
 
 
 SHARED_CREDENTIALS = {"useapi": {"useapi_image"}, "useapi_image": {"useapi"}}
+KEYLESS_MATERIAL_PROVIDERS = frozenset({"wikimedia"})
 
 
 def test_readiness_fixtures_cover_every_registered_remote_material_provider():
-    assert set(MATERIAL_VALUES) == {provider for ids in GROUPS.values() for provider in ids}
+    assert set(MATERIAL_VALUES) == {
+        provider for ids in GROUPS.values() for provider in ids
+    } - KEYLESS_MATERIAL_PROVIDERS
+    assert not KEYLESS_MATERIAL_PROVIDERS & set(
+        settings_providers.configured_material_providers({}, GROUPS)["stock_video"]
+    )
 
 
 @pytest.mark.parametrize("provider_id", ["jalapeno", "hiapi"])
@@ -234,11 +240,17 @@ def test_configured_provider_lists_keep_registry_and_group_order(monkeypatch):
         for settings in MATERIAL_VALUES.values()
         for key, value in settings.items()
     }
+    expected_groups = {
+        group: tuple(
+            provider for provider in providers if provider not in KEYLESS_MATERIAL_PROVIDERS
+        )
+        for group, providers in GROUPS.items()
+    }
     assert (
         settings_providers.configured_material_providers(
             values, GROUPS, codex_connected=True
         )
-        == GROUPS
+        == expected_groups
     )
     llm_values = {
         key: value
