@@ -1112,3 +1112,54 @@ def get_audio_duration(target: Union[str, SubMaker]) -> float:
     else:
         logger.error(f"Invalid target type: {type(target)}")
         return 0.0
+
+
+# The length in an MP3 file includes encoder padding, usually less than this.
+_STORED_DURATION_TOLERANCE_SECONDS = 0.1
+
+
+def _get_decoded_audio_duration(audio_file: str) -> float:
+    """Return how long an audio file is when FFmpeg decodes all of it, or 0."""
+    result = _run_tts_ffmpeg(
+        [utils.get_ffmpeg_binary(), "-nostdin", "-i", audio_file, "-vn", "-f", "null", "-"],
+        "custom audio length check",
+    )
+    if result is None or result.returncode != 0:
+        return 0.0
+    # FFmpeg reports its position while it decodes, and once more at the end.
+    positions = re.findall(r"time=(\d+):(\d+):(\d+\.\d+)", result.stderr)
+    if not positions:
+        return 0.0
+    hours, minutes, seconds = positions[-1]
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+
+
+def ensure_stored_duration(audio_file: str, output_file: str) -> str:
+    """
+    Return audio_file, or a WAV copy in output_file if it does not store its length.
+
+    Raw AAC files do not, nor do MP3 files without a length header or joined from
+    several files. FFmpeg then estimates the length from the bit rate at the start,
+    and MoviePy plays the file only up to that estimate: a 38 second voiceover lost
+    its last 4 seconds. For a voiceover that starts with silence the estimate is
+    too long, and the video went on after its end.
+    """
+    decoded_duration = _get_decoded_audio_duration(audio_file)
+    if not decoded_duration:
+        return audio_file
+    stored_duration = get_audio_duration(audio_file)
+    if abs(stored_duration - decoded_duration) <= _STORED_DURATION_TOLERANCE_SECONDS:
+        return audio_file
+
+    logger.info(
+        "the length of the custom audio is only an estimate, using a decoded copy: "
+        f"estimated={stored_duration:.2f}s, decoded={decoded_duration:.2f}s, "
+        f"file={output_file}"
+    )
+    command = [
+        utils.get_ffmpeg_binary(), "-nostdin", "-v", "error", "-y",
+        "-i", audio_file, "-vn", "-codec:a", "pcm_s16le",
+    ]
+    if not _publish_tts_ffmpeg_output(command, output_file, "custom audio decode"):
+        return audio_file
+    return output_file

@@ -693,7 +693,8 @@ def generate_audio(
 ):
     """
     Generate audio for the video script.
-    If a custom audio file is provided, it will be used directly.
+    If a custom audio file is provided, it will be used directly, or as a decoded
+    copy if the file does not store its length.
     There will be no subtitle maker object returned in this case.
     Otherwise, TTS will be used to generate the audio.
     Returns:
@@ -767,6 +768,10 @@ def generate_audio(
         return audio_file, audio_duration, sub_maker
     else:
         logger.info(f"using custom audio file: {custom_audio_file}")
+        custom_audio_file = voice.ensure_stored_duration(
+            custom_audio_file,
+            path.join(utils.task_dir(task_id), "custom-audio-decoded.wav"),
+        )
         audio_duration = voice.get_audio_duration(custom_audio_file)
         if audio_duration == 0:
             _mark_task_failed(
