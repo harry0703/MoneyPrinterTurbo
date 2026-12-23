@@ -1070,6 +1070,12 @@ language = ""
 # (brand names, technical terms). Passed as initial_prompt to transcribe().
 # Leave empty to disable.
 # initial_prompt = ""
+# Refine word-level timestamps with WhisperX forced alignment (wav2vec2),
+# which is more accurate than faster-whisper's native word timestamps.
+# Only used when subtitles are generated in word-level mode. Falls back to
+# faster-whisper's own timestamps if WhisperX isn't installed or fails.
+# Install the optional dependency with: uv sync --extra whisperx
+align = false
 
 # =============================================================================
 # Material Request Proxy / 素材请求代理
