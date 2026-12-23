@@ -258,6 +258,45 @@ class TestScriptPromptOptions(unittest.TestCase):
         self.assertIn("A beautiful day at the", result)
         self.assertIn("10% of your income", result)
 
+    def test_generate_script_removes_notes_without_leaving_gaps(self):
+        """The space next to a note goes with it, or it shows in the subtitles."""
+        cases = {
+            "In 1969 (Apollo 11), men walked on the Moon (for hours).": (
+                "In 1969, men walked on the Moon."
+            ),
+            "NASA (the space agency) launched it.": "NASA launched it.",
+            "First line.\n[Scene: a park] (quietly) Second line.": (
+                "First line.\nSecond line."
+            ),
+            "It opens [Scene: a park]\nThen it closes.": "It opens\nThen it closes.",
+            "Pick the file(s) you need.": "Pick the file you need.",
+            # A note inside a note belongs to the outer one.
+            "Tea (green (or black) tea) helps.": "Tea helps.",
+            # Without a closing bracket of its own, a note ends at the next one.
+            "Tea (green (or black) helps.": "Tea helps.",
+            "Tea (green helps.": "Tea (green helps.",
+        }
+        for response, expected in cases.items():
+            with (
+                self.subTest(response=response),
+                patch.object(llm, "_generate_response", return_value=response),
+            ):
+                self.assertEqual(llm.generate_script("Tea"), expected)
+
+    def test_generate_script_removes_notes_in_fullwidth_brackets(self):
+        """Chinese and Japanese stage directions are not narration either."""
+        cases = {
+            "【开场】大家好！（镜头切换）今天聊聊咖啡。": "大家好！今天聊聊咖啡。",
+            "咖啡（拿铁（热）或美式）很提神。": "咖啡很提神。",
+            "（音楽）こんにちは。": "こんにちは。",
+        }
+        for response, expected in cases.items():
+            with (
+                self.subTest(response=response),
+                patch.object(llm, "_generate_response", return_value=response),
+            ):
+                self.assertEqual(llm.generate_script("咖啡"), expected)
+
     def test_generate_terms_can_request_script_ordered_keywords(self):
         """
         按文案顺序匹配素材依赖 LLM 返回有序关键词。这里不调用真实模型，

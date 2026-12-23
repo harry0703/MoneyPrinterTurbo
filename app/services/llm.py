@@ -365,6 +365,21 @@ def build_script_prompt(
     return prompt
 
 
+# A note in brackets, such as "[Scene: beach]", "(about 4 euros)" or "（镜头切换）". Each
+# one ends at its own closing bracket, so the text between two notes stays, and may hold
+# another pair of the same kind. Without a match for that, the first closing bracket ends it.
+_NOTE = "|".join(
+    rf"{opening}(?:[^{opening}{closing}\n]|{opening}[^{opening}{closing}\n]*{closing})*{closing}"
+    rf"|{opening}.*?{closing}"
+    for opening, closing in ((r"\[", r"\]"), (r"\(", r"\)"), ("【", "】"), ("（", "）"))
+)
+# The space next to a note goes with it: the one behind it at the start of a line, and
+# otherwise the one before it, as in "In 1969 (Apollo 11), men walked on the Moon."
+_BRACKETED_NOTE = re.compile(
+    rf"^[ \t]*(?:(?:{_NOTE})[ \t]*)+|(?<![ \t])[ \t]*(?:{_NOTE})", re.MULTILINE
+)
+
+
 def generate_script(
     video_subject: str,
     language: str = "",
@@ -414,11 +429,8 @@ def generate_script(
             response,
         )
 
-        # Remove markdown syntax.  Use non-greedy .*? so each bracket/paren
-        # group is removed independently; the greedy form would eat all text
-        # between the first opener and the last closer on the same line.
-        response = re.sub(r"\[.*?\]", "", response)
-        response = re.sub(r"\(.*?\)", "", response)
+        # Remove stage directions and other notes in brackets.
+        response = _BRACKETED_NOTE.sub("", response)
 
         # Split the script into paragraphs
         paragraphs = response.split("\n\n")
