@@ -23,6 +23,13 @@ from app.utils import utils
             "А. С. Пушкин написал этот роман. Его читают до сих пор.",
             ["А. С. Пушкин написал этот роман", "Его читают до сих пор"],
         ),
+        # One initial at the start of a line, also as the letter of a quiz answer.
+        (
+            "J. Robert Oppenheimer led it. It took years.",
+            ["J. Robert Oppenheimer led it", "It took years"],
+        ),
+        ("He led it.\n  J. Robert Oppenheimer", ["He led it", "J. Robert Oppenheimer"]),
+        ("Which city is it?\nA. Paris\nB. London", ["Which city is it", "A. Paris", "B. London"]),
     ],
 )
 def test_script_split_keeps_initials_with_the_name_after_them(script, lines):
@@ -34,6 +41,8 @@ def test_script_split_keeps_initials_with_the_name_after_them(script, lines):
     [
         # One letter can end a sentence, and so can an abbreviation such as "U.S.".
         ("This is plan B. We go now.", ["This is plan B", "We go now"]),
+        ("Eat fruit with vitamin C. It helps.", ["Eat fruit with vitamin C", "It helps"]),
+        ("a. first\nB. second", ["a", "first", "B", "second"]),
         ("She moved to the U.S. He stayed.", ["She moved to the U.S", "He stayed"]),
         # Initials need a name after them, on the same line.
         ("Pick a. b. or c.", ["Pick a", "b", "or c"]),

@@ -328,8 +328,12 @@ _ABBREVIATION_BEFORE_NUMBER = re.compile(
     r"(?<!\w)(?:No|Fig|Vol|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp)$"
 )
 # Two or more initials before a name, as in "J. K. Rowling" and "George R. R. Martin". One
-# initial is left out: a letter can end a sentence, as in "This is plan B. We go now."
-_INITIALS_BEFORE_NAME = re.compile(r"(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,}(?=[^\W\d_])")
+# initial counts only at the start of a line, as in "J. Robert Oppenheimer": elsewhere a letter
+# can end a sentence, as in "This is plan B. We go now."
+_INITIALS_BEFORE_NAME = re.compile(
+    r"(?:^[^\S\n]*(?:[^\W\d_]\.[^\S\n])+|(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,})(?=[^\W\d_])",
+    re.MULTILINE,
+)
 # The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
 # "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
 _LIST_ITEM_NUMBER = re.compile(
