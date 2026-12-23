@@ -95,7 +95,7 @@ def render_video_settings(
 
             source_settings = config.snapshot_config_with_pending(config.app)
             saved_video_source_name = str(source_settings.get("video_source") or "pexels")
-            source_labels = provider_labels()
+            source_labels = provider_labels(source_settings)
             option_statuses, selection_notes = material_source_statuses(
                 VIDEO_SOURCE_GROUPS,
                 provider_readiness(source_settings),
@@ -176,11 +176,10 @@ def render_video_settings(
                 imagineart_profile = render_imagineart_model_selector(tr=tr)
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
-                snapshot = config.snapshot_config_with_pending(config.app)
-                video_model, _ = jalapeno_video.video_defaults(snapshot)
+                video_model, _ = jalapeno_video.video_defaults(source_settings)
                 st.caption(tr("Jalapeno Cloud Video Specification").format(
                     model=video_model,
-                    resolution=str(snapshot.get("jalapeno_video_resolution", "") or jalapeno_video.DEFAULT_RESOLUTION),
+                    resolution=str(source_settings.get("jalapeno_video_resolution", "") or jalapeno_video.DEFAULT_RESOLUTION),
                 ))
             if params.video_source == "wavespeed":
                 st.caption(tr("WaveSpeed AI Video Help"))

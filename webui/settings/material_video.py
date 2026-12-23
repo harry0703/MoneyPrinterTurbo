@@ -476,11 +476,8 @@ def _change_jalapeno_model():
     })
     _set_runtime_config("app", "jalapeno_video_model", model)
     base_key = "jalapeno_video_base_url_input"
-    base = st.session_state.get(base_key, "").strip().rstrip("/")
-    if not base or any(
-        base in (prefix, prefix + path)
-        for prefix, path in jalapeno_video.MODEL_URLS.values()
-    ):
+    base = st.session_state.get(base_key, "").strip()
+    if not base or jalapeno_video.is_official_video_url(base):
         st.session_state[base_key] = default_base
         _set_runtime_config("app", "jalapeno_video_base_url", default_base)
 
@@ -523,20 +520,27 @@ def _render_jalapeno_provider_settings(*, tr):
     )
     model = (model or configured_model).strip()
     _set_runtime_config("app", "jalapeno_video_model", model)
+    # 首次打开或主动清空时显示实际使用的地址，保留非空的自定义地址。
+    base_key = "jalapeno_video_base_url_input"
+    if not st.session_state.get(base_key, "").strip():
+        st.session_state[base_key] = configured_base
     base = st.text_input(
         tr("Base Url"),
-        value=configured_base,
         help=tr("Jalapeno Cloud Video Base URL Help"),
-        key="jalapeno_video_base_url_input",
+        key=base_key,
         on_change=save_setting_from_widget,
         args=(
             "app",
             "jalapeno_video_base_url",
-            "jalapeno_video_base_url_input",
+            base_key,
             lambda value: value.strip(),
         ),
     ).strip()
     _set_runtime_config("app", "jalapeno_video_base_url", base)
+    try:
+        jalapeno_video.resolve_tasks_url(configured_model, base)
+    except jalapeno_video.JalapenoVideoError:
+        st.warning(tr("Jalapeno Cloud Video Invalid Base URL"))
     resolution = stable_selectbox(
         tr("Provider Field Resolution"),
         options=sorted(

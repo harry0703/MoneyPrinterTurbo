@@ -134,7 +134,8 @@ def video_defaults(values: Mapping) -> tuple[str, str]:
         model = HAPPYWAN_MODEL
     model = next((name for name in MODEL_URLS if name.lower() == model.lower()), model)
     if not base:
-        base = MODEL_URLS.get(model, MODEL_URLS[SEEDANCE_MODEL])[0]
+        # 内置模型直接展示完整提交地址，旧版自定义模型沿用 Seedance 前缀。
+        base = "".join(MODEL_URLS[model]) if model in MODEL_URLS else SEEDANCE_BASE_URL
     return model, base.strip().rstrip("/")
 
 
@@ -168,13 +169,19 @@ def duration_bounds(model: str) -> tuple[int, int]:
     }.get(model, (2, 30))
 
 
-def endpoint(settings: Mapping | None = None) -> seedance.SeedanceEndpoint:
-    """一次性校验并解析提交参数，非法地址在配音和付费提交前报错。"""
-    values = config.app if settings is None else settings
-    key = get_api_key(values)
-    if not key:
-        raise JalapenoVideoError("Jalapeno Cloud video requires an API key")
-    model, base = video_defaults(values)
+def is_official_video_url(base: str) -> bool:
+    """只允许自动替换已知官方地址。域名不区分大小写，路径必须完全匹配。"""
+    try:
+        parts = urlsplit(base.strip().rstrip("/"))
+    except ValueError:
+        return False
+    url = parts._replace(netloc=parts.netloc.lower()).geturl()
+    return any(url in (prefix, prefix + path) for prefix, path in MODEL_URLS.values())
+
+
+def resolve_tasks_url(model: str, base: str) -> str:
+    """设置页和提交前共用地址校验，无需读取密钥或发起请求。"""
+    base = base.strip().rstrip("/")
     try:
         parts = urlsplit(base)
         # urlsplit 不会主动校验端口；这里读取一次，避免配音后才发现地址非法。
@@ -201,7 +208,17 @@ def endpoint(settings: Mapping | None = None) -> seedance.SeedanceEndpoint:
         raise JalapenoVideoError(
             f"Jalapeno Cloud: {protocol} requires the {urlsplit(expected_base).path} endpoint"
         )
-    tasks_url = base if parts.path.endswith(path) else base + path
+    return base if parts.path.endswith(path) else base + path
+
+
+def endpoint(settings: Mapping | None = None) -> seedance.SeedanceEndpoint:
+    """一次性校验并解析提交参数，非法地址在配音和付费提交前报错。"""
+    values = config.app if settings is None else settings
+    key = get_api_key(values)
+    if not key:
+        raise JalapenoVideoError("Jalapeno Cloud video requires an API key")
+    model, base = video_defaults(values)
+    tasks_url = resolve_tasks_url(model, base)
     if not model or len(model) > 200:
         raise JalapenoVideoError(
             "Jalapeno Cloud video model must contain 1-200 characters"
@@ -217,8 +234,7 @@ def endpoint(settings: Mapping | None = None) -> seedance.SeedanceEndpoint:
     endpoint_type = {
         DEFAULT_MODEL: _MiniMaxEndpoint,
         HAPPYWAN_MODEL: _HappyWanEndpoint,
-        SEEDANCE_MODEL: seedance.SeedanceEndpoint,
-    }[protocol]
+    }.get(model, seedance.SeedanceEndpoint)
     return endpoint_type(
         provider_id="jalapeno",
         display_name="Jalapeno Cloud",

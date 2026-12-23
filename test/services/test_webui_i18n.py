@@ -281,6 +281,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Jalapeno Cloud Video Model",
         "Jalapeno Cloud Video Base URL",
         "Jalapeno Cloud Video Base URL Help",
+        "Jalapeno Cloud Video Invalid Base URL",
         "Jalapeno Cloud Video Resolution",
         "Jalapeno Cloud Video Specification",
         "Jalapeno Cloud Video Billing Notice",

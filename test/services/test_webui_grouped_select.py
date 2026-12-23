@@ -311,6 +311,20 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
         assert "flex-wrap: wrap" in harness.declaration["css"]
 
 
+def test_jalapeno_source_label_follows_the_saved_model():
+    for model, label in (
+        ("MiniMax-H3", "Jalapeno Cloud · MiniMax H3"),
+        ("HappyWan", "Jalapeno Cloud · HappyWan"),
+        ("Doubao-Seedance-2-5-260628", "Jalapeno Cloud · Seedance 2.5"),
+        ("Doubao-Seedance-2-0-260128", "Jalapeno Cloud"),
+    ):
+        harness = _GroupedSelectHarness()
+        with _running_app(harness, saved_video_source="jalapeno", jalapeno_video_model=model):
+            groups = harness.calls[-1]["data"]["groups"]
+            option = next(o for group in groups for o in group["options"] if o["value"] == "jalapeno")
+            assert option["label"] == label
+
+
 def test_stock_concurrency_only_appears_for_stock_sources():
     """库存并发仅对库存素材显示，切换来源时保留显式设置。"""
     harness = _GroupedSelectHarness()

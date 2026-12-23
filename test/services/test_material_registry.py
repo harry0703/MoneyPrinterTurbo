@@ -35,6 +35,8 @@ def test_registry_preserves_existing_sources_and_ui_order():
     labels = material_provider_labels(lambda _: "")
     assert set(labels) == SUPPORTED_VIDEO_SOURCES
     assert len(set(labels.values())) == len(labels)
+    # 任务进度只有服务商 ID，不能把所有历史任务都显示为 MiniMax H3。
+    assert labels["jalapeno"] == "Jalapeno Cloud"
     assert labels["useapi"] == "useapi.net AI Video"
     assert labels["useapi_image"] == "useapi.net AI Image"
     assert labels["openai_image"] == "OpenAI-compatible Image API"
