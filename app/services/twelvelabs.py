@@ -37,7 +37,7 @@ from typing import List, Optional
 from loguru import logger
 
 from app.config import config
-from app.services import material
+from app.providers.material.common import get_api_key
 
 DEFAULT_MARENGO_MODEL = "marengo3.0"
 DEFAULT_PEGASUS_MODEL = "pegasus1.5"
@@ -53,10 +53,10 @@ def is_enabled() -> bool:
 
 def _client(httpx_client=None):
     # Lazy import + rotated key reuse mirrors the other providers in
-    # material.py (get_api_key rotates across configured keys).
+    # the shared material key rotation helper.
     from twelvelabs import TwelveLabs
 
-    api_key = material.get_api_key("twelvelabs_api_keys")
+    api_key = get_api_key("twelvelabs_api_keys")
     return TwelveLabs(api_key=api_key, httpx_client=httpx_client)
 
 

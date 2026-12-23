@@ -251,7 +251,7 @@ def test_failed_useapi_media_download_never_logs_an_email(tmp_path, error):
             request_headers=useapi.download_headers(VIDS_MEDIA_URL),
         )
     assert path == ""
-    assert save.call_count == material.WAVESPEED_MAX_DOWNLOAD_RETRIES + 1
+    assert save.call_count == material.GENERATED_VIDEO_MAX_DOWNLOAD_RETRIES + 1
     assert any("failed to download generated video" in line for line in lines)
     _assert_no_email(*lines)
     assert not any(EMAIL_PATTERN.search(line) for line in lines)

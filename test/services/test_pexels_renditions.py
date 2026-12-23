@@ -1,7 +1,8 @@
 from unittest.mock import MagicMock, patch
 import pytest
+import requests
 from app.models.schema import VideoAspect
-from app.services import material
+from app.providers.material import pexels
 
 
 @pytest.mark.parametrize(
@@ -34,10 +35,10 @@ def test_pexels_retains_usable_high_resolution_and_square_crop_sources(
         ]
     }
     with (
-        patch.object(material, "get_api_key", return_value="fake-key"),
-        patch.object(material.requests, "get", return_value=response),
+        patch.object(pexels, "get_api_key", return_value="fake-key"),
+        patch.object(requests, "get", return_value=response),
     ):
-        found = material.search_videos_pexels("coffee", 5, aspect)
+        found = pexels.search_videos_pexels("coffee", 5, aspect)
     assert len(found) == 1
     assert found[0].url == "https://example.test/source.mp4"
     assert found[0].source_info["rendition"]["width"] == width
@@ -66,10 +67,10 @@ def test_pexels_still_rejects_wrong_orientation_and_insufficient_dimensions():
         ]
     }
     with (
-        patch.object(material, "get_api_key", return_value="fake-key"),
-        patch.object(material.requests, "get", return_value=response),
+        patch.object(pexels, "get_api_key", return_value="fake-key"),
+        patch.object(requests, "get", return_value=response),
     ):
-        assert material.search_videos_pexels("coffee", 5, VideoAspect.portrait) == []
+        assert pexels.search_videos_pexels("coffee", 5, VideoAspect.portrait) == []
 
 
 def test_pexels_prefers_smallest_adequate_rendition():
@@ -94,10 +95,10 @@ def test_pexels_prefers_smallest_adequate_rendition():
         ]
     }
     with (
-        patch.object(material, "get_api_key", return_value="fake-key"),
-        patch.object(material.requests, "get", return_value=response),
+        patch.object(pexels, "get_api_key", return_value="fake-key"),
+        patch.object(requests, "get", return_value=response),
     ):
-        found = material.search_videos_pexels("coffee", 5, VideoAspect.portrait)
+        found = pexels.search_videos_pexels("coffee", 5, VideoAspect.portrait)
     assert found[0].url == "https://example.test/hd.mp4"
 
 
@@ -107,8 +108,8 @@ def test_square_search_does_not_exclude_crop_compatible_orientations():
     response = MagicMock()
     response.json.return_value = {"videos": []}
     with (
-        patch.object(material, "get_api_key", return_value="fake-key"),
-        patch.object(material.requests, "get", return_value=response) as request,
+        patch.object(pexels, "get_api_key", return_value="fake-key"),
+        patch.object(requests, "get", return_value=response) as request,
     ):
-        material.search_videos_pexels("coffee", 5, VideoAspect.square)
+        pexels.search_videos_pexels("coffee", 5, VideoAspect.square)
     assert "orientation" not in parse_qs(urlsplit(request.call_args.args[0]).query)

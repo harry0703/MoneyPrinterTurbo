@@ -9,6 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
+from app.providers.llm.adapters import openai as openai_adapter
 from app.services import codex_oauth as codex
 from app.services import codex_models
 from app.services import llm
@@ -197,7 +198,7 @@ def test_llm_dispatch_uses_subscription_and_bounds_connection_timeout():
     }
     with (
         patch.object(codex, "generate_text", return_value="OK") as generate,
-        patch.object(llm, "OpenAI") as api,
+        patch.object(openai_adapter, "OpenAI") as api,
     ):
         assert (
             llm._generate_response("hola", app_config=settings, request_timeout=30)

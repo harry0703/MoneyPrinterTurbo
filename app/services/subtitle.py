@@ -12,14 +12,38 @@ from app.utils import utils
 from app.utils.subtitle_reader import file_to_subtitles as file_to_subtitles
 from app.utils.subtitle_writer import write_subtitle_file
 
+
+def _normalize_whisper_language(value) -> str | None:
+    """Return a trimmed lowercase Whisper language code, or None for auto-detect."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        logger.warning(f"ignoring invalid [whisper].language setting: {value!r}")
+        return None
+    normalized = value.strip().lower()
+    return normalized or None
+
+
 model_size = config.whisper.get("model_size", "large-v3")
 device = config.whisper.get("device", "cpu")
 compute_type = config.whisper.get("compute_type", "int8")
 initial_prompt = config.whisper.get("initial_prompt", "") or None
+_INITIAL_LANGUAGE = _normalize_whisper_language(
+    config.whisper.get("language") if isinstance(config.whisper, dict) else None
+)
+language = _INITIAL_LANGUAGE
 _WHISPER_NOT_IMPORTED = object()
 WhisperModel = _WHISPER_NOT_IMPORTED
 model = None
 _model_init_lock = threading.Lock()
+
+
+def _resolve_language() -> str | None:
+    """Resolve the active Whisper language from module override or live config."""
+    if language != _INITIAL_LANGUAGE:
+        return _normalize_whisper_language(language)
+    configured = config.whisper.get("language") if isinstance(config.whisper, dict) else None
+    return _normalize_whisper_language(configured)
 
 
 def _ensure_model_loaded() -> bool:
@@ -81,6 +105,7 @@ def create(
     if not subtitle_file:
         subtitle_file = f"{audio_file}.srt"
 
+    whisper_language = _resolve_language()
     segments, info = model.transcribe(
         audio_file,
         beam_size=5,
@@ -88,6 +113,7 @@ def create(
         vad_filter=True,
         vad_parameters=dict(min_silence_duration_ms=500),
         **({"initial_prompt": initial_prompt} if initial_prompt else {}),
+        **({"language": whisper_language} if whisper_language else {}),
     )
 
     logger.info(
@@ -119,10 +145,21 @@ def create(
             continue
 
         if word_level:
+            # Whisper can align several words to the same instant. Carry their
+            # original spacing into the next visible cue, or the last one in the segment.
+            first_cue = len(subtitles)
+            pending = ""
             for word in segment.words:
-                cleaned_word = word.word.strip()
-                if cleaned_word:
-                    recognized(cleaned_word, word.start, word.end)
+                pending += word.word
+                if round(word.end * 1000) <= round(word.start * 1000):
+                    continue
+                recognized(pending, word.start, word.end)
+                pending = ""
+            if pending.strip():
+                if len(subtitles) > first_cue:
+                    subtitles[-1]["msg"] += pending.rstrip()
+                else:
+                    recognized(pending, segment.start, segment.end)
             continue
 
         words_idx = 0
@@ -359,6 +396,12 @@ def _end_of_script_line_in_cue(
     return end, False
 
 
+def _split_cue_times(timing):
+    # The SRT writer accepts both spaces and tabs around the timing arrow.
+    start, end = timing.split("-->", 1)
+    return start.strip(), end.strip()
+
+
 def _srt_time_to_seconds(value):
     hours, minutes, seconds = value.strip().replace(",", ".").split(":")
     return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
@@ -383,7 +426,7 @@ def _cut_cues(subtitle_items, first, last, cut_at):
 
     number, times, text = subtitle_items[index]
     text = text.strip()
-    start, end = times.split(" --> ")
+    start, end = _split_cue_times(times)
     position = min(max(cut_at - offset, 0), len(text))
     rest = text[position:].strip()
     if not rest:
@@ -439,8 +482,7 @@ def _align(script_lines, subtitle_items, cut_cues):
             subtitle_index += 1
         else:
             combined_subtitle = subtitle_line
-            start_time = subtitle_items[subtitle_index][1].split(" --> ")[0]
-            end_time = subtitle_items[subtitle_index][1].split(" --> ")[1]
+            start_time, end_time = _split_cue_times(subtitle_items[subtitle_index][1])
             next_subtitle_index = subtitle_index + 1
 
             while next_subtitle_index < len(subtitle_items):
@@ -449,7 +491,7 @@ def _align(script_lines, subtitle_items, cut_cues):
                     script_line, combined_subtitle + " " + next_subtitle
                 ) > similarity(script_line, combined_subtitle):
                     combined_subtitle += " " + next_subtitle
-                    end_time = subtitle_items[next_subtitle_index][1].split(" --> ")[1]
+                    _, end_time = _split_cue_times(subtitle_items[next_subtitle_index][1])
                     next_subtitle_index += 1
                 else:
                     break

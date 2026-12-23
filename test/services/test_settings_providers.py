@@ -3,22 +3,12 @@
 import pytest
 
 from app.models.llm_provider import LLM_PROVIDER_REGISTRY
-from webui import settings_providers
+from app.providers.material.registry import VIDEO_SOURCE_GROUPS
+from webui.settings import provider_readiness as settings_providers
 
 GROUPS = {
-    "ai_video": (
-        "metaso_minimax",
-        "ofox",
-        "loomloom",
-        "volcengine_seedance",
-        "infistar",
-        "jalapeno",
-        "wavespeed",
-        "muapi",
-        "useapi",
-    ),
-    "ai_image": ("openai_image", "codex_image", "useapi_image"),
-    "stock_video": ("pexels", "pixabay", "coverr"),
+    group: providers for group, providers in VIDEO_SOURCE_GROUPS.items()
+    if group != "local"
 }
 OAUTH = {"openai_codex": False, "openai_chatgpt": False, "kimi_code": False}
 
@@ -38,6 +28,10 @@ def isolated_readiness(monkeypatch):
     monkeypatch.setattr(settings_providers.shutil, "which", lambda _: None)
     monkeypatch.delenv("INFISTAR_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("JALAPENO_VIDEO_API_KEY", raising=False)
+    monkeypatch.delenv("HIAPI_VIDEO_API_KEY", raising=False)
+    monkeypatch.delenv("YIR_API_KEY", raising=False)
+    monkeypatch.delenv("PIXELROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("IMAGINE_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
 
     def unexpected_network(*args, **kwargs):
@@ -76,31 +70,50 @@ def test_each_registered_llm_can_be_locally_configured(provider, monkeypatch):
         )
     oauth = {**OAUTH, provider.provider_id: True}
     assert provider.provider_id in settings_providers.configured_llm_providers(
-        values, oauth
+        values, oauth, claude_verified=provider.provider_id == "claude_code"
     )
 
 
-def test_claude_default_cli_on_path_is_configured(monkeypatch):
+def test_claude_default_cli_on_path_is_not_configured_without_verification(monkeypatch):
     monkeypatch.setattr(
         settings_providers.shutil,
         "which",
         lambda command: "synthetic-claude" if command == "claude" else None,
     )
-    assert "claude_code" in settings_providers.configured_llm_providers({}, OAUTH)
-
-
-def test_claude_custom_cli_file_is_configured(tmp_path):
-    executable = tmp_path / "custom-claude"
-    executable.write_text("synthetic executable", encoding="utf-8")
+    assert settings_providers.claude_cli_status({}, now=10) == "unverified"
+    assert "claude_code" not in settings_providers.configured_llm_providers({}, OAUTH)
     assert "claude_code" in settings_providers.configured_llm_providers(
-        {"claude_code_cli_path": str(executable)}, OAUTH
+        {}, OAUTH, claude_verified=True
     )
 
 
-def test_claude_missing_explicit_cli_is_not_configured(tmp_path):
+def test_claude_verification_is_bound_to_cli_model_and_expires(monkeypatch):
+    monkeypatch.setattr(settings_providers.shutil, "which", lambda command: command)
+    values = {"claude_code_cli_path": "custom-claude", "claude_code_model_name": "model"}
+    proof = (settings_providers.claude_cli_identity(values), 10)
+    assert settings_providers.claude_cli_status(values, proof, now=11) == "verified"
+    assert settings_providers.claude_cli_status(
+        values, proof, now=10 + settings_providers.CLAUDE_VERIFICATION_TTL
+    ) == "unverified"
+    assert settings_providers.claude_cli_status(
+        {**values, "claude_code_model_name": "other"}, proof, now=11
+    ) == "unverified"
+    assert settings_providers.claude_cli_status(
+        {**values, "claude_code_cli_path": "other"}, proof, now=11
+    ) == "unverified"
+    monkeypatch.setattr(settings_providers.shutil, "which", lambda _: None)
+    assert settings_providers.claude_cli_status(values, proof, now=11) == "missing"
     assert "claude_code" not in settings_providers.configured_llm_providers(
-        {"claude_code_cli_path": str(tmp_path / "missing-claude")}, OAUTH
+        values, OAUTH, claude_verified=True
     )
+
+
+def test_claude_non_executable_file_is_not_configured(tmp_path):
+    executable = tmp_path / "custom-claude"
+    executable.write_text("not executable", encoding="utf-8")
+    values = {"claude_code_cli_path": str(executable)}
+    assert settings_providers.claude_cli_status(values, now=10) == "missing"
+    assert "claude_code" not in settings_providers.configured_llm_providers(values, OAUTH)
 
 
 @pytest.mark.parametrize("provider_id", OAUTH)
@@ -130,6 +143,7 @@ def test_keyless_requires_explicit_evidence_and_effective_required_fields(
 
 
 MATERIAL_VALUES = {
+    "aigei": {"aigei_api_key": "synthetic-key"},
     "pexels": {"pexels_api_keys": ["synthetic-key"]},
     "pixabay": {"pixabay_api_keys": ["synthetic-key"]},
     "coverr": {"coverr_api_keys": ["synthetic-key"]},
@@ -138,6 +152,11 @@ MATERIAL_VALUES = {
     "loomloom": {"loomloom_api_token": "synthetic-key"},
     "volcengine_seedance": {"volcengine_seedance_api_key": "synthetic-key"},
     "infistar": {"infistar_video_api_key": "synthetic-key"},
+    "modelflare": {"modelflare_video_api_key": "synthetic-key"},
+    "hiapi": {"hiapi_video_api_key": "synthetic-key"},
+    "yir": {"yir_api_key": "synthetic-key"},
+    "pixelrouter": {"pixelrouter_api_key": "synthetic-key"},
+    "imagineart": {"imagineart_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},
@@ -176,7 +195,11 @@ def test_every_material_provider_requires_local_configuration(provider_id):
 SHARED_CREDENTIALS = {"useapi": {"useapi_image"}, "useapi_image": {"useapi"}}
 
 
-@pytest.mark.parametrize("provider_id", ["jalapeno"])
+def test_readiness_fixtures_cover_every_registered_remote_material_provider():
+    assert set(MATERIAL_VALUES) == {provider for ids in GROUPS.values() for provider in ids}
+
+
+@pytest.mark.parametrize("provider_id", ["jalapeno", "hiapi"])
 def test_video_readiness_accepts_existing_shared_llm_credentials(provider_id):
     result = settings_providers.configured_material_providers(
         {f"{provider_id}_api_key": "shared-synthetic-key"}, GROUPS
@@ -232,7 +255,7 @@ def test_configured_provider_lists_keep_registry_and_group_order(monkeypatch):
             if field.required:
                 llm_values[provider.config_key(field.config_suffix)] = "required-value"
     assert settings_providers.configured_llm_providers(
-        llm_values, {key: True for key in OAUTH}
+        llm_values, {key: True for key in OAUTH}, claude_verified=True
     ) == tuple(provider.provider_id for provider in LLM_PROVIDER_REGISTRY)
 
 

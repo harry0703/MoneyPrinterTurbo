@@ -7,7 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
-from app.services import voice
+from app.providers.tts import azure, elevenlabs, gemini, mimo, minimax, self_hosted, siliconflow, voxcpm
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -79,20 +79,25 @@ def test_tts_provider_inputs_render_the_standardized_labels():
     with (
         patch.object(config, "ui", test_ui),
         patch.object(config, "save_config"),
-        patch.object(voice, "get_all_azure_voices", return_value=[]),
-        patch.object(voice, "get_siliconflow_voices", return_value=[]),
-        patch.object(voice, "get_gemini_voices", return_value=[]),
-        patch.object(voice, "get_mimo_voices", return_value=[]),
-        patch.object(voice, "get_elevenlabs_voices", return_value=[]),
-        patch.object(voice, "get_chatterbox_voices", return_value=[]),
+        patch.object(azure, "get_all_azure_voices", return_value=[]),
+        patch.object(siliconflow, "get_siliconflow_voices", return_value=[]),
+        patch.object(gemini, "get_gemini_voices", return_value=[]),
+        patch.object(mimo, "get_mimo_voices", return_value=[]),
+        patch.object(elevenlabs, "get_elevenlabs_voices", return_value=[]),
+        patch.object(self_hosted, "get_chatterbox_voices", return_value=[]),
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "zh"
         app.run()
 
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "tts"
+        app.run()
         for provider, (widget_key, label_key) in TTS_PROVIDER_WIDGETS.items():
-            provider_select = _widget_by_key(app.selectbox, "tts_server_select")
-            provider_select.set_value(provider).run()
+            _widget_by_key(app.button, f"provider_manager_tts_item_{provider}").click().run()
+            assert not app.exception
+            # Browsing a configuration never changes the active creation provider.
+            assert test_ui["tts_server"] == "azure-tts-v1"
 
             api_key_input = _widget_by_key(app.text_input, widget_key)
             assert api_key_input.label == translations[label_key]
@@ -107,8 +112,8 @@ def test_voxcpm_settings_render_model_and_endpoint_fields():
         config.voxcpm,
         api_key="",
         model_id="speech-model",
-        base_url=voice.VOXCPM_DEFAULT_BASE_URL,
-        voice_id=voice.VOXCPM_DEFAULT_VOICE,
+        base_url=voxcpm.VOXCPM_DEFAULT_BASE_URL,
+        voice_id=voxcpm.VOXCPM_DEFAULT_VOICE,
     )
     test_ui = dict(
         config.ui,
@@ -124,6 +129,8 @@ def test_voxcpm_settings_render_model_and_endpoint_fields():
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "tts"
         app.run()
 
     api_key_input = _widget_by_key(app.text_input, "voxcpm_api_key_input")
@@ -131,7 +138,7 @@ def test_voxcpm_settings_render_model_and_endpoint_fields():
     assert _widget_by_key(app.text_input, "voxcpm_model_id_input").value == "speech-model"
     assert (
         _widget_by_key(app.text_input, "voxcpm_base_url_input").value
-        == voice.VOXCPM_DEFAULT_BASE_URL
+        == voxcpm.VOXCPM_DEFAULT_BASE_URL
     )
     speed_input = _widget_by_key(app.selectbox, "voice_rate_select")
     assert speed_input.disabled
@@ -195,8 +202,8 @@ def test_voxcpm_settings_render_reference_audio_with_cloud_notice():
         config.voxcpm,
         api_key="",
         model_id="speech-model",
-        base_url=voice.VOXCPM_DEFAULT_BASE_URL,
-        voice_id=voice.VOXCPM_DEFAULT_VOICE,
+        base_url=voxcpm.VOXCPM_DEFAULT_BASE_URL,
+        voice_id=voxcpm.VOXCPM_DEFAULT_VOICE,
     )
     test_ui = dict(
         config.ui,
@@ -239,6 +246,8 @@ def test_voxcpm_reconnect_restores_saved_key_instead_of_clearing_it():
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "tts"
         app.session_state["voxcpm_api_key_input"] = ""
         app.run()
 
@@ -264,10 +273,12 @@ def test_elevenlabs_reconnect_restores_saved_key_before_loading_voices():
         patch.object(config, "elevenlabs", test_config),
         patch.object(config, "ui", test_ui),
         patch.object(config, "try_save_config", return_value=True),
-        patch.object(voice, "get_elevenlabs_voices", return_value=[]) as get_voices,
+        patch.object(elevenlabs, "get_elevenlabs_voices", return_value=[]) as get_voices,
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "tts"
         app.session_state["elevenlabs_api_key_input"] = ""
         app.run()
 
@@ -293,10 +304,12 @@ def test_elevenlabs_environment_key_is_used_without_persisting_it():
         patch.object(config, "ui", test_ui),
         patch.object(config, "try_save_config", return_value=True),
         patch.dict(os.environ, {"ELEVENLABS_API_KEY": "env-key"}),
-        patch.object(voice, "get_elevenlabs_voices", return_value=[]) as get_voices,
+        patch.object(elevenlabs, "get_elevenlabs_voices", return_value=[]) as get_voices,
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "tts"
         app.run()
 
     assert test_config["api_key"] == ""
@@ -308,7 +321,7 @@ def test_elevenlabs_environment_key_is_used_without_persisting_it():
 
 def test_minimax_reconnect_restores_saved_tts_key():
     """浏览器重连后的空状态不能清除已经保存的 MiniMax TTS Key。"""
-    test_config = dict(config.minimax_tts, api_key="saved-tts-key", base_url=voice.MINIMAX_TTS_GLOBAL_URL)
+    test_config = dict(config.minimax_tts, api_key="saved-tts-key", base_url=minimax.MINIMAX_TTS_GLOBAL_URL)
     test_ui = dict(config.ui, voice_mode="tts", tts_server="minimax-tts", voice_name="")
 
     with (
@@ -318,6 +331,8 @@ def test_minimax_reconnect_restores_saved_tts_key():
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "tts"
         app.session_state["minimax_tts_api_key_input"] = ""
         app.run()
 
@@ -344,13 +359,25 @@ def test_minimax_shared_llm_key_is_not_duplicated_in_tts_config():
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "en"
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "tts"
         app.run()
 
-    api_key_input = _widget_by_key(app.text_input, "minimax_tts_api_key_input")
-    endpoint_select = _widget_by_key(app.selectbox, "minimax_tts_endpoint_select")
-    assert api_key_input.value == "shared-cn-key"
+        api_key_input = _widget_by_key(app.text_input, "minimax_tts_api_key_input")
+        endpoint_select = _widget_by_key(app.selectbox, "minimax_tts_endpoint_select")
+        assert api_key_input.value == "shared-cn-key"
+        assert test_config["api_key"] == ""
+        assert endpoint_select.value == minimax.MINIMAX_TTS_CN_URL
+        assert endpoint_select.disabled
+        # Editing the shared credential must not turn the previous value
+        # displayed by the TTS widget into a dedicated credential.
+        test_app_config["minimax_api_key"] = "updated-shared-key"
+        app.run()
+        assert not app.exception
+        api_key_input = _widget_by_key(app.text_input, "minimax_tts_api_key_input")
+    assert api_key_input.value == "updated-shared-key"
     assert test_config["api_key"] == ""
-    assert endpoint_select.value == voice.MINIMAX_TTS_CN_URL
+    assert endpoint_select.value == minimax.MINIMAX_TTS_CN_URL
     assert endpoint_select.disabled
     assert [str(item.value) for item in app.exception] == []
 
@@ -360,7 +387,7 @@ def test_minimax_voice_selector_accepts_a_custom_voice_id():
     test_config = dict(
         config.minimax_tts,
         api_key="test-key",
-        base_url=voice.MINIMAX_TTS_GLOBAL_URL,
+        base_url=minimax.MINIMAX_TTS_GLOBAL_URL,
         voice_id="old-voice",
     )
     test_ui = dict(
@@ -377,6 +404,7 @@ def test_minimax_voice_selector_accepts_a_custom_voice_id():
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "en"
+        app.session_state["voice_picker_native"] = True
         app.run()
         voice_select = _widget_by_key(
             app.selectbox,
@@ -393,7 +421,7 @@ def test_minimax_voices_load_only_on_demand_and_sync_the_selected_voice():
     test_config = dict(
         config.minimax_tts,
         api_key="test-key",
-        base_url=voice.MINIMAX_TTS_CN_URL,
+        base_url=minimax.MINIMAX_TTS_CN_URL,
         voice_id="old-voice",
     )
     test_ui = dict(
@@ -420,13 +448,14 @@ def test_minimax_voices_load_only_on_demand_and_sync_the_selected_voice():
         patch.object(config, "ui", test_ui),
         patch.object(config, "try_save_config", return_value=True),
         patch.object(
-            voice,
+            minimax,
             "get_minimax_voice_catalog",
             return_value=catalog,
         ) as get_catalog,
     ):
         app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
         app.session_state["ui_language"] = "zh"
+        app.session_state["voice_picker_native"] = True
         app.run()
 
         # 普通页面 rerun 不能主动消耗 MiniMax API；只有点击按钮才查询。
@@ -434,7 +463,7 @@ def test_minimax_voices_load_only_on_demand_and_sync_the_selected_voice():
         _widget_by_key(app.button, "load_minimax_voices_button").click().run()
         get_catalog.assert_called_once_with(
             api_key="test-key",
-            endpoint=voice.MINIMAX_TTS_CN_URL,
+            endpoint=minimax.MINIMAX_TTS_CN_URL,
             voice_type="all",
         )
 
@@ -456,3 +485,84 @@ def test_minimax_voices_load_only_on_demand_and_sync_the_selected_voice():
     assert not any(item.label == "MiniMax TTS Voice ID" for item in app.text_input)
     assert not any(item.label == "MiniMax Voice Catalog" for item in app.selectbox)
     assert [str(item.value) for item in app.exception] == []
+
+
+
+def test_elevenlabs_catalog_failure_preserves_voice_and_can_retry():
+    saved_voice = "elevenlabs:existing:Existing"
+    test_config = dict(config.elevenlabs, api_key="saved-key")
+    test_ui = dict(config.ui, voice_mode="tts", tts_server="elevenlabs", voice_name=saved_voice)
+    with (
+        patch.object(config, "elevenlabs", test_config),
+        patch.object(config, "ui", test_ui),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(elevenlabs, "get_elevenlabs_voices", side_effect=[None, ["elevenlabs:new:New"]]) as get_voices,
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
+        app.session_state["ui_language"] = "en"
+        app.run()
+        assert not app.exception
+        assert test_ui["voice_name"] == saved_voice
+        app.run()
+        assert get_voices.call_count == 1
+        app.button(key="refresh_elevenlabs_voice_catalog").click().run()
+        assert not app.exception
+        assert get_voices.call_count == 2
+        assert test_ui["voice_name"] == saved_voice
+
+
+def test_active_minimax_repairs_legacy_model_without_opening_settings():
+    test_config = dict(config.minimax_tts, api_key="test-key", model_id="obsolete-model")
+    test_ui = dict(config.ui, voice_mode="tts", tts_server="minimax-tts", voice_name="")
+    with (
+        patch.object(config, "minimax_tts", test_config),
+        patch.object(config, "ui", test_ui),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
+        app.session_state["ui_language"] = "en"
+        app.run()
+        assert not app.exception
+        assert test_config["model_id"] == minimax.MINIMAX_TTS_DEFAULT_MODEL
+        assert not any(str(item.key).startswith("minimax_tts_model_select") for item in app.selectbox)
+
+
+def test_minimax_endpoint_can_resolve_pending_settings_without_mutating_runtime():
+    assert minimax.get_minimax_tts_endpoint(
+        tts_settings={"api_key": "dedicated", "base_url": minimax.MINIMAX_TTS_CN_URL},
+        app_settings={"minimax_base_url": "https://api.minimax.io/v1"},
+    ) == minimax.MINIMAX_TTS_CN_URL
+    assert minimax.get_minimax_tts_endpoint(
+        tts_settings={"api_key": "", "base_url": minimax.MINIMAX_TTS_GLOBAL_URL},
+        app_settings={"minimax_base_url": "https://api.minimaxi.com/v1"},
+    ) == minimax.MINIMAX_TTS_CN_URL
+
+
+def test_minimax_native_fallback_preserves_opaque_custom_voice():
+    identity = "Brand-Female-Narrator:custom"
+    saved = f"minimax:{identity}"
+    test_config = dict(config.minimax_tts, api_key="test-key", voice_id=identity)
+    test_ui = dict(config.ui, voice_mode="tts", tts_server="minimax-tts", voice_name=saved)
+    catalog = [
+        {"voice_id": "system-id", "voice_name": "System", "voice_type": "system"},
+        {"voice_id": "cloned-id", "voice_name": "Cloned", "voice_type": "voice_cloning"},
+    ]
+    with (
+        patch.object(config, "minimax_tts", test_config),
+        patch.object(config, "ui", test_ui),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(minimax, "get_minimax_voice_catalog", return_value=catalog) as load,
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
+        app.session_state["ui_language"] = "en"
+        app.session_state["voice_picker_native"] = True
+        app.run()
+        load.assert_not_called()
+        _widget_by_key(app.button, "load_minimax_voices_button").click().run()
+        assert not app.exception
+        voice_select = _widget_by_key(app.selectbox, "speech_synthesis_select_minimax-tts")
+        assert voice_select.value == saved
+        assert voice_select.proto.accept_new_options
+        assert test_config["voice_id"] == identity
+        assert test_ui["voice_name"] == saved
+        assert load.call_count == 1

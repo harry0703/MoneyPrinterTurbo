@@ -32,6 +32,7 @@ SUPPORTED_SOURCES = {
     "pixabay",
     "coverr",
     "aigei",
+    "pixelrouter",
     "wavespeed",
     "volcengine_seedance",
     "ofox",
@@ -39,8 +40,12 @@ SUPPORTED_SOURCES = {
     "muapi",
     "useapi",
     "infistar",
+    "modelflare",
+    "hiapi",
     "jalapeno",
-    # Keep this list aligned with ``_CLI_VIDEO_SOURCES`` in cli.py. A source that
+    "yir",
+    "imagineart",
+    # Keep aligned with ``CLI_VIDEO_SOURCES`` in app.providers.material.registry. A source that
     # the CLI accepts must not be rejected here as unsupported.
     "openai_image",
     "codex_image",
@@ -57,7 +62,18 @@ USEAPI_TOKEN_URL = (
     "?utm_source=moneyprinterturbo&utm_medium=referral"
     "&utm_campaign=mpt-integration"
 )
+# useapi.net voice-over (Kling TTS, Google Vids, MiniMax and Mureka voices) and
+# background music read the same token as the useapi.net video source.
+USEAPI_VOICE_PREFIXES = ("useapi-kling:", "useapi-vids:", "useapi-minimax:", "useapi-mureka:")
+USEAPI_BGM_TYPES = {"useapi"}
+# Kling text-to-speech and ACE-Step v1.5 XL spend no credits on any plan.
+USEAPI_FREE_VOICE_PREFIXES = ("useapi-kling:",)
+USEAPI_FREE_MUSIC_MODELS = {"acemusic:ace-step-1.5-xl"}
 INFISTAR_VIDEO_API_KEY_URL = "https://infistar.cc/keys"
+MODELFLARE_VIDEO_API_KEY_URL = "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo"
+HIAPI_DOCS_URL = "https://hiapi.ai/en/docs"
+YIR_API_KEY_URL = "https://yir.ai/console/api-keys"
+IMAGINEART_API_KEY_URL = "https://platform.imagine.art"
 JALAPENO_API_KEY_URL = "https://www.jalapeno-cloud.ai/MoneyPrinterTurbo"
 PEXELS_API_KEY_URL = "https://www.pexels.com/api/"
 PEXELS_VALIDATION_URL = "https://api.pexels.com/v1/collections?per_page=1"
@@ -76,6 +92,7 @@ RECOMMENDED_LLM_PROVIDERS = {
     "openai": ("OpenAI", "https://platform.openai.com/api-keys"),
     "gemini": ("Google Gemini", "https://aistudio.google.com/app/apikey"),
     "deepseek": ("DeepSeek", "https://platform.deepseek.com/api_keys"),
+    "hiapi": ("HiAPI", HIAPI_DOCS_URL),
     "volcengine": (
         "ByteDance VolcEngine Ark / Doubao",
         "https://www.volcengine.com/activity/ai618?utm_source=MoneyPrinterTurbo",
@@ -86,9 +103,9 @@ RECOMMENDED_LLM_PROVIDERS = {
         "https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call",
     ),
 }
-# Providers that generate without an API key stored in config.toml: Ollama talks
-# to a local server, LiteLLM resolves credentials through its own environment,
-# ``claude_code`` consumes the Claude subscription through the locally
+# Providers that generate without an API key stored in config.toml: Ollama and
+# Rapid-MLX talk to a local server, LiteLLM resolves credentials through its own
+# environment, ``claude_code`` consumes the Claude subscription through the locally
 # logged-in ``claude`` CLI, and ``kimi_code`` consumes the Kimi Code plan
 # through the OAuth credentials the WebUI sign-in stores in config.toml.
 # ``openai_codex`` and ``openai_chatgpt`` use separate local credential files.
@@ -96,7 +113,8 @@ RECOMMENDED_LLM_PROVIDERS = {
 # ``app/models/llm_provider.py``; asking the user for a key that the provider
 # never reads leaves the Skill stuck.
 KEYLESS_LLM_PROVIDERS = {
-    "ollama", "litellm", "claude_code", "kimi_code", "openai_codex", "openai_chatgpt"
+    "ollama", "rapid_mlx", "litellm", "claude_code", "kimi_code", "openai_codex",
+    "openai_chatgpt",
 }
 CUSTOM_OPENAI_PROVIDER = "oneapi"
 
@@ -286,7 +304,11 @@ def apply_environment_config(config_path: Path) -> None:
     muapi_key = os.environ.get("MPT_MUAPI_API_KEY", "").strip()
     useapi_token = os.environ.get("MPT_USEAPI_TOKEN", "").strip()
     infistar_video_key = os.environ.get("MPT_INFISTAR_VIDEO_API_KEY", "").strip()
+    modelflare_video_key = os.environ.get("MPT_MODELFLARE_VIDEO_API_KEY", "").strip()
+    hiapi_video_key = os.environ.get("MPT_HIAPI_VIDEO_API_KEY", "").strip()
     jalapeno_video_key = os.environ.get("MPT_JALAPENO_VIDEO_API_KEY", "").strip()
+    yir_key = os.environ.get("MPT_YIR_API_KEY", "").strip()
+    imagineart_key = os.environ.get("MPT_IMAGINEART_API_KEY", "").strip()
     if not any(
         (
             provider,
@@ -300,7 +322,11 @@ def apply_environment_config(config_path: Path) -> None:
             muapi_key,
             useapi_token,
             infistar_video_key,
+            modelflare_video_key,
+            hiapi_video_key,
             jalapeno_video_key,
+            yir_key,
+            imagineart_key,
         )
     ):
         return
@@ -346,9 +372,21 @@ def apply_environment_config(config_path: Path) -> None:
     if infistar_video_key:
         text = _replace_config_value(text, "infistar_video_api_key", infistar_video_key)
         changes.append("infistar_video_api_key")
+    if modelflare_video_key:
+        text = _replace_config_value(text, "modelflare_video_api_key", modelflare_video_key)
+        changes.append("modelflare_video_api_key")
+    if hiapi_video_key:
+        text = _replace_config_value(text, "hiapi_video_api_key", hiapi_video_key)
+        changes.append("hiapi_video_api_key")
     if jalapeno_video_key:
         text = _replace_config_value(text, "jalapeno_video_api_key", jalapeno_video_key)
         changes.append("jalapeno_video_api_key")
+    if yir_key:
+        text = _replace_config_value(text, "yir_api_key", yir_key)
+        changes.append("yir_api_key")
+    if imagineart_key:
+        text = _replace_config_value(text, "imagineart_api_key", imagineart_key)
+        changes.append("imagineart_api_key")
     config_path.write_text(text, encoding="utf-8")
     log("updated configuration fields: " + ", ".join(changes))
 
@@ -436,6 +474,39 @@ def _requires_llm(cli_args: list[str]) -> bool:
     )
 
 
+def _uses_useapi_audio(cli_args: list[str]) -> bool:
+    """Whether the run reads its voice-over or background music via useapi.net."""
+    voice_name = _last_cli_value(cli_args, "--voice-name").lower()
+    bgm_type = _last_cli_value(cli_args, "--bgm-type").lower()
+    return voice_name.startswith(USEAPI_VOICE_PREFIXES) or bgm_type in USEAPI_BGM_TYPES
+
+
+def _spends_useapi_audio_credits(text: str, cli_args: list[str]) -> bool:
+    """Match the confirmation cli.py requires for paid useapi.net audio."""
+    stop_at = _last_cli_value(cli_args, "--stop-at") or "video"
+    if stop_at in {"script", "terms"}:
+        return False
+    voice_name = _last_cli_value(cli_args, "--voice-name").lower()
+    if (
+        voice_name.startswith(USEAPI_VOICE_PREFIXES)
+        and not voice_name.startswith(USEAPI_FREE_VOICE_PREFIXES)
+        and not _last_cli_value(cli_args, "--custom-audio-file")
+    ):
+        return True
+    if (
+        stop_at != "video"
+        or _last_cli_value(cli_args, "--bgm-type").lower() not in USEAPI_BGM_TYPES
+    ):
+        return False
+    try:
+        if float(_last_cli_value(cli_args, "--bgm-volume") or 1) <= 0:
+            return False  # A silent track is never generated.
+    except ValueError:
+        pass  # cli.py reports the invalid volume.
+    model = _plain_config_value(text, "useapi_music_model").strip()
+    return model not in USEAPI_FREE_MUSIC_MODELS
+
+
 def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[str]]:
     """Return the active provider and only the fields required by this run."""
     text = config_path.read_text(encoding="utf-8")
@@ -480,6 +551,15 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("aigei_api_key")
         if not has_cli_option(cli_args, "--confirm-aigei-charge"):
             missing.append("confirm_aigei_charge")
+    elif source == "pixelrouter":
+        value = (
+            _plain_config_value(text, "pixelrouter_api_key").strip()
+            or os.environ.get("PIXELROUTER_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("pixelrouter_api_key")
+        if not has_cli_option(cli_args, "--confirm-pixelrouter-charge"):
+            missing.append("confirm_pixelrouter_charge")
     elif source == "wavespeed":
         # WaveSpeed 的运行时凭据只来自 wavespeed_api_keys，没有环境变量回退，
         # 这里保持同一口径。按次计费的生成源还必须显式确认收费。
@@ -559,6 +639,44 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("jalapeno_video_api_key")
         if not has_cli_option(cli_args, "--confirm-jalapeno-charge"):
             missing.append("confirm_jalapeno_charge")
+    elif source == "modelflare":
+        value = (
+            _plain_config_value(text, "modelflare_video_api_key").strip()
+            or os.environ.get("MODELFLARE_VIDEO_API_KEY", "").strip()
+            or _plain_config_value(text, "modelflare_api_key").strip()
+        )
+        if not _has_configured_value(value) and "modelflare_api_key" not in missing:
+            missing.append("modelflare_video_api_key")
+        if not has_cli_option(cli_args, "--confirm-modelflare-charge"):
+            missing.append("confirm_modelflare_charge")
+    elif source == "hiapi":
+        value = (
+            _plain_config_value(text, "hiapi_video_api_key").strip()
+            or os.environ.get("HIAPI_VIDEO_API_KEY", "").strip()
+            or _plain_config_value(text, "hiapi_api_key").strip()
+        )
+        if not _has_configured_value(value) and "hiapi_api_key" not in missing:
+            missing.append("hiapi_video_api_key")
+        if not has_cli_option(cli_args, "--confirm-hiapi-charge"):
+            missing.append("confirm_hiapi_charge")
+    elif source == "yir":
+        value = (
+            _plain_config_value(text, "yir_api_key").strip()
+            or os.environ.get("YIR_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("yir_api_key")
+        if not has_cli_option(cli_args, "--confirm-yir-charge"):
+            missing.append("confirm_yir_charge")
+    elif source == "imagineart":
+        value = (
+            _plain_config_value(text, "imagineart_api_key").strip()
+            or os.environ.get("IMAGINE_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("imagineart_api_key")
+        if not has_cli_option(cli_args, "--confirm-imagineart-charge"):
+            missing.append("confirm_imagineart_charge")
     elif source == "codex_image":
         if not _has_configured_value(_plain_config_value(text, "codex_image_model_name")):
             missing.append("codex_image_model_name")
@@ -578,6 +696,20 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
         value = _plain_config_value(text, f"{source}_api_keys")
         if not _has_configured_value(value):
             missing.append(f"{source}_api_keys")
+    if _uses_useapi_audio(cli_args) and "useapi_api_token" not in missing:
+        # Same order as useapi_audio.get_api_key: the config key, then USEAPI_TOKEN.
+        value = (
+            _plain_config_value(text, "useapi_api_token").strip()
+            or os.environ.get("USEAPI_TOKEN", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("useapi_api_token")
+    if (
+        "confirm_useapi_charge" not in missing
+        and _spends_useapi_audio_credits(text, cli_args)
+        and not has_cli_option(cli_args, "--confirm-useapi-charge")
+    ):
+        missing.append("confirm_useapi_charge")
     return provider, missing
 
 
@@ -596,7 +728,11 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
             "metaso_minimax_api_key",
             "muapi_api_key",
             "infistar_video_api_key",
+            "modelflare_video_api_key",
+            "hiapi_video_api_key",
             "jalapeno_video_api_key",
+            "yir_api_key",
+            "imagineart_api_key",
         }
         for field in missing
     ):
@@ -634,6 +770,10 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("VOLCENGINE_ARK_API_KEY_ENV=MPT_VOLCENGINE_ARK_API_KEY")
     if "confirm_seedance_charge" in missing:
         print("SEEDANCE_CHARGE_CONFIRMATION_REQUIRED=--confirm-seedance-charge")
+    if "pixelrouter_api_key" in missing:
+        print("PIXELROUTER_API_KEY_ENV=PIXELROUTER_API_KEY")
+    if "confirm_pixelrouter_charge" in missing:
+        print("PIXELROUTER_CHARGE_CONFIRMATION_REQUIRED=--confirm-pixelrouter-charge")
     if "confirm_wavespeed_charge" in missing:
         print("WAVESPEED_CHARGE_CONFIRMATION_REQUIRED=--confirm-wavespeed-charge")
     if "aigei_api_key" in missing:
@@ -667,6 +807,26 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("INFISTAR_VIDEO_API_KEY_ENV=MPT_INFISTAR_VIDEO_API_KEY")
     if "confirm_infistar_charge" in missing:
         print("INFISTAR_CHARGE_CONFIRMATION_REQUIRED=--confirm-infistar-charge")
+    if "modelflare_video_api_key" in missing:
+        print(f"MODELFLARE_VIDEO_API_KEY_URL={MODELFLARE_VIDEO_API_KEY_URL}")
+        print("MODELFLARE_VIDEO_API_KEY_ENV=MPT_MODELFLARE_VIDEO_API_KEY")
+    if "confirm_modelflare_charge" in missing:
+        print("MODELFLARE_CHARGE_CONFIRMATION_REQUIRED=--confirm-modelflare-charge")
+    if "hiapi_video_api_key" in missing:
+        print(f"HIAPI_VIDEO_API_KEY_URL={HIAPI_DOCS_URL}")
+        print("HIAPI_VIDEO_API_KEY_ENV=MPT_HIAPI_VIDEO_API_KEY")
+    if "confirm_hiapi_charge" in missing:
+        print("HIAPI_CHARGE_CONFIRMATION_REQUIRED=--confirm-hiapi-charge")
+    if "yir_api_key" in missing:
+        print(f"YIR_API_KEY_URL={YIR_API_KEY_URL}")
+        print("YIR_API_KEY_ENV=MPT_YIR_API_KEY")
+    if "confirm_yir_charge" in missing:
+        print("YIR_CHARGE_CONFIRMATION_REQUIRED=--confirm-yir-charge")
+    if "imagineart_api_key" in missing:
+        print(f"IMAGINEART_API_KEY_URL={IMAGINEART_API_KEY_URL}")
+        print("IMAGINEART_API_KEY_ENV=MPT_IMAGINEART_API_KEY")
+    if "confirm_imagineart_charge" in missing:
+        print("IMAGINEART_CHARGE_CONFIRMATION_REQUIRED=--confirm-imagineart-charge")
     if "jalapeno_video_api_key" in missing or "jalapeno_api_key" in missing:
         print(f"JALAPENO_API_KEY_URL={JALAPENO_API_KEY_URL}")
     if "jalapeno_video_api_key" in missing:

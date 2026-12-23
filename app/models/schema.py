@@ -93,7 +93,8 @@ _Config = ConfigDict(
 class MaterialInfo:
     provider: str = "pexels"
     url: str = ""
-    duration: int = 0
+    # 库存元数据通常是整秒，已解码的付费素材需要保留实测的小数秒。
+    duration: int | Annotated[float, Field(allow_inf_nan=False)] = 0
     # 在线素材搜索会附带经过筛选的公开来源信息，供搜索缓存和任务记录复用。
     # 本地上传素材不需要填写；写入任务文件前仍会按字段白名单重新构造，
     # 避免外部请求传入的签名 URL、凭据或无关字段进入持久化数据。
@@ -310,6 +311,31 @@ class TaskVideoRequest(VideoParams, BaseModel):
         default=False,
         exclude=True,
         description="Allow Aigei to charge copper coins for this task's video downloads.",
+    )
+    confirm_modelflare_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Modelflare to create paid video generation tasks for this request.",
+    )
+    confirm_hiapi_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow HiAPI to create paid video generation tasks for this request.",
+    )
+    confirm_yir_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Yir to create paid video generation jobs for this request.",
+    )
+    confirm_pixelrouter_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Pixel Router to create paid video generation jobs for this request.",
+    )
+    confirm_imagineart_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow ImagineArt to create paid video generations for this request.",
     )
 
     # A request without voice_name uses the same Edge voice as /audio and

@@ -8,6 +8,7 @@ import pytest
 from openai import OpenAI
 
 from app.config import config
+from app.providers.llm.adapters import openai as openai_adapter
 from app.services import llm
 
 
@@ -72,7 +73,7 @@ def test_request_defaults_overrides_and_client_cleanup(
         "apinebula_model_name": model,
         "openai_api_key": "unrelated-key",
     }
-    with patch.object(llm, "OpenAI", make_client):
+    with patch.object(openai_adapter, "OpenAI", make_client):
         assert llm._generate_response("生成中文文案", app_config=values) == "测试成功"
     assert len(received) == 1
     assert all(client.is_closed() for client in clients)
@@ -81,7 +82,7 @@ def test_request_defaults_overrides_and_client_cleanup(
 
 def test_missing_key_does_not_reuse_other_provider_credentials():
     """缺少专属密钥必须在网络调用前失败，不能泄露其他平台的凭据。"""
-    with patch.object(llm, "OpenAI") as factory:
+    with patch.object(openai_adapter, "OpenAI") as factory:
         result = llm._generate_response(
             "test",
             app_config={"llm_provider": "apinebula", "openai_api_key": "other-key"},
@@ -104,7 +105,7 @@ def test_http_errors_are_not_successful_text(status):
     def make_client(**kwargs):
         return OpenAI(**kwargs, http_client=http_client)
 
-    with patch.object(llm, "OpenAI", make_client):
+    with patch.object(openai_adapter, "OpenAI", make_client):
         result = llm._generate_response(
             "test",
             app_config={

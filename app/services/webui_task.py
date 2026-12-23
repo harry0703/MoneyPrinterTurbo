@@ -12,9 +12,14 @@ from app.config import config
 from app.controllers.manager.memory_manager import InMemoryTaskManager
 from app.models import const
 from app.models.schema import VideoParams
+from app.providers.tts.registry import TTS_CONFIG_SECTIONS
 from app.services import state as sm
 from app.services import task as tm
-from app.services import aigei, codex_image, jalapeno_video, volcengine_seedance
+from app.services import (
+    aigei, codex_image, hiapi_video, infistar_video, jalapeno_video,
+    imagineart_video, material_billing, modelflare_video, pixelrouter_video, useapi_audio_billing,
+    volcengine_seedance, yir_video,
+)
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
 from app.utils.logging_utils import (
     format_log_record,
@@ -54,7 +59,13 @@ def has_active_generations() -> bool:
 
 def _submission_signature(
     params, references, request, endpoint, preview, codex_image_context=None,
-    aigei_charge_signature=None,
+    aigei_charge_signature=None, modelflare_charge_signature=None,
+    hiapi_video_settings=None,
+    infistar_charge_signature=None, material_charge_signature=None,
+    uploaded_audio_digests=None, useapi_audio_charge_signature=None,
+    yir_charge_signature=None,
+    pixelrouter_charge_signature=None,
+    imagineart_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -63,11 +74,17 @@ def _submission_signature(
         # 两个标签页会为相同报价输入各自生成一个幂等 ID；它不是内容差异。
         # 保留账号、模型、输入行和报价版本，以首个已确认请求继续执行。
         request_inputs.pop("client_request_id", None)
+    params_identity = params.model_dump(mode="json", warnings=False)
+    if uploaded_audio_digests:
+        # 上传音频的 UUID 路径只用于隔离任务，查重依据实存内容及扩展名。
+        for field in ("custom_audio_file", "bgm_file"):
+            if params_identity[field] and (digest := uploaded_audio_digests.get(field)):
+                params_identity[field] = {"uploaded_audio": digest}
     payload = {
-        "params": params.model_dump(mode="json", warnings=False),
+        "params": params_identity,
         "settings": {
             name: config.snapshot_config_with_pending(getattr(config, name))
-            for name in ("app", "azure", "elevenlabs", "siliconflow", "chatterbox")
+            for name in dict.fromkeys(("app", *TTS_CONFIG_SECTIONS))
         },
         "references": [hashlib.sha256(value or b"").hexdigest() for value in references],
         "request": request_inputs,
@@ -83,6 +100,22 @@ def _submission_signature(
         payload["codex_image"] = asdict(codex_image_context)
     if aigei_charge_signature is not None:
         payload["aigei_charge_signature"] = aigei_charge_signature
+    if infistar_charge_signature is not None:
+        payload["infistar_charge_signature"] = infistar_charge_signature
+    if material_charge_signature is not None:
+        payload["material_charge_signature"] = material_charge_signature
+    if useapi_audio_charge_signature is not None:
+        payload["useapi_audio_charge_signature"] = useapi_audio_charge_signature
+    if modelflare_charge_signature is not None:
+        payload["modelflare_charge_signature"] = modelflare_charge_signature
+    if hiapi_video_settings is not None:
+        payload["hiapi_charge_signature"] = hiapi_video_settings.charge_signature()
+    if yir_charge_signature is not None:
+        payload["yir_charge_signature"] = yir_charge_signature
+    if pixelrouter_charge_signature is not None:
+        payload["pixelrouter_charge_signature"] = pixelrouter_charge_signature
+    if imagineart_charge_signature is not None:
+        payload["imagineart_charge_signature"] = imagineart_charge_signature
     if preview and not preview.get("audio_digest"):
         # 旧调用方没有内容摘要时，不能仅凭同一时长推断两个文件相同。
         # 不在校验前读取任意路径；宁可保留不同文件的独立请求。
@@ -125,6 +158,14 @@ def _run_generation(
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context: codex_image.CodexImageContext | None = None,
     aigei_charge_signature: str | None = None,
+    modelflare_charge_signature: str | None = None,
+    hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    infistar_charge_signature: str | None = None,
+    material_charge_signature: str | None = None,
+    useapi_audio_charge_signature: str | None = None,
+    yir_charge_signature: str | None = None,
+    pixelrouter_charge_signature: str | None = None,
+    imagineart_charge_signature: str | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -154,6 +195,22 @@ def _run_generation(
         # Provider、密钥等进程级配置，造成同一条视频前后使用不同设置。
         with config.runtime_config_lock():
             if (
+                material_charge_signature is not None
+                and material_charge_signature != material_billing.charge_signature(params.video_source)
+            ):
+                return tm._mark_task_failed(
+                    task_id, "preflight",
+                    f"{params.video_source}: material settings changed; review the settings and submit again",
+                )
+            if (
+                useapi_audio_charge_signature is not None
+                and useapi_audio_charge_signature != useapi_audio_billing.charge_signature(params)
+            ):
+                return tm._mark_task_failed(
+                    task_id, "preflight",
+                    "useapi.net audio settings changed; review the settings and submit again",
+                )
+            if (
                 aigei_charge_signature is not None
                 and aigei_charge_signature != aigei.key_fingerprint(aigei.api_key())
             ):
@@ -161,6 +218,43 @@ def _run_generation(
                 return tm._mark_task_failed(
                     task_id, "preflight", str(error), details={"error_key": error.key}
                 )
+            if infistar_charge_signature is not None:
+                try:
+                    if infistar_charge_signature != infistar_video.charge_signature():
+                        raise infistar_video.InfistarVideoError(
+                            "Infistar billing settings changed; confirm the charge again"
+                        )
+                except infistar_video.InfistarVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if modelflare_charge_signature is not None:
+                try:
+                    settings = modelflare_video.video_settings()
+                    if modelflare_charge_signature != settings.charge_signature():
+                        raise modelflare_video.ModelflareVideoError(
+                            "Modelflare billing settings changed; confirm the charge again"
+                        )
+                except modelflare_video.ModelflareVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if yir_charge_signature is not None:
+                try:
+                    if yir_charge_signature != yir_video.video_settings().charge_signature():
+                        raise yir_video.YirVideoError("Yir billing settings changed; confirm the charge again")
+                except yir_video.YirVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if pixelrouter_charge_signature is not None:
+                try:
+                    if pixelrouter_charge_signature != pixelrouter_video.video_settings().charge_signature():
+                        raise pixelrouter_video.PixelRouterVideoError("Pixel Router billing settings changed; confirm the charge again")
+                except pixelrouter_video.PixelRouterVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if imagineart_charge_signature is not None:
+                try:
+                    if imagineart_charge_signature != imagineart_video.video_settings().charge_signature():
+                        raise imagineart_video.ImagineArtVideoError(
+                            "ImagineArt billing settings changed; confirm the charge again"
+                        )
+                except imagineart_video.ImagineArtVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
             return tm.start(
                 task_id=task_id,
                 params=params,
@@ -173,6 +267,8 @@ def _run_generation(
                    if codex_image_context is not None else {}),
                 **({"jalapeno_video_endpoint": jalapeno_video_endpoint}
                    if jalapeno_video_endpoint is not None else {}),
+                **({"hiapi_video_settings": hiapi_video_settings}
+                   if hiapi_video_settings is not None else {}),
             )
     except Exception as exc:
         # tm.start 已负责把流水线异常转换成失败状态；这里额外保护日志 sink、
@@ -192,6 +288,7 @@ def _run_generation(
             progress=failure["progress"],
             failed_stage=failure["failed_stage"],
             error=failure["error"],
+            generation_finished_at=time.time(),
         )
         logger.exception(
             f"unexpected WebUI generation worker failure, "
@@ -223,6 +320,15 @@ def submit_generation(
     voxcpm_prompt_text: str = "",
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     aigei_charge_signature: str | None = None,
+    modelflare_charge_signature: str | None = None,
+    hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    infistar_charge_signature: str | None = None,
+    material_charge_signature: str | None = None,
+    useapi_audio_charge_signature: str | None = None,
+    uploaded_audio_digests: dict[str, str] | None = None,
+    yir_charge_signature: str | None = None,
+    pixelrouter_charge_signature: str | None = None,
+    imagineart_charge_signature: str | None = None,
 ) -> str:
     """
     登记并提交 WebUI 视频生成任务，调用后立即返回。
@@ -275,6 +381,15 @@ def submit_generation(
         voice_preview_snapshot,
         codex_image_context,
         aigei_charge_signature,
+        modelflare_charge_signature,
+        hiapi_video_settings,
+        infistar_charge_signature,
+        material_charge_signature,
+        uploaded_audio_digests,
+        useapi_audio_charge_signature,
+        yir_charge_signature,
+        pixelrouter_charge_signature,
+        imagineart_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -297,6 +412,22 @@ def submit_generation(
             jalapeno_video_endpoint,
             codex_image_context,
             aigei_charge_signature=aigei_charge_signature,
+            **({"material_charge_signature": material_charge_signature}
+               if material_charge_signature is not None else {}),
+            **({"useapi_audio_charge_signature": useapi_audio_charge_signature}
+               if useapi_audio_charge_signature is not None else {}),
+            **({"infistar_charge_signature": infistar_charge_signature}
+               if infistar_charge_signature is not None else {}),
+            **({"modelflare_charge_signature": modelflare_charge_signature}
+               if modelflare_charge_signature is not None else {}),
+            **({"hiapi_video_settings": hiapi_video_settings}
+               if hiapi_video_settings is not None else {}),
+            **({"yir_charge_signature": yir_charge_signature}
+               if yir_charge_signature is not None else {}),
+            **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
+               if pixelrouter_charge_signature is not None else {}),
+            **({"imagineart_charge_signature": imagineart_charge_signature}
+               if imagineart_charge_signature is not None else {}),
         )
     except Exception:
         with _submission_lock:
@@ -319,6 +450,14 @@ def _enqueue_generation(
     codex_image_context=None,
     *,
     aigei_charge_signature=None,
+    modelflare_charge_signature=None,
+    hiapi_video_settings=None,
+    infistar_charge_signature=None,
+    material_charge_signature=None,
+    useapi_audio_charge_signature=None,
+    yir_charge_signature=None,
+    pixelrouter_charge_signature=None,
+    imagineart_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -327,6 +466,13 @@ def _enqueue_generation(
         progress=0,
         video_subject=task_params.video_subject or task_params.video_script or task_id,
         generation_submitted_at=submitted_at,
+        generation_finished_at=None,
+        generation_skipped_stages=[
+            stage for stage, skipped in (
+                ("terms", task_params.video_source == "local"),
+                ("subtitle", not task_params.subtitle_enabled),
+            ) if skipped
+        ],
         generation_activity={"phase": "queued", "started_at": submitted_at,
                              "updated_at": submitted_at},
     )
@@ -347,6 +493,22 @@ def _enqueue_generation(
                if jalapeno_video_endpoint is not None else {}),
             **({"aigei_charge_signature": aigei_charge_signature}
                if aigei_charge_signature is not None else {}),
+            **({"material_charge_signature": material_charge_signature}
+               if material_charge_signature is not None else {}),
+            **({"useapi_audio_charge_signature": useapi_audio_charge_signature}
+               if useapi_audio_charge_signature is not None else {}),
+            **({"infistar_charge_signature": infistar_charge_signature}
+               if infistar_charge_signature is not None else {}),
+            **({"modelflare_charge_signature": modelflare_charge_signature}
+               if modelflare_charge_signature is not None else {}),
+            **({"hiapi_video_settings": hiapi_video_settings}
+               if hiapi_video_settings is not None else {}),
+            **({"yir_charge_signature": yir_charge_signature}
+               if yir_charge_signature is not None else {}),
+            **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
+               if pixelrouter_charge_signature is not None else {}),
+            **({"imagineart_charge_signature": imagineart_charge_signature}
+               if imagineart_charge_signature is not None else {}),
         )
     except Exception as exc:
         # 调度失败与流水线失败一样必须成为可查询状态，避免任务管理器永久显示
@@ -358,6 +520,7 @@ def _enqueue_generation(
             progress=0,
             failed_stage="scheduling",
             error=error,
+            generation_finished_at=time.time(),
         )
         logger.exception(
             f"failed to submit WebUI generation task, task_id={task_id}, error={exc}"

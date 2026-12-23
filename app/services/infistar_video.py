@@ -3,18 +3,17 @@
 import hashlib
 import math
 import os
-from pathlib import Path
-import tempfile
 import time
 from collections.abc import Mapping
-from urllib.parse import quote, urljoin, urlsplit
+from urllib.parse import quote, urlsplit
 
 import requests
 from loguru import logger
 
 from app.config import config
 from app.models.schema import MaterialInfo, VideoAspect
-from app.services import generation_progress, material_upload
+from app.services import generation_progress
+from app.services.video_task_download import download_content
 from app.utils.request_logging import sanitize_payload, trace_http_call
 
 DEFAULT_BASE_URL = "https://infistar.cc/v1"
@@ -26,7 +25,6 @@ MODELS = {
     "kling-v2-6": {"label": "Kling 2.6", "seconds": 5, "size": "720p"},
 }
 ACTIVE_STATUSES = {"pending", "queued", "in_progress", "running", "processing"}
-MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
 
 
 class InfistarVideoError(RuntimeError):
@@ -55,30 +53,44 @@ def model_id(settings: Mapping | None = None) -> str:
     values = config.app if settings is None else settings
     value = str(values.get("infistar_video_model", "") or DEFAULT_MODEL).strip()
     if value not in MODELS:
-        raise InfistarVideoError(f"Unsupported Infistar video model: {value}")
+        raise InfistarVideoError("Unsupported Infistar video model")
     return value
 
 
-def _base_url() -> str:
+def base_url(settings: Mapping | None = None) -> str:
     # 视频配置独立于 LLM；切换大模型或修改其网关时，不改变视频的凭据和地址。
+    values = config.app if settings is None else settings
     value = (
-        str(config.app.get("infistar_video_base_url", "") or DEFAULT_BASE_URL)
+        str(values.get("infistar_video_base_url", "") or DEFAULT_BASE_URL)
         .strip()
         .rstrip("/")
     )
-    parts = urlsplit(value)
-    if (
-        parts.scheme not in {"http", "https"}
-        or not parts.netloc
-        or parts.username
-        or parts.password
-        or parts.query
-        or parts.fragment
-    ):
+    try:
+        parts = urlsplit(value)
+        valid = (
+            parts.scheme in {"http", "https"}
+            and parts.hostname
+            and parts.username is None
+            and parts.password is None
+            and not (parts.query or parts.fragment)
+            and parts.port != 0
+        )
+    except ValueError:
+        valid = False
+    if not valid:
         raise InfistarVideoError(
             "Infistar Base URL must be an HTTP(S) URL without credentials or query parameters"
         )
     return value
+
+
+def charge_signature(settings: Mapping | None = None) -> str:
+    key = get_api_key(settings)
+    if not key:
+        raise InfistarVideoError("Infistar video generation requires an API key")
+    return hashlib.sha256(
+        "\0".join((key, base_url(settings), model_id(settings))).encode()
+    ).hexdigest()
 
 
 def _setting_seconds(key, default, minimum, maximum):
@@ -144,14 +156,17 @@ def _wait(task_id, base, headers, secret):
                 headers=headers,
                 timeout=(phase, phase),
             )
-            if response.status_code in {429, 500, 502, 503, 504}:
-                raise requests.HTTPError(f"HTTP {response.status_code}")
-            if response.status_code != 200:
-                raise InfistarVideoUnconfirmedError(
-                    f"Infistar task status unavailable: HTTP {response.status_code}, {_detail(response, secret)}",
-                    task_id,
-                )
-            body = _json(response, task_id)
+            try:
+                if response.status_code in {408, 429, 500, 502, 503, 504}:
+                    raise requests.HTTPError(f"HTTP {response.status_code}")
+                if response.status_code != 200:
+                    raise InfistarVideoUnconfirmedError(
+                        f"Infistar task status unavailable: HTTP {response.status_code}, {_detail(response, secret)}",
+                        task_id,
+                    )
+                body = _json(response, task_id)
+            finally:
+                response.close()
         except (requests.RequestException, OSError) as exc:
             failures += 1
             generation_progress.remote("infistar", task_id, retrying=True)
@@ -164,6 +179,8 @@ def _wait(task_id, base, headers, secret):
             continue
         failures = 0
         status = str(body.get("status", "")).strip().lower()
+        if status not in ACTIVE_STATUSES | {"completed", "succeeded", "failed", "error", "cancelled", "canceled", "expired"}:
+            raise InfistarVideoUnconfirmedError("Infistar returned an unknown status", task_id)
         generation_progress.remote("infistar", task_id, status)
         if status != previous:
             logger.info(f"Infistar video task: id={task_id}, status={status}")
@@ -175,10 +192,6 @@ def _wait(task_id, base, headers, secret):
                 sanitize_payload(str(body.get("error", "")).replace(secret, "***"))
             )[:500]
             raise InfistarVideoError(f"Infistar video task failed: {detail}", task_id)
-        if status not in ACTIVE_STATUSES:
-            raise InfistarVideoUnconfirmedError(
-                f"Infistar returned an unknown status: {status!r}", task_id
-            )
         time.sleep(min(interval, max(deadline - time.monotonic(), 0)))
     raise InfistarVideoUnconfirmedError(
         "Infistar video is still running after the local wait timeout", task_id
@@ -186,71 +199,17 @@ def _wait(task_id, base, headers, secret):
 
 
 def _download(task_id, base, headers, output_dir):
-    """仅向原始 content 端点发送 Key；重定向到对象存储后不携带凭据。"""
-    generation_progress.downloading()
-    url = f"{base}/videos/{quote(task_id, safe='')}/content"
-    response = None
-    staged = None
     try:
-        for hop in range(6):
-            response = _request(
-                "GET",
-                url,
-                headers=headers if hop == 0 else {},
-                timeout=(30, 120),
-                stream=True,
-            )
-            if response.status_code not in {301, 302, 303, 307, 308}:
-                break
-            next_url = urljoin(url, response.headers.get("Location", ""))
-            response.close()
-            response = None
-            if urlsplit(next_url).scheme != "https" or not urlsplit(next_url).hostname:
-                raise ValueError("Video download redirected to an invalid URL")
-            url = next_url
-        else:
-            raise ValueError("Too many video download redirects")
-        if response.status_code != 200:
-            raise ValueError(f"Video download failed: HTTP {response.status_code}")
-        Path(output_dir).mkdir(parents=True, exist_ok=True)
-        name = hashlib.sha256(task_id.encode()).hexdigest()[:24] + ".mp4"
-        destination = Path(output_dir) / f"infistar-{name}"
-        with tempfile.NamedTemporaryFile(
-            dir=output_dir, suffix=".part", delete=False
-        ) as stream:
-            staged = Path(stream.name)
-            count = 0
-            for chunk in response.iter_content(1024 * 1024):
-                count += len(chunk)
-                if count > MAX_DOWNLOAD_BYTES:
-                    raise ValueError("Video download exceeds 512 MiB")
-                stream.write(chunk)
-                generation_progress.downloading(count)
-            if count == 0:
-                raise ValueError("Video download is empty")
-        # 复用素材验证：拒绝错误页、播放列表和仅有文件头的截断视频，
-        # 完整解码成功后才将原子落盘的文件交给后续素材编排。
-        generation_progress.verifying()
-        material_upload._validate_video(str(staged))
-        from moviepy import VideoFileClip
-
-        with VideoFileClip(str(staged)) as clip:
-            duration = float(clip.duration)
-            width, height = clip.size
-            if not math.isfinite(duration) or duration < 1:
-                raise ValueError("Generated video is shorter than one second")
-        staged.replace(destination)
-        return destination, duration, width, height
+        return download_content(
+            _request, provider="infistar", task_id=task_id,
+            url=f"{base}/videos/{quote(task_id, safe='')}/content",
+            headers=headers, output_dir=output_dir,
+        )
     except Exception as exc:
         raise InfistarVideoError(
             f"Infistar generated a paid video but download/validation failed ({type(exc).__name__}); keep the task ID to recover it",
             task_id,
         ) from exc
-    finally:
-        if response is not None:
-            response.close()
-        if staged is not None:
-            staged.unlink(missing_ok=True)
 
 
 def generate_video(*, search_term, video_aspect, output_dir) -> MaterialInfo:
@@ -265,7 +224,7 @@ def generate_video(*, search_term, video_aspect, output_dir) -> MaterialInfo:
     term = str(search_term or "").strip()
     if not term or len(term) > 2000:
         raise InfistarVideoError("Infistar video prompt must contain 1-2000 characters")
-    base = _base_url()
+    base = base_url()
     headers = {"Authorization": f"Bearer {secret}"}
     size = "1280x720" if aspect == VideoAspect.landscape else "720x1280"
     if model == "MiniMax-H3":
@@ -287,20 +246,25 @@ def generate_video(*, search_term, video_aspect, output_dir) -> MaterialInfo:
         raise InfistarVideoUnconfirmedError(
             "Infistar submission returned no response; a paid task may already exist. Check the console before retrying."
         ) from exc
-    if response.status_code >= 500 or 300 <= response.status_code < 400:
-        raise InfistarVideoUnconfirmedError(
-            f"Infistar submission unconfirmed: HTTP {response.status_code}; do not resubmit automatically"
-        )
-    if not 200 <= response.status_code < 300:
-        raise InfistarVideoError(
-            f"Infistar video request rejected: HTTP {response.status_code}, {_detail(response, secret)}"
-        )
-    body = _json(response)
-    task_id = str(body.get("id") or body.get("task_id") or "").strip()
-    if not task_id:
-        raise InfistarVideoUnconfirmedError(
-            "Infistar accepted the submission without a task ID; check the console"
-        )
+    try:
+        status = response.status_code
+        if status >= 500 or 300 <= status < 400 or status == 408:
+            raise InfistarVideoUnconfirmedError(
+                f"Infistar submission unconfirmed: HTTP {status}; do not resubmit automatically"
+            )
+        if not 200 <= status < 300:
+            raise InfistarVideoError(
+                f"Infistar video request rejected: HTTP {status}, {_detail(response, secret)}"
+            )
+        body = _json(response)
+        task_id = body.get("id") or body.get("task_id")
+        task_id = task_id.strip() if isinstance(task_id, str) else ""
+        if not task_id or task_id in {".", ".."} or secret in task_id:
+            raise InfistarVideoUnconfirmedError(
+                "Infistar accepted the submission without a valid task ID; check the console"
+            )
+    finally:
+        response.close()
     logger.info(f"Infistar paid video task created: id={task_id}, model={model}")
     _wait(task_id, base, headers, secret)
     path, duration, width, height = _download(task_id, base, headers, output_dir)

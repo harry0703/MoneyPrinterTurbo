@@ -93,13 +93,13 @@ tls_verify = true
 # -----------------------------------------------------------------------------
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
-# "volcengine_seedance", "ofox", "metaso_minimax", "muapi", "useapi",
-# "loomloom", "openai_image", "useapi_image", "infistar", "local".
+# "volcengine_seedance", "ofox", "modelflare", "hiapi", "metaso_minimax", "muapi", "useapi",
+# "yir", "pixelrouter", "imagineart", "loomloom", "openai_image", "useapi_image", "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
 # "loomloom" is a paid Shengsuan Cloud source and requires explicit
 # confirmation in the WebUI before each generation request.
-# "ofox" generates brand-new clips through the OFox multi-model video API
+# "ofox", "modelflare" and "hiapi" generate clips through multi-model video APIs.
 # (Seedance / Wan and other text-to-video models behind one key); generation
 # is billed per submitted clip.
 # "openai_image" generates one image per script keyword through any
@@ -267,6 +267,80 @@ useapi_run_timeout = 1800
 # "kling-kolors-v2-1", "kling-omni-image-v3" or "kling-omni-image-o1".
 # Every model makes 9:16, 16:9 and 1:1 images.
 useapi_image_model = "nano-banana-2-lite"
+# The same token also runs useapi.net voice-over and AI background music:
+# - Kling TTS (voice names "useapi-kling:<speakerId>"): Kling does not charge
+#   credits for text-to-speech on any plan, including the free one. Scripts
+#   longer than one request are split at sentence ends and joined.
+# - Google Vids voices (voice names "useapi-vids:<Name>", e.g. "useapi-vids:Holt"):
+#   up to 2500 characters per request, each request uses one of the Google
+#   plan's monthly Google Vids speech uses.
+# - MiniMax voices (voice names "useapi-minimax:<voice_id>", read from your
+#   Hailuo/MiniMax account; not the MiniMax developer API key of the "minimax"
+#   voices): the Speech 2.8 HD model, up to 3000 characters per request, speed
+#   0.5 to 2. They use your MiniMax Audio credits, 1 per character (a free
+#   MiniMax Audio account gets 10,000 credits a month).
+# - Mureka voices (voice names "useapi-mureka:<id>", read from your Mureka
+#   account): up to 5000 characters per request, no speed setting. They use the
+#   Gold of your Mureka plan, shared with songs: about 20 Gold a minute.
+# - AI background music (bgm_type "useapi"): one instrumental track per video from
+#   the music style prompt, generated on your own account at the service below.
+# Optional Kling emotion key; it must be one of the selected voice's emotions
+# (GET /v1/kling/tts/voices). Empty uses the voice's default delivery.
+useapi_kling_tts_emotion = ""
+# Music service and model, "<service>:<model>", one track per video on your own
+# account at that service (instrumental only):
+# - Google Flow Music, one request with one or two songs (the first is used), on
+#   the credits of your Google Flow Music plan; Google AI plans include one:
+#   "flowmusic:lyria-3.5" (Google's current flagship) or "flowmusic:lyria-3-pro".
+# - ACE Music: "acemusic:acemusic-v1" or "acemusic:acemusic-v1.1" (v1.1 Preview)
+#   use 4 ACE Music credits a request; "acemusic:ace-step-1.5-xl" (ACE-Step
+#   v1.5 XL) uses no ACE Music credits on any plan. Style up to 1000 characters,
+#   512 on ACE-Step.
+# - Mureka, Gold from your Mureka plan, prompt up to 1000 characters:
+#   "mureka:V9.5", "mureka:V9", "mureka:V8", "mureka:O2", "mureka:V7.6" or
+#   "mureka:V7.5-all" (the model a free account makes songs with).
+# - MiniMax, 300 MiniMax Audio credits a song (a free MiniMax Audio account has
+#   some too):
+#   "minimax:music-3.0" or "minimax:music-2.6".
+# - TemPolor, tracks included in your TemPolor plan: "tempolor:i4".
+# A longer music style than the selected service and model accepts is refused
+# before anything is requested.
+useapi_music_model = "flowmusic:lyria-3.5"
+
+# Yir routes one text-to-video job to one of several channels for the selected
+# model and bills it at that channel's public price; if a channel fails, Yir
+# can retry the same job on another one. Create a key at
+# https://yir.ai/console/api-keys (model prices: https://yir.ai/models).
+# When empty, YIR_API_KEY is used. Each clip is a paid job; the WebUI and CLI
+# require explicit charge confirmation before generation.
+yir_api_key = ""
+# "bytedance/seedance-2.0-mini" (5 s, 480p, default), "bytedance/seedance-2.0-fast"
+# (5 s, 480p), "alibaba/wan-3.0" (5 s, 480p), "klingai/kling-2.6" (5 s, 720p),
+# "minimax/minimax-h3" (6 s, 768P) or "spacexai/grok-imagine-video" (6 s, 480p).
+yir_video_model = "bytedance/seedance-2.0-mini"
+yir_video_poll_interval = 5
+yir_video_run_timeout = 1800
+
+# Pixel Router text-to-video. Leave blank to use PIXELROUTER_API_KEY.
+# Sandbox keys return samples. Live jobs cost up to $2 each. Multiple clips
+# may be needed to cover the voiceover. Use --confirm-pixelrouter-charge
+# on the CLI or confirm_pixelrouter_charge=true on the video API.
+# Check dashboard activity after a timeout before starting another job.
+pixelrouter_api_key = ""
+pixelrouter_video_model = "auto"
+
+# ImagineArt generates clips through one async API for many image and video
+# models. Create a key at https://platform.imagine.art (docs and model prices:
+# https://platform.imagine.art/docs). When empty, IMAGINE_API_KEY is used.
+# Each clip is a paid generation; the WebUI and CLI require explicit charge
+# confirmation before generation.
+imagineart_api_key = ""
+# "seedance-2.0-mini" (5 s, 480P, default), "seedance-2.0-fast" (5 s, 480P),
+# "kling-2.6-pro" (5 s), "minimax-h3-turbo" (5 s, 480P) or "happy-wan"
+# (5 s, 480P).
+imagineart_video_model = "seedance-2.0-mini"
+imagineart_video_poll_interval = 5
+imagineart_video_run_timeout = 1800
 
 # Metaso proxies the MiniMax H3 V2 asynchronous video API. Register and obtain
 # an independent API key through https://metaso.cn/minimax-h3/?s=MPT. Its mk-*
@@ -332,7 +406,8 @@ sonilo_timeout = 600
 # -----------------------------------------------------------------------------
 
 # Provider definitions, default models, and default Base URLs are maintained in
-# app/models/llm_provider.py. Leave model_name and base_url empty to follow the
+# app/providers/llm/definitions/ and registered in app/models/llm_provider.py.
+# Leave model_name and base_url empty to follow the
 # Registry defaults; only set them when you need an explicit override.
 llm_provider = "moonshot"
 
@@ -350,8 +425,8 @@ apixo_api_key = ""
 apixo_base_url = ""
 apixo_model_name = ""
 
-# APINEBULA：项目赞助商，提供 OpenAI 兼容接口。
-# 注册：https://apinebula.ai/ref/luDuqJIb；充值时使用 MPT 优惠码享九折。
+# APINEBULA 提供 OpenAI 兼容接口。
+# 注册：https://apinebula.ai/
 # 模型列表：https://apinebula.ai/zh/pricing
 # 地址和模型留空时使用 https://apinebula.ai/v1 和 gpt-6.1-sol。
 apinebula_api_key = ""
@@ -376,6 +451,33 @@ infistar_video_model = "doubao-seedance-2-0-fast-260128"
 infistar_video_poll_interval = 5
 infistar_video_run_timeout = 1800
 
+# 88API Token聚合平台：https://88api.net/sign-up?aff=M69i
+# 地址和模型留空时使用 https://api.88api.net/v1 和 deepseek-v4-flash。
+88api_api_key = ""
+88api_base_url = ""
+88api_model_name = ""
+
+# A6API：在控制台配置令牌和模型路由，详见 https://a6api.cc/#/docs?topic=routing
+# 地址和模型留空时使用 https://a6api666.top/v1 和 deepseek-v4-flash。
+a6api_api_key = ""
+a6api_base_url = ""
+a6api_model_name = ""
+
+# HiAPI：https://hiapi.ai/en/docs
+# LLM 地址和模型留空时使用 https://api.hiapi.sh/v1 和 deepseek-v4-flash。
+hiapi_api_key = ""
+hiapi_base_url = ""
+hiapi_model_name = ""
+# 文生视频使用 https://api.hiapi.sh/v1/tasks。视频 Key 留空时依次读取
+# HIAPI_VIDEO_API_KEY 环境变量和 hiapi_api_key。
+# 模型目录：https://hiapi.ai/en/models?type=video
+# 当前支持 seedance-2.0-mini、seedance-2.0-fast、seedance-2.0、
+# seedance-2.5/text-to-video 和 ltx-2.5-fast/text-to-video。
+hiapi_video_api_key = ""
+hiapi_video_model = "seedance-2.0-mini"
+hiapi_video_poll_interval = 5
+hiapi_video_run_timeout = 1800
+
 # Jalapeno Cloud：活动页 https://www.jalapeno-cloud.ai/MoneyPrinterTurbo
 # 模型广场 https://www.jalapeno-cloud.ai/models
 jalapeno_api_key = ""
@@ -383,13 +485,41 @@ jalapeno_base_url = ""
 jalapeno_model_name = ""
 # 视频 Key 留空复用 jalapeno_api_key；独立视频 Key 或环境变量
 # JALAPENO_VIDEO_API_KEY 优先。视频地址不复用 LLM 的 /v1 地址。
-# 地址支持 https://api.jalapeno-cloud.ai/api/v3 或完整 /contents/generations/tasks。
+# 地址留空时按模型自动选择，也可以填下列完整接口地址。
+# MiniMax-H3 和 Seedance 2.5 每段至少生成 4 秒素材，剪辑时仍按所选时长截取。
+# MiniMax-H3（默认） https://api.jalapeno-cloud.ai/v2/video_generation
+# HappyWan https://api.jalapeno-cloud.ai/api/v1/services/aigc/video-generation/video-synthesis
+# Doubao-Seedance-2-5-260628 https://api.jalapeno-cloud.ai/api/v3/contents/generations/tasks
 jalapeno_video_api_key = ""
 jalapeno_video_base_url = ""
-jalapeno_video_model = "Doubao-Seedance-2-5-260628"
-jalapeno_video_resolution = "480p"
+jalapeno_video_model = "MiniMax-H3"
+jalapeno_video_resolution = "1080p"
 jalapeno_video_poll_interval = 5
 jalapeno_video_run_timeout = 1800
+
+# Modelflare：项目赞助商，提供 OpenAI 兼容的 Chat Completions 接口。
+# 注册：https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo
+# 文档：https://docs.modelflare.dev/zh/?utm_source=github&utm_campaign=moneyprinterturbo
+# 地址和模型留空时使用 https://modelflare.dev/v1 和 gpt-5.6-sol。
+modelflare_api_key = ""
+modelflare_base_url = ""
+modelflare_model_name = ""
+# 文生视频素材源：优先使用独立视频 Key，再读取 MODELFLARE_VIDEO_API_KEY，
+# 最后复用 modelflare_api_key。密钥需支持媒体路由，视频地址不跟随 LLM 地址。
+# 默认 Wan 3.0 Prime（720p、5 秒）。每段按平台费率计费，生成前需确认费用。
+modelflare_video_api_key = ""
+modelflare_video_base_url = ""
+modelflare_video_model = "wan3.0-video-prime"
+modelflare_video_poll_interval = 5
+modelflare_video_run_timeout = 1800
+
+# ModelGo：项目赞助商，提供 OpenAI 兼容的 Chat Completions 接口。
+# 注册：https://modelgo.ai/?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme
+# 文档：https://modelgo.ai/docs/quickstart/quickstart?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme
+# 地址和模型留空时使用 https://api.modelgo.ai/v1 和 deepseek-flash。
+modelgo_api_key = ""
+modelgo_base_url = ""
+modelgo_model_name = ""
 
 # Shengsuan Cloud, OpenAI-compatible multi-model API.
 # API docs: https://lean.shengsuanyun.com/apidocs/api/openai-api
@@ -432,13 +562,6 @@ requesty_model_name = ""
 futureinfra_api_key = ""
 futureinfra_base_url = ""
 futureinfra_model_name = ""
-
-# Y-API, an OpenAI-compatible multi-model gateway (also serves /v1/messages).
-# API key: https://y-api.bestvirtualgoods.com/app/keys
-# Model list: https://y-api.bestvirtualgoods.com/models
-yapi_api_key = ""
-yapi_base_url = ""
-yapi_model_name = ""
 
 # Opper, an EU-hosted OpenAI-compatible multi-model gateway.
 # API key: https://platform.opper.ai
@@ -532,6 +655,131 @@ worldrouter_api_key = ""
 worldrouter_base_url = ""
 worldrouter_model_name = ""
 
+# Impact Relay, a prepaid OpenAI-compatible API gateway (one key for GPT, Claude, Gemini, Grok and more).
+# API key: https://impact-relay.com/api-keys
+# Model list: https://impact-relay.com/models
+# Docs: https://impact-relay.com/docs
+impact_relay_api_key = ""
+impact_relay_base_url = ""
+impact_relay_model_name = ""
+
+# Brocoding, a prepaid OpenAI-compatible API gateway (one key for Claude, GPT, Gemini, DeepSeek, GLM and more).
+# API key: https://brocod.ing/keys
+# Model list: https://brocod.ing/models
+# Docs: https://brocod.ing/docs
+brocoding_api_key = ""
+brocoding_base_url = ""
+brocoding_model_name = ""
+
+# Inference.net OpenAI-compatible inference API (DeepSeek, Kimi, GLM, Qwen, Llama, and more).
+# API key: https://inference.net/dashboard/api-keys
+# Model list: https://inference.net/models
+# Docs: https://inference.net/docs
+inference_net_api_key = ""
+inference_net_base_url = ""
+inference_net_model_name = ""
+
+# airub, an OpenAI-compatible API gateway available from Russia (one key for GPT, Claude, Gemini, Grok and more).
+# API key: https://airub.ru/cabinet/keys
+# Model list: https://airub.ru/models
+# Docs: https://airub.ru/docs
+airub_api_key = ""
+airub_base_url = ""
+airub_model_name = ""
+
+# bf16.ai, an OpenAI-compatible gateway for video scripts and stock footage search terms.
+# API key: https://bf16.ai/dashboard/keys
+# Model list: https://bf16.ai/models
+# Docs: https://bf16.ai/docs
+bf16_api_key = ""
+bf16_base_url = ""
+bf16_model_name = ""
+
+# Kunavo chat completions for video scripts and stock footage search terms.
+# Create a key at https://kunavo.com/app/keys and choose a chat ID from https://kunavo.com/models
+# Blank URL and model use https://api.kunavo.com/v1 and claude-haiku-4-5.
+kunavo_api_key = ""
+kunavo_base_url = ""
+kunavo_model_name = ""
+
+# RuAPI, an OpenAI-compatible API gateway (one key for Claude, GPT, Gemini, DeepSeek, Qwen and more).
+# API key: https://www.ruapi.ai/console/token?lng=en
+# Model list: https://www.ruapi.ai/pricing?lng=en
+# Docs: https://docs.ruapi.ai/en
+ruapi_api_key = ""
+ruapi_base_url = ""
+ruapi_model_name = ""
+
+# Infer, a prepaid OpenAI-compatible API for GPT, Claude, Gemini and Grok models. The model ID suffix picks the route: :low-cost, :balanced and :stable are discounted routes, :official is the lab's own API.
+# API key: https://infer.flow7.org/app#/keys
+# Model list: https://infer.flow7.org/models
+# Docs: https://infer.flow7.org/docs
+infer_api_key = ""
+infer_base_url = ""
+infer_model_name = ""
+
+# Fluence, a pay-as-you-go OpenAI-compatible API for models from many labs. Model IDs use vendor/model.
+# API key: https://inference.fluence.cloud/app/keys
+# Model list: https://inference.fluence.cloud/models
+# Docs: https://inference.fluence.cloud/docs
+fluence_api_key = ""
+fluence_base_url = ""
+fluence_model_name = ""
+# Hopscotch, an OpenAI-compatible LLM router (one key for GLM, Kimi, Claude, Gemini and more). Model IDs are pinned as provider/model, such as z-ai/glm-5.3.
+# API key: https://platform.hopscotchlabs.ai/keys
+# Model list: https://hopscotchlabs.ai/models
+# Docs: https://docs.hopscotchlabs.ai/integrations/overview
+hopscotch_api_key = ""
+hopscotch_base_url = ""
+hopscotch_model_name = ""
+
+# BullModel, an OpenAI-compatible multi-model API gateway (DeepSeek, Claude, GPT, Gemini, Qwen and more).
+# API key: https://www.bullmodel.com/console/
+# Model list: https://www.bullmodel.com/models
+# Docs: https://www.bullmodel.com/docs
+bullmodel_api_key = ""
+bullmodel_base_url = ""
+bullmodel_model_name = ""
+
+# Atlara, a local-first OpenAI-compatible API (open models on your own computer, plus DeepSeek, Qwen, Claude, GPT, Gemini and more in the cloud).
+# API key: https://cloud.atlara.ai (dashboard, API keys)
+# Docs and model list: https://cloud.atlara.ai/docs
+atlara_api_key = ""
+atlara_base_url = ""
+atlara_model_name = ""
+
+# BeatAPI, a pay-as-you-go OpenAI-compatible API gateway (one key for GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok and more).
+# API key: https://beatapi.io/dashboard/apikeys
+# Text models and docs: https://docs.beatapi.io/text-api
+# Optional base URLs: https://direct.beatapi.io/v1 (no 100s timeout) or https://api-asia.beatapi.io/v1 (Asia route)
+beatapi_api_key = ""
+beatapi_base_url = ""
+beatapi_model_name = ""
+
+# Sidehop, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, GLM, Qwen, MiniMax, Gemma, gpt-oss and uncensored models).
+# API key: https://sidehop.com/dashboard/keys/
+# Model list and prices: https://sidehop.com/models/
+# Docs: https://sidehop.com/docs/
+sidehop_api_key = ""
+sidehop_base_url = ""
+sidehop_model_name = ""
+
+# Guts Verse, a pay-as-you-go OpenAI-compatible API (DeepSeek, GLM, Kimi, MiniMax and other models).
+# API key: https://gutsverse.com/console
+# Model list and prices: https://gutsverse.com/models
+# Docs: https://gutsverse.com/docs
+gutsverse_api_key = ""
+gutsverse_base_url = ""
+gutsverse_model_name = ""
+
+# AIGROW, a prepaid OpenAI-compatible API for Claude, GPT, Gemini, Grok, Qwen
+# and Kimi models.
+# API key: https://aigrow.gg/dashboard/api
+# Model list: https://aigrow.gg/v1/models
+aigrow_api_key = ""
+aigrow_base_url = ""
+aigrow_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
@@ -598,14 +846,6 @@ mimo_api_key = ""
 mimo_base_url = ""
 mimo_model_name = ""
 
-# iFlytek Spark on Astron MaaS (OpenAI-compatible). Pay-as-you-go keys use the
-# default base URL; Token Plan keys need
-# https://maas-token-api.cn-huabei-1.xf-yun.com/v2 instead.
-# API key: https://maas.xfyun.cn/
-iflytek_api_key = ""
-iflytek_base_url = ""
-iflytek_model_name = ""
-
 # Cloudflare AI Gateway. The token requires AI Gateway Read/Edit and Workers AI
 # Read permissions. Leave gateway_id empty to use the Registry default.
 # Dashboard: https://dash.cloudflare.com/
@@ -656,6 +896,13 @@ api_route_model_name = ""
 # Set model_name to a model installed by `ollama pull` or shown by `ollama list`.
 ollama_base_url = ""
 ollama_model_name = ""
+
+# Rapid-MLX, a local OpenAI-compatible server for Apple Silicon Macs.
+# Start it with `rapid-mlx serve qwen3.5-4b-4bit --port 8000`; base_url defaults to http://127.0.0.1:8000/v1.
+# Set model_name to an ID listed by `curl http://127.0.0.1:8000/v1/models`. An API key is only needed if the server was started with --api-key.
+rapid_mlx_api_key = ""
+rapid_mlx_base_url = ""
+rapid_mlx_model_name = ""
 
 # Claude Code (Claude Pro / Max / Team subscription).
 # Uses the locally installed, logged-in `claude` CLI in headless mode instead of
@@ -816,6 +1063,9 @@ model_size = "large-v3"
 # "float16" or "int8_float16" for CUDA.
 device = "cpu"
 compute_type = "int8"
+# Optional Whisper language code (e.g., "en", "zh", "hi") passed as language
+# to transcribe(). Leave empty or omit for automatic language detection.
+language = ""
 # Optional prompt that biases Whisper's decoder toward specific vocabulary
 # (brand names, technical terms). Passed as initial_prompt to transcribe().
 # Leave empty to disable.
@@ -901,8 +1151,9 @@ voices = []
 # API key: https://fish.audio/app/developers
 # You can also set the FISH_API_KEY environment variable.
 api_key = ""
-# Available models: "s2.1-pro-free", "s2.1-pro", "s2-pro"
-model = "s2.1-pro-free"
+# Available models: "s3-pro-free", "s3-pro", "s2.1-pro", "s2-pro"
+# ("s2.1-pro-free", the earlier free tier, is still accepted)
+model = "s3-pro-free"
 
 # ── Voice selection ──────────────────────────────────────────────────────────
 # Built-in presets for clear female, male, and neutral default voices are
@@ -916,9 +1167,8 @@ model = "s2.1-pro-free"
 voices = []
 
 # ── Model & Pricing Notice ───────────────────────────────────────────────────
-# The "s2.1-pro-free" model is provided under Fish Audio's developer terms and
-# is subject to Fair Use Policy, rate limits, and time-limited promotional
-# windows (e.g. through August 2026).  There is no SLA.  Please check
+# The "s3-pro-free" model is provided under Fish Audio's developer terms and
+# is subject to Fair Use Policy and rate limits.  There is no SLA.  Please check
 # https://fish.audio/pricing for current availability and commercial terms.
 
 [voxcpm]
@@ -970,6 +1220,7 @@ open_task_folder_on_completion = true
 # custom_bgm_file = ""
 # sonilo_bgm_prompt = ""
 # elevenlabs_music_prompt = ""
+# useapi_music_prompt = ""
 # subtitle_enabled = true
 # subtitle_display_mode = "sentence" # "sentence" or "word_by_word"
 # subtitle_animation = "none"        # "none" or "pop_spring"

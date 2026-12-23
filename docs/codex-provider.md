@@ -1,6 +1,6 @@
-# OpenAI - Codex
+# OpenAI Codex
 
-Select **OpenAI - Codex** in the LLM provider settings and choose **Connect ChatGPT
+Select **OpenAI Codex** in the LLM provider settings and choose **Connect ChatGPT
 with a code**. Open the OpenAI authorization page, enter the displayed code and
 approve access. The UI polls for confirmation automatically. Device-code sign-in
 must be enabled for the account. Use **Test LLM Connection** after connecting and
@@ -12,7 +12,7 @@ CLI credentials are needed. Voice and video rendering retain their existing prov
 
 ## Image material source
 
-Choose **OpenAI - Codex Images** under **AI Image** in Video Source. In Settings,
+Choose **OpenAI Codex Images** under **AI Image** in Video Source. In Settings,
 the AI Image Generation APIs section has a separate Responses model selector and
 request timeout (`codex_image_model_name`, `codex_image_timeout`). There is no
 default model. The catalog lists candidates, not account-specific image access;
@@ -85,10 +85,10 @@ local testing. Automated tests use synthetic credentials.
 Image access is separate from text access: the selected Responses model and the
 connected account must be allowed to use `image_generation` on the Codex route.
 A model's presence in the public catalog, a successful text request, or a plan
-name alone does not establish that access. The separate **ChatGPT (Native OAuth)**
+name alone does not establish that access. The separate **ChatGPT (OAuth)**
 provider does not supply the Codex session used by this image source.
 
-Sign in once through **OpenAI - Codex** in the WebUI, then run the acceptance
+Sign in once through **OpenAI Codex** in the WebUI, then run the acceptance
 script from the same installation and runtime directory. If using `MPT_HOME`,
 keep the same value for the WebUI and the script. Install the locked dependencies
 first with `uv sync --frozen`; FFmpeg must be available through the application's
@@ -127,19 +127,3 @@ prompts, image base64, or raw provider/transport exception messages.
 Share the JSON report after inspection; keep credentials and generated media out
 of commits. A successful report establishes that model/account combination at
 that time, not availability for every account or model.
-
-### Recorded live image acceptance
-
-The normal image material path was tested with an existing Codex device-code
-session and a self-reported Pro plan. These reports record successful generation,
-response/tool IDs, decoded PNG hashes and dimensions, and decoded two-second
-static/zoom renders. They contain no credentials or account identifiers:
-
-- [gpt-5.6-luna acceptance](validation/codex-image-gpt-5.6-luna-2026-10-28.json)
-- [gpt-6-luna acceptance](validation/codex-image-gpt-6-luna-2026-10-28.json)
-
-Each report identifies the clean source commit and relevant runtime versions.
-Neither response supplied a request-ID header. Success on this account does not
-establish access for every account or explain a different installation's HTTP
-400. The acceptance script preserves a bounded, sanitized failure classification
-when an endpoint rejects the same request; it never switches models automatically.

@@ -23,6 +23,7 @@ from loguru import logger  # noqa: E402
 from moviepy import VideoFileClip  # noqa: E402
 from PIL import Image  # noqa: E402
 
+from app.providers.material import image  # noqa: E402
 from app.services import codex_image, codex_oauth, material  # noqa: E402
 from app.utils import utils  # noqa: E402
 from app.utils.logging_utils import set_logging_options  # noqa: E402
@@ -217,7 +218,7 @@ def run_acceptance(
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
         with codex_oauth.capture_image_diagnostics() as records:
-            items = material.generate_images_codex(
+            items = image.generate_images_codex(
                 PROMPT, 2, "16:9", str(output_dir), context=context
             )
         report["trace"] = _trace(records)
@@ -239,15 +240,15 @@ def run_acceptance(
         if not completed or not tool_completed:
             raise AcceptanceFailure("completed_image_evidence_missing")
         png = Path(items[0].url)
-        with Image.open(png) as image:
-            image.load()
-            if image.format != "PNG":
+        with Image.open(png) as decoded_image:
+            decoded_image.load()
+            if decoded_image.format != "PNG":
                 raise AcceptanceFailure("expected_png_material")
             report["image"] = {
                 **_file_evidence(png),
-                "format": image.format,
-                "width": image.width,
-                "height": image.height,
+                "format": decoded_image.format,
+                "width": decoded_image.width,
+                "height": decoded_image.height,
                 "decoded": True,
             }
         report["account_access_verified"] = True
@@ -261,7 +262,7 @@ def run_acceptance(
         report["error"] = {"code": error.key}
         if isinstance(error.params.get("status"), int):
             report["error"]["http_status"] = error.params["status"]
-    except material.CodexImageMaterialError as error:
+    except image.CodexImageMaterialError as error:
         report["error"] = {"code": error.key}
         if isinstance(error.params.get("status"), int):
             report["error"]["http_status"] = error.params["status"]

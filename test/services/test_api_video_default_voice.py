@@ -13,7 +13,8 @@ from app import asgi
 from app.config import config
 from app.controllers.v1 import video as video_controller
 from app.models.schema import TaskVideoRequest
-from app.services import voice
+from app.providers.tts import azure
+from app.providers.tts.voices import parse_voice_name
 
 DEFAULT_VOICE_NAME = "zh-CN-XiaoxiaoNeural-Female"
 
@@ -48,6 +49,24 @@ def test_video_request_without_voice_uses_the_audio_and_subtitle_voice(client):
         queued_voice(client, "/api/v1/videos", {"video_subject": "Coffee"})
         == DEFAULT_VOICE_NAME
     )
+
+
+@pytest.mark.parametrize("confirmed, status", [(False, 400), (True, 200)])
+def test_hiapi_requires_explicit_video_charge_confirmation(client, confirmed, status):
+    with (
+        patch.object(video_controller.sm.state, "update_task"),
+        patch.object(video_controller.task_manager, "add_task") as add_task,
+    ):
+        response = client.post("/api/v1/videos", json={
+            "video_subject": "A paper boat",
+            "video_source": "hiapi",
+            "confirm_hiapi_charge": confirmed,
+        })
+    assert response.status_code == status
+    if confirmed:
+        assert add_task.call_args.kwargs["params"].video_source == "hiapi"
+    else:
+        add_task.assert_not_called()
 
 
 @pytest.mark.parametrize(
@@ -122,14 +141,16 @@ def test_api_docs_show_the_default_voice_for_video_requests(client):
 
 def test_default_video_voice_is_an_edge_voice():
     # Edge TTS rejects an empty voice with "Invalid voice ''." before it connects.
-    voice_name = voice.parse_voice_name(
+    voice_name = parse_voice_name(
         TaskVideoRequest(video_subject="Coffee").voice_name
     )
-    assert voice.create_edge_tts_communicate("Coffee", voice_name, "+0%")
+    assert azure.create_edge_tts_communicate("Coffee", voice_name, "+0%")
 
 
-def test_aigei_api_requires_confirmation_before_queuing(client):
-    body = {"video_subject": "Coffee", "video_source": "aigei", "subtitle_enabled": False}
+@pytest.mark.parametrize("source", ("aigei", "modelflare", "yir", "pixelrouter", "imagineart"))
+def test_paid_video_source_requires_confirmation_before_queuing(client, source):
+    field = f"confirm_{source}_charge"
+    body = {"video_subject": "Coffee", "video_source": source, "subtitle_enabled": False}
     with (
         patch.object(video_controller.sm.state, "update_task") as update_task,
         patch.object(video_controller.task_manager, "add_task") as add_task,
@@ -137,14 +158,14 @@ def test_aigei_api_requires_confirmation_before_queuing(client):
         response = client.post("/api/v1/videos", json=body)
         assert response.status_code == 400
         for confirmation in (False, "true"):
-            response = client.post("/api/v1/videos", json={**body, "confirm_aigei_charge": confirmation})
+            response = client.post("/api/v1/videos", json={**body, field: confirmation})
             assert response.status_code in {400, 422}
         update_task.assert_not_called()
         add_task.assert_not_called()
 
-        response = client.post("/api/v1/videos", json={**body, "confirm_aigei_charge": True})
+        response = client.post("/api/v1/videos", json={**body, field: True})
         assert response.status_code == 200
         add_task.assert_called_once()
         queued = add_task.call_args.kwargs["params"]
-        assert queued.confirm_aigei_charge is True
-        assert "confirm_aigei_charge" not in queued.model_dump()
+        assert getattr(queued, field) is True
+        assert field not in queued.model_dump()

@@ -1,4 +1,3 @@
-import ast
 import io
 import json
 import os
@@ -19,6 +18,30 @@ from app.models import schema as app_schema
 from app.models.schema import VideoTransitionMode
 from app.services.state import MemoryState
 from app.utils.logging_utils import force_utf8_console
+
+
+def _rendered_subtitle_choices():
+    from streamlit.testing.v1 import AppTest
+    from webui.features.subtitle import panel
+
+    with (
+        tempfile.TemporaryDirectory() as font_dir,
+        patch.object(app_config, "ui", {"language": "en"}),
+        patch.object(panel, "stable_selectbox", wraps=panel.stable_selectbox) as selectbox,
+    ):
+        app = AppTest.from_string(f"""
+import streamlit as st
+from app.models.schema import VideoParams
+from webui.features.subtitle.panel import render_subtitle_settings
+st.session_state["ui_language"] = "en"
+render_subtitle_settings(st.container(), VideoParams(video_subject="test"),
+                         tr=str, font_dir={font_dir!r})
+""").run()
+    assert not app.exception
+    return {
+        call.kwargs["key"]: set(call.kwargs["options"])
+        for call in selectbox.call_args_list
+    }
 
 
 class TestCli(unittest.TestCase):
@@ -588,6 +611,131 @@ class TestCli(unittest.TestCase):
                     useapi_charge_confirmed=False,
                 )
 
+    def _run_useapi_audio(self, *cli_args, music_model="", ui=None):
+        """Run one CLI task with the pipeline mocked; return code, start and stderr."""
+        stderr = io.StringIO()
+        with (
+            patch.dict(app_config.app, {"useapi_music_model": music_model}),
+            patch.object(app_config, "ui", ui or {}),
+            patch(
+                "app.services.task.start", return_value={"state": 1, "videos": ["ok"]}
+            ) as start,
+            redirect_stdout(io.StringIO()),
+            redirect_stderr(stderr),
+        ):
+            code = cli.run_cli(["--video-subject", "test", *cli_args])
+        return code, start, stderr.getvalue()
+
+    def test_paid_useapi_audio_requires_charge_confirmation(self):
+        music = ("--bgm-type", "useapi")
+        cases = (
+            (("--voice-name", "useapi-vids:Holt"), {}, "Google Vids voices"),
+            (("--voice-name", "useapi-minimax:1"), {}, "MiniMax voices"),
+            (
+                ("--voice-name", "useapi-mureka:1", "--stop-at", "audio"),
+                {},
+                "Mureka voices",
+            ),
+            (music, {}, "background music (flowmusic:lyria-3.5)"),
+            (
+                ("--voice-name", "useapi-vids:Holt", *music),
+                {},
+                "Google Vids voices and background music (flowmusic:lyria-3.5)",
+            ),
+            # The voice saved in the WebUI is used when --voice-name is omitted.
+            ((), {"ui": {"voice_name": "useapi-vids:Holt"}}, "Google Vids voices"),
+        )
+        for cli_args, options, message in cases:
+            with self.subTest(cli_args=cli_args, options=options):
+                code, start, stderr = self._run_useapi_audio(*cli_args, **options)
+                self.assertEqual(code, 2)
+                start.assert_not_called()
+                self.assertIn(
+                    f"--confirm-useapi-charge is required for useapi.net {message}",
+                    stderr,
+                )
+
+                code, start, _ = self._run_useapi_audio(
+                    *cli_args, "--confirm-useapi-charge", **options
+                )
+                self.assertEqual(code, 0)
+                start.assert_called_once()
+
+    def test_useapi_audio_that_spends_nothing_needs_no_confirmation(self):
+        music = ("--bgm-type", "useapi")
+        paid_voice = ("--voice-name", "useapi-vids:Holt")
+        cases = (
+            (("--voice-name", "useapi-kling:voice_1"), {}),
+            (music, {"music_model": "acemusic:ace-step-1.5-xl"}),
+            ((*music, "--bgm-volume", "0"), {}),
+            ((*music, "--stop-at", "audio"), {}),
+            ((*paid_voice, "--stop-at", "script"), {}),
+            ((*paid_voice, "--stop-at", "terms"), {}),
+            (
+                (),
+                {"ui": {"voice_mode": "none", "voice_name": "useapi-vids:Holt"}},
+            ),
+        )
+        for cli_args, options in cases:
+            with self.subTest(cli_args=cli_args, options=options):
+                code, start, _ = self._run_useapi_audio(*cli_args, **options)
+                self.assertEqual(code, 0)
+                start.assert_called_once()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            audio = Path(temp_dir) / "voice.mp3"
+            audio.write_bytes(b"audio")
+            code, start, _ = self._run_useapi_audio(
+                *paid_voice, "--custom-audio-file", str(audio)
+            )
+        self.assertEqual(code, 0)
+        start.assert_called_once()
+
+    def test_unknown_useapi_music_model_is_rejected_before_the_task_starts(self):
+        code, start, stderr = self._run_useapi_audio(
+            "--bgm-type", "useapi", music_model="mureka:retired"
+        )
+        self.assertEqual(code, 2)
+        start.assert_not_called()
+        self.assertIn("Unsupported useapi_music_model: mureka:retired", stderr)
+
+    def test_batch_useapi_audio_uses_global_charge_confirmation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            manifest = Path(temp_dir) / "tasks.json"
+            manifest.write_text(
+                json.dumps(
+                    [
+                        {"video_subject": "free", "voice_name": "useapi-kling:voice_1"},
+                        {"video_subject": "paid", "voice_name": "useapi-minimax:1"},
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            batch = ["--batch-file", str(manifest), "--stop-at", "audio"]
+            stderr = io.StringIO()
+            with (
+                patch("app.services.task.start") as start,
+                redirect_stderr(stderr),
+            ):
+                self.assertEqual(cli.run_cli(batch), 2)
+            # One paid entry stops the whole batch before any task starts.
+            start.assert_not_called()
+            self.assertIn(
+                "invalid batch task 2: --confirm-useapi-charge is required "
+                "for useapi.net MiniMax voices",
+                stderr.getvalue(),
+            )
+
+            with (
+                patch(
+                    "app.services.task.start",
+                    return_value={"state": 1, "audio_file": "ok"},
+                ) as start,
+                redirect_stdout(io.StringIO()),
+            ):
+                self.assertEqual(cli.run_cli([*batch, "--confirm-useapi-charge"]), 0)
+            self.assertEqual(start.call_count, 2)
+
     def test_batch_useapi_source_uses_global_charge_confirmation(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             manifest = Path(temp_dir) / "tasks.json"
@@ -898,7 +1046,7 @@ class TestCli(unittest.TestCase):
                     )
             self.assertEqual(cm.exception.code, 2)
             self.assertIn(
-                "--video-music-prompt requires --bgm-type sonilo or elevenlabs",
+                "--video-music-prompt requires --bgm-type sonilo, elevenlabs or useapi",
                 error_output.getvalue(),
             )
 
@@ -2434,20 +2582,7 @@ class TestCliUiDefaults(unittest.TestCase):
         两个入口共享同一份 config.toml，因此 CLI 必须接受 WebUI 能保存的每一个
         字幕位置，否则保存值会在命令行入口被静默换成 bottom。
         """
-        source = (Path(__file__).parent.parent.parent / "webui" / "Main.py").read_text(
-            encoding="utf-8"
-        )
-        webui_positions = set()
-        for node in ast.walk(ast.parse(source)):
-            if not isinstance(node, ast.Assign) or not any(
-                isinstance(target, ast.Name) and target.id == "subtitle_positions"
-                for target in node.targets
-            ):
-                continue
-            webui_positions = {
-                ast.literal_eval(element.elts[1]) for element in node.value.elts
-            }
-
+        webui_positions = _rendered_subtitle_choices()["subtitle_position_select"]
         self.assertTrue(webui_positions)
         self.assertEqual(
             sorted(webui_positions - set(cli._SUBTITLE_POSITION_VALUES)), []
@@ -2485,24 +2620,13 @@ class TestCliUiDefaults(unittest.TestCase):
         ):
             self.assertEqual(sorted(cli_values), sorted(model_values))
 
-        source = (Path(__file__).parent.parent.parent / "webui" / "Main.py").read_text(
-            encoding="utf-8"
-        )
-        for name, cli_values in (
-            ("subtitle_display_modes", cli._SUBTITLE_DISPLAY_MODE_VALUES),
-            ("subtitle_animations", cli._SUBTITLE_ANIMATION_VALUES),
+        choices = _rendered_subtitle_choices()
+        for key, cli_values in (
+            ("subtitle_display_mode_select", cli._SUBTITLE_DISPLAY_MODE_VALUES),
+            ("subtitle_animation_select", cli._SUBTITLE_ANIMATION_VALUES),
         ):
-            webui_values = set()
-            for node in ast.walk(ast.parse(source)):
-                if any(
-                    isinstance(target, ast.Name) and target.id == name
-                    for target in getattr(node, "targets", [])
-                ):
-                    webui_values = {
-                        ast.literal_eval(element.elts[1])
-                        for element in node.value.elts
-                    }
-            self.assertEqual(sorted(webui_values - set(cli_values)), [], name)
+            self.assertTrue(choices[key], key)
+            self.assertEqual(sorted(choices[key] - set(cli_values)), [], key)
 
     def test_unusable_saved_subtitle_position_falls_back(self):
         """超出取值范围的保存位置回退到内置默认值。"""

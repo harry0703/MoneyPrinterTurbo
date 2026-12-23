@@ -2,6 +2,7 @@ from unittest.mock import Mock, patch
 
 import pytest
 from app.models.schema import MaterialInfo, VideoAspect
+from app.providers.material import pexels
 from app.services import material
 
 
@@ -28,7 +29,7 @@ def test_failed_term_log_keeps_the_error_detail(monkeypatch, workers):
     monkeypatch.delitem(material.config.app, "pexels_api_keys", raising=False)
     with patch.object(material.logger, "error") as error:
         result = material._search_terms_in_parallel(
-            ["ocean", "beach"], material.search_videos_pexels, 5, VideoAspect.portrait
+            ["ocean", "beach"], pexels.search_videos_pexels, 5, VideoAspect.portrait
         )
     assert result == [("ocean", []), ("beach", [])]
     assert error.call_count == 2

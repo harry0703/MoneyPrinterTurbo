@@ -5,8 +5,11 @@ import wave
 from unittest.mock import Mock, patch
 
 import numpy as np
+import requests
+
 import pytest
 
+from app.providers.tts import minimax
 from app.services import voice
 
 
@@ -24,8 +27,8 @@ def test_pcm_setting_fails_before_paid_submission(tmp_path):
         "data": {"status": 2, "audio": _pcm().hex()},
     }
     with patch.dict(voice.config.minimax_tts, {"api_key": "fixture", "audio_format": "pcm"}), \
-            patch.object(voice.requests, "post", return_value=response) as post:
-        assert voice.minimax_tts("Hello.", "voice-id", 1, str(output)) is None
+            patch.object(requests, "post", return_value=response) as post:
+        assert minimax.minimax_tts("Hello.", "voice-id", 1, str(output)) is None
     post.assert_not_called()
     assert output.read_bytes() == b"previous narration"
 
@@ -33,7 +36,7 @@ def test_pcm_setting_fails_before_paid_submission(tmp_path):
 def test_native_container_validator_rejects_headerless_pcm(tmp_path):
     output = tmp_path / "speech.mp3"
     with pytest.raises(ValueError, match="fully decoded"):
-        voice._write_validated_minimax_audio(_pcm(), str(output))
+        minimax._write_validated_minimax_audio(_pcm(), str(output))
     assert not output.exists()
 
 
@@ -45,6 +48,6 @@ def test_native_container_audio_still_publishes(tmp_path):
         audio.setframerate(32000)
         audio.writeframes(_pcm())
     output = tmp_path / "speech.wav"
-    duration = voice._write_validated_minimax_audio(wav.getvalue(), str(output))
+    duration = minimax._write_validated_minimax_audio(wav.getvalue(), str(output))
     assert 0.19 <= duration <= 0.21
     assert output.read_bytes() == wav.getvalue()

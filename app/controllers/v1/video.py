@@ -250,6 +250,43 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "modelflare"
+            and not body.confirm_modelflare_charge
+        ):
+            raise ValueError("confirm_modelflare_charge must be true with video_source=modelflare")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "hiapi"
+            and not body.confirm_hiapi_charge
+        ):
+            raise ValueError("confirm_hiapi_charge must be true with video_source=hiapi")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "yir"
+            and not body.confirm_yir_charge
+        ):
+            raise ValueError("confirm_yir_charge must be true with video_source=yir")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "pixelrouter"
+            and not body.confirm_pixelrouter_charge
+        ):
+            raise ValueError("confirm_pixelrouter_charge must be true with video_source=pixelrouter")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "imagineart"
+            and not body.confirm_imagineart_charge
+        ):
+            raise ValueError(
+                "confirm_imagineart_charge must be true with video_source=imagineart"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)
@@ -353,6 +390,20 @@ def delete_video(request: Request, task_id: str = Path(..., description="Task ID
                 f"refuse to delete busy task, request_id: {request_id}, "
                 f"task_id: {task_id}, state: {task.get('state')}, "
                 f"cross_post_state: {task.get('cross_post_state')}"
+            )
+            raise HttpException(
+                task_id=task_id,
+                status_code=409,
+                message=f"{request_id}: task is still running",
+            )
+
+        # A task can be failed because its worker stopped renewing its queue
+        # slot. A worker that was paused rather than killed still writes the
+        # task directory when it resumes, so wait until no process holds it.
+        if tm.is_task_directory_held(task_id):
+            logger.warning(
+                f"refuse to delete task held by a worker process, "
+                f"request_id: {request_id}, task_id: {task_id}"
             )
             raise HttpException(
                 task_id=task_id,

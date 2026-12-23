@@ -75,7 +75,7 @@ def test_model_specific_request_and_success(model, seconds, size, tmp_path):
     assert "test-infistar-key" not in repr(item)
 
 
-@pytest.mark.parametrize("status", [301, 302, 307, 308, 500, 502, 503])
+@pytest.mark.parametrize("status", [301, 302, 307, 308, 408, 500, 502, 503])
 def test_ambiguous_submission_is_never_retried(status, tmp_path):
     with patch.object(
         provider, "_request", return_value=response(status=status)
@@ -117,7 +117,7 @@ def test_clear_rejection_does_not_poll_or_download(status, tmp_path):
     wait.assert_not_called()
 
 
-@pytest.mark.parametrize("body", [[], {}, {"status": "queued"}])
+@pytest.mark.parametrize("body", [[], {}, {"status": "queued"}, {"id": "test-infistar-key"}, {"id": ".."}, {"id": {"bad": "type"}}])
 def test_malformed_accepted_response_does_not_resubmit(body, tmp_path):
     with patch.object(provider, "_request", return_value=response(body)) as send:
         with pytest.raises(provider.InfistarVideoUnconfirmedError):
@@ -282,6 +282,28 @@ def test_material_generation_stops_when_audio_is_covered(tmp_path):
     assert generate.call_count == 2 and len(paths) == 2
 
 
+def test_generated_scene_with_commas_is_one_paid_prompt(tmp_path):
+    params = VideoParams(video_subject="New York", video_source="infistar")
+    item = MaterialInfo(provider="infistar", url=str(tmp_path / "video.mp4"), duration=5)
+    with (
+        patch.object(task.llm, "_generate_response", return_value='["New York, USA, night"]'),
+        patch.object(provider, "generate_video", return_value=item) as generate,
+        patch.object(material, "_persist_material_sources"),
+        patch.object(material.utils, "task_dir", return_value=str(tmp_path)),
+    ):
+        terms = task.generate_terms("test", params, "An evening in New York")
+        material.download_videos(
+            task_id="test",
+            search_terms=terms,
+            source=params.video_source,
+            video_aspect=VideoAspect.landscape,
+            audio_duration=14,
+            max_clip_duration=5,
+        )
+    generate.assert_called_once()
+    assert generate.call_args.kwargs["search_term"] == "New York, USA, night"
+
+
 def test_unknown_paid_task_stops_next_material_and_surfaces_recovery_id(tmp_path):
     params = VideoParams(
         video_subject="test", video_source="infistar", video_terms="one,two"
@@ -377,3 +399,55 @@ def test_video_request_does_not_use_llm_key_or_base_url(tmp_path):
     assert (
         send.call_args.kwargs["headers"]["Authorization"] == "Bearer test-infistar-key"
     )
+
+
+@pytest.mark.parametrize("status", [200, 400, 408, 500])
+def test_submission_response_closed_before_poll_or_exit(status, tmp_path):
+    result = response({"id": "paid-task"}, status=status)
+    with (
+        patch.object(provider, "_request", return_value=result),
+        patch.object(provider, "_wait", side_effect=lambda *args: result.close.assert_called_once()),
+        patch.object(provider, "_download", return_value=(tmp_path / "out.mp4", 5.0, 1280, 720)),
+    ):
+        if status == 200:
+            provider.generate_video(search_term="sunrise", video_aspect="16:9", output_dir=tmp_path)
+        else:
+            with pytest.raises(provider.InfistarVideoError):
+                provider.generate_video(search_term="sunrise", video_aspect="16:9", output_dir=tmp_path)
+    result.close.assert_called_once()
+
+
+@pytest.mark.parametrize("field,value", [
+    ("infistar_video_api_key", "another-account"),
+    ("infistar_video_base_url", "https://gateway.example/v1"),
+    ("infistar_video_model", "kling-v2-6"),
+])
+def test_charge_signature_changes_with_effective_billing_settings(field, value):
+    original = provider.charge_signature(config.app)
+    updated = dict(config.app, **{field: value})
+    assert provider.charge_signature(updated) != original
+    assert config.app.get(field) != value
+
+
+def test_poll_unknown_status_does_not_echo_secret():
+    result = response({"status": "test-infistar-key"})
+    with patch.object(provider, "_request", return_value=result):
+        with pytest.raises(provider.InfistarVideoUnconfirmedError) as error:
+            provider._wait("paid-task", provider.DEFAULT_BASE_URL, {}, "test-infistar-key")
+    assert "test-infistar-key" not in str(error.value)
+    assert error.value.task_id == "paid-task"
+    result.close.assert_called_once()
+
+
+def test_invalid_endpoint_fails_before_script_and_audio():
+    config.app["infistar_video_base_url"] = "https://[invalid"
+    params = VideoParams(video_subject="test", video_source="infistar")
+    with (
+        patch.object(task, "generate_script") as script,
+        patch.object(task, "generate_audio") as audio,
+        patch.object(task.sm, "state", state.MemoryState()),
+    ):
+        result = task.start("infistar-invalid-endpoint", params)
+    assert result["failed_stage"] == "preflight"
+    script.assert_not_called()
+    audio.assert_not_called()

@@ -3,6 +3,7 @@
 from pathlib import Path
 from unittest.mock import patch
 
+from app.providers.material import image as image_provider
 from app.models.schema import VideoParams
 from app.services import codex_image, codex_oauth, task, webui_task
 
@@ -114,7 +115,7 @@ def test_material_phase_forwards_context_and_retains_translatable_error():
 
     snapshot = context()
     params = VideoParams(video_subject="Pyramids", video_source="codex_image")
-    error = material.CodexImageMaterialError(
+    error = image_provider.CodexImageMaterialError(
         codex_image.CodexImageError("codex.image.invalid_result")
     )
     with (

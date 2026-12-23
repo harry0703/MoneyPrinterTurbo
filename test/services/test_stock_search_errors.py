@@ -12,11 +12,11 @@ import requests
 from loguru import logger
 
 from app.config import config
-from app.services import material
+from app.providers.material import coverr, pexels
 
 SEARCHES = {
-    "pexels": material.search_videos_pexels,
-    "coverr": material.search_videos_coverr,
+    "pexels": pexels.search_videos_pexels,
+    "coverr": coverr.search_videos_coverr,
 }
 # What the providers answer to a search with a wrong key.
 REJECTED_KEY_BODIES = {
@@ -48,7 +48,7 @@ def _search(provider, response):
         lambda message: errors.append(message.record["message"]), level="ERROR"
     )
     try:
-        with patch.object(material.requests, "get", return_value=response):
+        with patch.object(requests, "get", return_value=response):
             result = SEARCHES[provider]("ocean", 5)
     finally:
         logger.remove(handler_id)
