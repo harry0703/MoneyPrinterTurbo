@@ -833,6 +833,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(sidehop.requires_api_key)
         self.assertEqual(sidehop.api_key_url, "https://sidehop.com/dashboard/keys/")
         self.assertEqual(sidehop.model_docs_url, "https://sidehop.com/models/")
+        gutsverse = get_llm_provider("gutsverse")
+        self.assertEqual(gutsverse.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(gutsverse.default_base_url, "https://api.gutsverse.com/v1")
+        self.assertEqual(gutsverse.adapter, "openai_compatible")
+        self.assertTrue(gutsverse.requires_api_key)
+        self.assertEqual(gutsverse.api_key_url, "https://gutsverse.com/console")
+        self.assertEqual(gutsverse.model_docs_url, "https://gutsverse.com/models")
         aigrow = get_llm_provider("aigrow")
         self.assertEqual(aigrow.default_model, "claude-haiku-5.5")
         self.assertEqual(aigrow.default_base_url, "https://aigrow.gg/v1")
@@ -952,6 +959,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "hopscotch",
                 "beatapi",
                 "sidehop",
+                "gutsverse",
                 "aigrow",
                 "bullmodel",
                 "ollama",
@@ -1564,6 +1572,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nsidehop")
+
+    def test_gutsverse_requires_its_own_api_key(self):
+        """Guts Verse 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "gutsverse",
+                "gutsverse_api_key": "",
+                "gutsverse_base_url": "",
+                "gutsverse_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_gutsverse_uses_default_base_url_and_model_id(self):
+        """Guts Verse 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "gutsverse",
+                "gutsverse_api_key": "gutsverse-test-key",
+                "gutsverse_base_url": "",
+                "gutsverse_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\ngutsverse")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="gutsverse-test-key",
+            base_url="https://api.gutsverse.com/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-v4.1-flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\ngutsverse")
 
     def test_rapid_mlx_uses_local_default_without_api_key(self):
         """Rapid-MLX 默认连接本机服务，无需 Key，也不得改用 OpenAI 的配置或环境变量中的 Key。"""

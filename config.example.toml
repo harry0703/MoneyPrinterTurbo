@@ -764,6 +764,14 @@ sidehop_api_key = ""
 sidehop_base_url = ""
 sidehop_model_name = ""
 
+# Guts Verse, a pay-as-you-go OpenAI-compatible API (DeepSeek, GLM, Kimi, MiniMax and other models).
+# API key: https://gutsverse.com/console
+# Model list and prices: https://gutsverse.com/models
+# Docs: https://gutsverse.com/docs
+gutsverse_api_key = ""
+gutsverse_base_url = ""
+gutsverse_model_name = ""
+
 # AIGROW, a prepaid OpenAI-compatible API for Claude, GPT, Gemini, Grok, Qwen
 # and Kimi models.
 # API key: https://aigrow.gg/dashboard/api
