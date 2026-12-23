@@ -623,9 +623,9 @@ def generate_images_clipcloud(
 ) -> List[MaterialInfo]:
     """Generate one ClipCloud image for a script segment.
 
-    An image blocked by the content filter (not charged) returns an empty list
-    so the next segment is tried. Errors that would repeat for every segment,
-    or leave a paid generation in an unknown state, stop the loop.
+    Only an image blocked by the content filter (not charged) returns an empty
+    list so the next segment is tried. Every other failure stops the loop and
+    keeps the creation ID, so a second image is never ordered for one clip.
     """
     aspect = VideoAspect(video_aspect)
     try:
@@ -636,12 +636,18 @@ def generate_images_clipcloud(
         return []
     try:
         image_path, width, height = _save_openai_image_file(image_bytes, save_dir)
-    except _OpenAIImageDecodeError as e:
-        logger.error(
-            "ClipCloud image is not a decodable image, skipping term: "
-            f"term={search_term!r}, error={type(e).__name__}, detail={e}"
-        )
-        return []
+    except _OpenAIImageDecodeError as exc:
+        raise ClipCloudImageMaterialError(
+            "ClipCloud image was made but could not be decoded; no other image "
+            f"was ordered: id={creation_id}",
+            task_id=creation_id,
+        ) from exc
+    except Exception as exc:
+        raise ClipCloudImageMaterialError(
+            "ClipCloud image was made but could not be saved; no other image was "
+            f"ordered: id={creation_id}, error={type(exc).__name__}",
+            task_id=creation_id,
+        ) from exc
     item = MaterialInfo()
     item.provider = "clipcloud_image"
     item.url = image_path

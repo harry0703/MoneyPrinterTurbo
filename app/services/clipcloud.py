@@ -6,10 +6,10 @@ image sources.  Each ClipCloud key gets 25 free images a day; after that images
 are paid from the key's balance.
 
 A generation is billed once it is accepted, so the protocol follows the MuAPI
-client: a submission that may have been accepted is never sent again, while a
-``429`` (nothing was started) waits and submits again.  Status checks are free
-and are retried.  Images blocked by the content filter are not charged; the
-segment is skipped and the next one is tried.
+client: a submission is sent once and never repeated.  Status checks are free
+and are retried.  A segment is skipped only when ClipCloud confirms that the
+content filter blocked the image, which is not charged; any other failure after
+an accepted submission stops with the creation ID.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ STYLES: dict[str, tuple[int, int]] = {
     "standard-2-FullHD": (1536, 1024),
     "photorealistic-1": (1280, 1024),
     "photo-horizontal": (2560, 1408),
-    "photo-portrait": (896, 1152),
+    "photo-portrait": (1152, 896),
     "anime": (1024, 1024),
     "graffiti": (1216, 832),
     "illustration": (1024, 1024),
@@ -87,17 +87,14 @@ MAX_PROMPT_LENGTH = 2000
 DEFAULT_POLL_INTERVAL_SECONDS = 30.0
 DEFAULT_RUN_TIMEOUT_SECONDS = 1800.0
 SUBMIT_TIMEOUT = (30, 60)
+STATUS_TIMEOUT = (10, 30)
 QUOTE_TIMEOUT = (5, 10)
 MAX_POLL_RETRIES = 5
-MAX_SUBMIT_BUSY_RETRIES = 3
-DEFAULT_BUSY_RETRY_SECONDS = 10.0
-MAX_BUSY_RETRY_SECONDS = 60.0
 IMAGE_DOWNLOAD_ATTEMPTS = 3
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 RETRY_BASE_SECONDS = 1.0
 MAX_ERROR_TEXT_LENGTH = 500
-RETRYABLE_STATUS_CODES = frozenset({429, 500, 502, 503, 504})
-ACTIVE_STATUSES = frozenset({"", "in_progress", "queued", "pending", "processing"})
+ACTIVE_STATUSES = frozenset({"in_progress", "queued", "pending", "processing"})
 
 
 class ClipCloudError(RuntimeError):
@@ -204,30 +201,6 @@ def _response_error(response: Any, api_key: str) -> str:
     return _redact_secret(detail or f"HTTP {_status_code(response)}", api_key)
 
 
-def _retry_after_seconds(response: Any, default: float) -> float:
-    headers = getattr(response, "headers", None) or {}
-    value = headers.get("Retry-After") if hasattr(headers, "get") else None
-    try:
-        seconds = float(value)
-    except (TypeError, ValueError):
-        return default
-    return seconds if math.isfinite(seconds) and seconds >= 0 else default
-
-
-def _is_retryable_error(error: Exception) -> bool:
-    if isinstance(
-        error,
-        (
-            requests.exceptions.ConnectionError,
-            requests.exceptions.Timeout,
-            requests.exceptions.ChunkedEncodingError,
-        ),
-    ):
-        return True
-    response = getattr(error, "response", None)
-    return response is not None and _status_code(response) in RETRYABLE_STATUS_CODES
-
-
 def _headers(api_key: str) -> dict[str, str]:
     return {
         "Authorization": f"Bearer {api_key}",
@@ -236,8 +209,16 @@ def _headers(api_key: str) -> dict[str, str]:
     }
 
 
+def _creation_id(response: Any) -> str:
+    """The creation ID in an answer, or an empty string."""
+    try:
+        return str(response.json().get("creation_id") or "").strip()
+    except Exception:
+        return ""
+
+
 def _rejection_error(response: Any, api_key: str) -> ClipCloudError:
-    """A refused request: nothing was generated or charged."""
+    """A refused request; it is not sent again."""
     status_code = _status_code(response)
     detail = _response_error(response, api_key)
     lowered = detail.lower()
@@ -251,6 +232,11 @@ def _rejection_error(response: Any, api_key: str) -> ClipCloudError:
         return ClipCloudError(
             "ClipCloud rejected the API key; check the key (clipcloud_api_key "
             f"in config.toml). HTTP {status_code}, {detail}"
+        )
+    if status_code == 429:
+        return ClipCloudError(
+            "ClipCloud is busy and the request was not sent again; try again "
+            f"later. HTTP {status_code}, {detail}"
         )
     return ClipCloudError(f"ClipCloud image request rejected: HTTP {status_code}, {detail}")
 
@@ -356,63 +342,49 @@ def generate_image(
 
 
 def _submit(payload: dict[str, Any], headers: dict[str, str], api_key: str) -> dict[str, Any]:
-    """POST once per attempt, waiting out ``429`` answers; return the JSON body.
+    """POST once and return the JSON body.
 
-    A ``429`` means the request was not accepted, so sending it again is safe.
-    Any answer that may hide an accepted generation raises
-    :class:`ClipCloudUnconfirmedTaskError` and is never sent again.
+    An answer that may hide an accepted generation raises
+    :class:`ClipCloudUnconfirmedTaskError`, with the creation ID if there is one.
     """
-    busy_attempts = 0
-    while True:
-        generation_progress.submitting("clipcloud_image")
-        try:
-            response = trace_http_call(
-                "POST", requests.post,
-                f"{BASE_URL}/api/creation",
-                json=payload,
-                headers=headers,
-                proxies=config.proxy,
-                verify=_tls_verify(),
-                timeout=SUBMIT_TIMEOUT,
-                allow_redirects=False,
-            )
-        except Exception as exc:
-            raise ClipCloudUnconfirmedTaskError(
-                "ClipCloud submission returned no response; a paid generation "
-                "may already exist: "
-                f"error={type(exc).__name__}, detail={_redact_secret(exc, api_key)}"
-            ) from exc
+    generation_progress.submitting("clipcloud_image")
+    try:
+        response = trace_http_call(
+            "POST", requests.post,
+            f"{BASE_URL}/api/creation",
+            json=payload,
+            headers=headers,
+            proxies=config.proxy,
+            verify=_tls_verify(),
+            timeout=SUBMIT_TIMEOUT,
+            allow_redirects=False,
+        )
+    except Exception as exc:
+        raise ClipCloudUnconfirmedTaskError(
+            "ClipCloud submission returned no response; a paid generation "
+            "may already exist: "
+            f"error={type(exc).__name__}, detail={_redact_secret(exc, api_key)}"
+        ) from exc
 
-        status_code = _status_code(response)
-        if status_code == 429:
-            busy_attempts += 1
-            delay = _retry_after_seconds(response, DEFAULT_BUSY_RETRY_SECONDS)
-            if busy_attempts > MAX_SUBMIT_BUSY_RETRIES or delay > MAX_BUSY_RETRY_SECONDS:
-                raise ClipCloudError(
-                    "ClipCloud is busy; no generation was started: "
-                    f"HTTP 429, {_response_error(response, api_key)}"
-                )
-            logger.warning(
-                "ClipCloud is busy; submitting again after a pause: "
-                f"attempt={busy_attempts}/{MAX_SUBMIT_BUSY_RETRIES}, retry_in={delay:.0f}s"
-            )
-            time.sleep(delay)
-            continue
-        if 300 <= status_code < 400:
-            location = getattr(response, "headers", {}).get("Location", "")
-            raise ClipCloudUnconfirmedTaskError(
-                "ClipCloud submission returned an unexpected redirect; the "
-                "generation state is unknown: "
-                f"HTTP {status_code}, location={_redact_secret(location, api_key)}"
-            )
-        if status_code == 408 or status_code >= 500:
-            raise ClipCloudUnconfirmedTaskError(
-                f"ClipCloud submission failed with HTTP {status_code}; a paid "
-                "generation may already exist. Check your balance at "
-                "https://clipcloud.cliplabs.top/panel/ before trying again"
-            )
-        if not 200 <= status_code < 300:
-            raise _rejection_error(response, api_key)
+    status_code = _status_code(response)
+    if 300 <= status_code < 400:
+        location = getattr(response, "headers", {}).get("Location", "")
+        raise ClipCloudUnconfirmedTaskError(
+            "ClipCloud submission returned an unexpected redirect; the "
+            "generation state is unknown: "
+            f"HTTP {status_code}, location={_redact_secret(location, api_key)}"
+        )
+    creation_id = _creation_id(response)
+    if status_code == 408 or status_code >= 500:
+        raise ClipCloudUnconfirmedTaskError(
+            f"ClipCloud submission failed with HTTP {status_code}; a paid "
+            "generation may already exist. Check your balance at "
+            "https://clipcloud.cliplabs.top/panel/ before trying again"
+            + (f": id={creation_id}" if creation_id else ""),
+            task_id=creation_id,
+        )
+    refused = not 200 <= status_code < 300
+    if not refused:
         try:
             body = response.json()
         except Exception as exc:
@@ -424,16 +396,33 @@ def _submit(payload: dict[str, Any], headers: dict[str, str], api_key: str) -> d
             raise ClipCloudUnconfirmedTaskError(
                 "ClipCloud submission returned a malformed response"
             )
-        if body.get("success") is False:
-            # An explicit refusal: nothing was generated or charged.
-            raise _rejection_error(response, api_key)
-        return body
+        if body.get("success") is not False:
+            return body
+    if creation_id:
+        raise ClipCloudUnconfirmedTaskError(
+            "ClipCloud refused the request but returned a creation_id; a paid "
+            f"generation may already exist: HTTP {status_code}, id={creation_id}",
+            task_id=creation_id,
+        )
+    raise _rejection_error(response, api_key)
+
+
+def _is_unbilled_block(body: Mapping[str, Any]) -> bool:
+    """True only if the content filter removed the image and nothing was charged."""
+    censored = body.get("censored")
+    if isinstance(censored, bool) or not isinstance(censored, int) or censored < 1:
+        return False
+    return not body.get("cost") and not body.get("free_cost")
 
 
 def _wait_for_creation(
     creation_id: str, headers: dict[str, str], api_key: str
 ) -> dict[str, Any] | None:
-    """Poll a generation; ``None`` means the filter blocked it (not charged)."""
+    """Poll a generation; ``None`` means the filter blocked it (not charged).
+
+    Any other answer without an image keeps polling the same ID or raises
+    :class:`ClipCloudUnconfirmedTaskError`, so no other image is ordered.
+    """
     deadline = time.monotonic() + _bounded_float(
         "clipcloud_run_timeout", DEFAULT_RUN_TIMEOUT_SECONDS, 60.0, 7200.0
     )
@@ -443,29 +432,30 @@ def _wait_for_creation(
     status_url = f"{BASE_URL}/api/creation/{quote(creation_id, safe='')}"
     generation_progress.remote("clipcloud_image", creation_id)
     consecutive_failures = 0
-
-    def still_running(cause: Exception | None = None):
-        error = ClipCloudUnconfirmedTaskError(
-            "ClipCloud image is still not ready after the configured local wait "
-            f"timeout (clipcloud_run_timeout): id={creation_id}. It may still "
-            "finish and be charged; nothing was sent again.",
-            task_id=creation_id,
-        )
-        if cause is not None:
-            raise error from cause
-        raise error
+    problem = ""
+    last_check = False
 
     while True:
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            still_running()
-        # Images take minutes; wait before each check instead of after it.
+        if consecutive_failures > MAX_POLL_RETRIES:
+            raise ClipCloudUnconfirmedTaskError(
+                "ClipCloud status checks failed after retries; the paid "
+                f"generation may still finish remotely: id={creation_id}, {problem}",
+                task_id=creation_id,
+            )
+        if last_check:
+            raise ClipCloudUnconfirmedTaskError(
+                "ClipCloud image is still not ready after the configured local wait "
+                f"timeout (clipcloud_run_timeout): id={creation_id}. It may still "
+                "finish and be charged; nothing was sent again.",
+                task_id=creation_id,
+            )
+        # Images take minutes; wait before each check instead of after it. The
+        # last check is made when the time is up, so a finished image is not lost.
+        remaining = max(deadline - time.monotonic(), 0.0)
+        last_check = remaining <= poll_interval
         time.sleep(min(poll_interval, remaining))
-        remaining = deadline - time.monotonic()
-        if remaining <= 0:
-            still_running()
 
-        phase_timeout = max(min(remaining / 2.0, 30.0), 0.001)
+        body, problem = None, ""
         try:
             response = trace_http_call(
                 "GET", requests.get,
@@ -473,61 +463,41 @@ def _wait_for_creation(
                 headers=headers,
                 proxies=config.proxy,
                 verify=_tls_verify(),
-                timeout=(phase_timeout, phase_timeout),
+                timeout=STATUS_TIMEOUT,
                 allow_redirects=False,
             )
             status_code = _status_code(response)
-            if 300 <= status_code < 400:
-                raise ClipCloudUnconfirmedTaskError(
-                    "ClipCloud status check returned an unexpected redirect: "
-                    f"HTTP {status_code}, id={creation_id}",
-                    task_id=creation_id,
-                )
-            if status_code in RETRYABLE_STATUS_CODES:
-                raise requests.exceptions.HTTPError(f"HTTP {status_code}", response=response)
-            if not 200 <= status_code < 300:
-                raise ClipCloudUnconfirmedTaskError(
-                    "ClipCloud generation status is unknown: "
-                    f"HTTP {status_code}, detail={_response_error(response, api_key)}, "
-                    f"id={creation_id}",
-                    task_id=creation_id,
-                )
-            body = response.json()
-            if not isinstance(body, dict):
-                raise ClipCloudUnconfirmedTaskError(
-                    f"ClipCloud status response is malformed: id={creation_id}",
-                    task_id=creation_id,
-                )
-            returned_id = str(body.get("creation_id") or "").strip()
-            if returned_id and returned_id != creation_id:
-                raise ClipCloudUnconfirmedTaskError(
-                    "ClipCloud status response belongs to another generation: "
-                    f"id={creation_id}, returned_id={returned_id}",
-                    task_id=creation_id,
-                )
-        except ClipCloudUnconfirmedTaskError:
-            raise
+            if status_code in {408, 429} or status_code >= 500:
+                problem = f"HTTP {status_code}"
+            elif 200 <= status_code < 300:
+                body = response.json()
+                if not isinstance(body, dict):
+                    problem = "malformed response"
         except Exception as exc:
-            if not _is_retryable_error(exc):
-                raise ClipCloudUnconfirmedTaskError(
-                    "ClipCloud status check failed and the generation state is "
-                    f"unknown: error={type(exc).__name__}, id={creation_id}",
-                    task_id=creation_id,
-                ) from exc
+            problem = f"error={type(exc).__name__}"
+        if problem:
+            # The check is free, so a failed or unreadable one is repeated.
             consecutive_failures += 1
             generation_progress.remote("clipcloud_image", creation_id, retrying=True)
-            if consecutive_failures > MAX_POLL_RETRIES:
-                raise ClipCloudUnconfirmedTaskError(
-                    "ClipCloud status checks failed after retries; the paid "
-                    f"generation may still finish remotely: id={creation_id}",
-                    task_id=creation_id,
-                ) from exc
             logger.warning(
-                "ClipCloud status check hit a transient error; checking the same "
-                f"generation again: id={creation_id}, "
-                f"attempt={consecutive_failures}/{MAX_POLL_RETRIES}"
+                "ClipCloud status check failed; the same generation is checked "
+                f"again: id={creation_id}, attempt={consecutive_failures}, {problem}"
             )
             continue
+        if body is None:
+            raise ClipCloudUnconfirmedTaskError(
+                "ClipCloud generation status is unknown: "
+                f"HTTP {status_code}, detail={_response_error(response, api_key)}, "
+                f"id={creation_id}",
+                task_id=creation_id,
+            )
+        returned_id = str(body.get("creation_id") or "").strip()
+        if returned_id and returned_id != creation_id:
+            raise ClipCloudUnconfirmedTaskError(
+                "ClipCloud status response belongs to another generation: "
+                f"id={creation_id}, returned_id={returned_id}",
+                task_id=creation_id,
+            )
 
         consecutive_failures = 0
         status = str(body.get("status") or "").strip().lower()
@@ -535,22 +505,26 @@ def _wait_for_creation(
         if isinstance(results, list) and results:
             generation_progress.remote("clipcloud_image", creation_id, "succeeded")
             return body
-        if body.get("success") is False or (isinstance(results, list) and not status):
-            # Every image was blocked by the content filter; nothing is
-            # charged.  Skip this segment.
+        if status in ACTIVE_STATUSES:
+            # An active status wins over "success": the image may still be made.
+            generation_progress.remote("clipcloud_image", creation_id, status)
+            continue
+        if _is_unbilled_block(body):
             generation_progress.remote("clipcloud_image", creation_id, "failed")
             logger.error(
-                "ClipCloud made no image for this segment: "
-                f"id={creation_id}, censored={body.get('censored') or 0}, "
+                "ClipCloud content filter blocked the image, nothing was charged: "
+                f"id={creation_id}, censored={body.get('censored')}, "
                 f"detail={_redact_secret(body.get('message'), api_key)}"
             )
             return None
-        if status not in ACTIVE_STATUSES:
+        if status or body.get("success") is False or isinstance(results, list):
             raise ClipCloudUnconfirmedTaskError(
-                f"ClipCloud returned an unknown status: id={creation_id}, status={status!r}",
+                "ClipCloud returned no image and did not confirm that nothing was "
+                f"charged: id={creation_id}, status={status!r}, "
+                f"detail={_redact_secret(body.get('message'), api_key)}",
                 task_id=creation_id,
             )
-        generation_progress.remote("clipcloud_image", creation_id, status or "in_progress")
+        generation_progress.remote("clipcloud_image", creation_id, "in_progress")
 
 
 def _download_image(image_url: str, creation_id: str) -> bytes:

@@ -386,8 +386,8 @@ openai_image_prompt_template = ""
 # (t.me/clipcloudbot). Each key gets 25 free images a day; after that images are
 # paid from the key's balance. When empty, CLIPCLOUD_API_KEY is used. Images
 # blocked by the content filter are not charged; that segment is skipped. The
-# WebUI shows the price per image, and the WebUI and CLI require explicit charge
-# confirmation first.
+# WebUI shows the price per image, and the WebUI, CLI and API require explicit
+# charge confirmation first.
 clipcloud_api_key = ""
 # Empty picks a style that matches the video: "FullHD-HQ-v" (1024x1536) for
 # 9:16, "FullHD-HQ-h" (1536x1024) for 16:9 and "HD-HQ" (1024x1024) for 1:1.

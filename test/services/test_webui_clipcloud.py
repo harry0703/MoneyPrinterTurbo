@@ -56,7 +56,7 @@ def test_clipcloud_source_shows_price_requires_confirmation_and_keeps_key_privat
         notices = " ".join(str(item.value) for item in app.caption)
         assert "$0.0075 per image" in notices
         assert "Free images left today: 25" in notices
-        # The free price check runs once and is cached for the session.
+        # The free price check runs once and is cached for five minutes.
         app.run()
         assert quote_price.call_count == 1
 

@@ -559,6 +559,13 @@ def _download_videos_openai_image_on_demand(
                     raise image.CodexImageMaterialError(
                         codex_image.CodexImageError("codex.image.render_failed")
                     )
+                if provider == "clipcloud_image":
+                    creation_id = item.source_info["asset_id"]
+                    raise image.ClipCloudImageMaterialError(
+                        "ClipCloud image was made but could not be rendered locally: "
+                        f"id={creation_id}",
+                        task_id=creation_id,
+                    )
                 raise image.OpenAIImagePaidResultError(
                     "generated image could not be rendered locally"
                 )

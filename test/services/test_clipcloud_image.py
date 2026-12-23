@@ -1,4 +1,5 @@
 import io
+from itertools import repeat
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -155,9 +156,10 @@ def test_partly_censored_result_uses_the_image_that_was_made(no_sleep):
     assert creation_id == CREATION_ID
 
 
-def test_fully_censored_result_skips_the_segment_without_a_new_order(no_sleep):
+@pytest.mark.parametrize("cost", [{}, {"cost": 0}, {"free_cost": 0}])
+def test_fully_censored_result_skips_the_segment_without_a_new_order(no_sleep, cost):
     censored = _response(
-        {"success": False, "message": "All images was censored", "censored": 1, "cost": 0}
+        {"success": False, "message": "Error! All images was censored.", "censored": 1, **cost}
     )
     with (
         patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
@@ -168,6 +170,53 @@ def test_fully_censored_result_skips_the_segment_without_a_new_order(no_sleep):
     assert creation_id == CREATION_ID
     assert post.call_count == 1
     assert get.call_count == 1
+
+
+@pytest.mark.parametrize("status", ["processing", "in_progress"])
+def test_active_status_wins_over_success_false(no_sleep, status):
+    conflicting = _response({"success": False, "status": status, "censored": 1, "results": []})
+    with (
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(
+            clipcloud.requests, "get", side_effect=[conflicting, FINISHED, _download(b"img")]
+        ),
+    ):
+        assert clipcloud.generate_image("lake", VideoAspect.portrait) == (b"img", CREATION_ID)
+    assert post.call_count == 1
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"success": False, "message": "Error"},
+        {"success": False, "status": "failed", "censored": 0},
+        {"success": False, "censored": 1, "cost": 3.4},
+        {"success": False, "censored": 1, "free_cost": 1},
+        {"success": False, "censored": True},
+        {"success": True, "results": []},
+        {"success": True, "status": "done"},
+    ],
+)
+def test_result_without_a_confirmed_refusal_is_unconfirmed(no_sleep, answer):
+    with (
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(clipcloud.requests, "get", return_value=_response(answer)),
+    ):
+        with pytest.raises(clipcloud.ClipCloudUnconfirmedTaskError) as raised:
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert raised.value.task_id == CREATION_ID
+    assert post.call_count == 1
+
+
+@pytest.mark.parametrize("status_code", [200, 400, 408, 500])
+def test_failed_submission_with_a_creation_id_keeps_it(status_code):
+    refused = _response({"success": False, "creation_id": CREATION_ID}, status_code)
+    with patch.object(clipcloud.requests, "post", return_value=refused) as post:
+        with pytest.raises(clipcloud.ClipCloudUnconfirmedTaskError) as raised:
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert raised.value.task_id == CREATION_ID
+    assert CREATION_ID in str(raised.value)
+    assert post.call_count == 1
 
 
 def test_timeout_stops_with_the_creation_id_and_never_resubmits(no_sleep):
@@ -183,6 +232,21 @@ def test_timeout_stops_with_the_creation_id_and_never_resubmits(no_sleep):
     assert raised.value.task_id == CREATION_ID
     assert "clipcloud_run_timeout" in str(raised.value)
     assert post.call_count == 1
+
+
+def test_last_check_is_made_when_the_time_is_up():
+    config.app.update({"clipcloud_run_timeout": 60, "clipcloud_poll_interval": 60})
+    now = [0.0]
+    with (
+        patch.object(clipcloud.time, "monotonic", side_effect=lambda: now[0]),
+        patch.object(
+            clipcloud.time, "sleep", side_effect=lambda delay: now.__setitem__(0, now[0] + delay)
+        ),
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED),
+        patch.object(clipcloud.requests, "get", side_effect=[FINISHED, _download(b"img")]),
+    ):
+        assert clipcloud.generate_image("lake", VideoAspect.portrait)[0] == b"img"
+    assert now[0] == 60
 
 
 def test_result_of_another_generation_is_not_used(no_sleep):
@@ -242,24 +306,14 @@ def test_ambiguous_submission_is_unconfirmed_and_not_sent_again(side_effect, res
     assert post.call_count == 1
 
 
-def test_busy_answer_waits_and_submits_again(no_sleep):
-    busy = _response({"success": False, "message": "busy"}, 429, headers={"Retry-After": "7"})
-    with (
-        patch.object(clipcloud.requests, "post", side_effect=[busy, ACCEPTED]) as post,
-        patch.object(clipcloud.requests, "get", side_effect=[FINISHED, _download(b"img")]),
-    ):
-        image_bytes, _ = clipcloud.generate_image("lake", VideoAspect.portrait)
-    assert image_bytes == b"img"
-    assert post.call_count == 2
-    no_sleep.assert_any_call(7.0)
-
-
-def test_503_with_retry_after_is_still_unconfirmed():
-    busy = _response({"success": False}, 503, headers={"Retry-After": "60"})
+@pytest.mark.parametrize("status_code, error", [(429, "busy"), (503, "may already exist")])
+def test_busy_answer_is_not_sent_again(no_sleep, status_code, error):
+    busy = _response({"success": False}, status_code, headers={"Retry-After": "7"})
     with patch.object(clipcloud.requests, "post", return_value=busy) as post:
-        with pytest.raises(clipcloud.ClipCloudUnconfirmedTaskError):
+        with pytest.raises(clipcloud.ClipCloudError, match=error):
             clipcloud.generate_image("lake", VideoAspect.portrait)
     assert post.call_count == 1
+    no_sleep.assert_not_called()
 
 
 def test_explicit_refusal_in_a_200_answer_is_a_plain_error():
@@ -272,6 +326,9 @@ def test_explicit_refusal_in_a_200_answer_is_a_plain_error():
 
 
 def test_transient_status_errors_retry_the_same_generation(no_sleep):
+    def unreadable():
+        raise requests.exceptions.JSONDecodeError("not JSON", "", 0)
+
     with (
         patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
         patch.object(
@@ -279,7 +336,10 @@ def test_transient_status_errors_retry_the_same_generation(no_sleep):
             "get",
             side_effect=[
                 requests.exceptions.ConnectionError("reset"),
-                _response({}, status_code=503),
+                _response({}, status_code=408),
+                _response({}, status_code=520),
+                SimpleNamespace(status_code=200, headers={}, json=unreadable),
+                _response(None),
                 FINISHED,
                 _download(b"img"),
             ],
@@ -287,6 +347,18 @@ def test_transient_status_errors_retry_the_same_generation(no_sleep):
     ):
         assert clipcloud.generate_image("lake", VideoAspect.portrait)[0] == b"img"
     assert post.call_count == 1
+
+
+def test_status_checks_stop_after_repeated_errors_and_keep_the_id(no_sleep):
+    with (
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(clipcloud.requests, "get", return_value=_response({}, 500)) as get,
+    ):
+        with pytest.raises(clipcloud.ClipCloudUnconfirmedTaskError, match="HTTP 500") as raised:
+            clipcloud.generate_image("lake", VideoAspect.portrait)
+    assert raised.value.task_id == CREATION_ID
+    assert post.call_count == 1
+    assert get.call_count == clipcloud.MAX_POLL_RETRIES + 1
 
 
 def test_download_retries_the_same_link_then_fails_with_the_creation_id(no_sleep):
@@ -339,11 +411,66 @@ def test_material_generator_saves_an_image_with_its_creation_id(tmp_path):
     assert item.source_info["rendition"] == {"id": CREATION_ID, "width": 64, "height": 96}
 
 
-def test_material_generator_skips_blocked_and_undecodable_images(tmp_path):
+def test_material_generator_skips_a_blocked_image(tmp_path):
     with patch.object(clipcloud, "generate_image", return_value=(None, CREATION_ID)):
         assert image.generate_images_clipcloud("a", 3, save_dir=str(tmp_path)) == []
-    with patch.object(clipcloud, "generate_image", return_value=(b"not an image", "id")):
-        assert image.generate_images_clipcloud("a", 3, save_dir=str(tmp_path)) == []
+
+
+def _run_materials_task(tmp_path, get_responses):
+    """Run the materials stage for three 2-second scenes with mocked HTTP."""
+    params = VideoParams(
+        video_subject="clipcloud images",
+        video_source="clipcloud_image",
+        video_clip_duration=2,
+        match_materials_to_script=True,
+    )
+    state = sm.MemoryState()
+    with (
+        patch.object(task_service.sm, "state", state),
+        patch.object(material.utils, "task_dir", return_value=str(tmp_path)),
+        patch.object(image, "log_clipcloud_price"),
+        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(clipcloud.requests, "get", side_effect=get_responses),
+    ):
+        result = task_service.get_video_materials("clip", params, ["one", "two", "three"], 2)
+    return result, state.get_task("clip"), post
+
+
+def test_undecodable_image_stops_after_one_order_and_keeps_the_id(no_sleep, tmp_path):
+    result, task, post = _run_materials_task(tmp_path, [FINISHED, _download(b"not an image")])
+    assert result is None
+    assert post.call_count == 1
+    assert task["clipcloud_creation_id"] == CREATION_ID
+
+
+def test_conflicting_status_stops_after_one_order_and_keeps_the_id(no_sleep, tmp_path):
+    config.app["clipcloud_run_timeout"] = 60
+    conflicting = _response({"success": False, "status": "processing", "results": []})
+    clock = iter(range(0, 10_000, 5))
+    with patch.object(clipcloud.time, "monotonic", side_effect=lambda: next(clock)):
+        result, task, post = _run_materials_task(tmp_path, repeat(conflicting))
+    assert result is None
+    assert post.call_count == 1
+    assert task["clipcloud_creation_id"] == CREATION_ID
+
+
+@pytest.mark.parametrize(
+    "target, name, failure",
+    [
+        (image, "_save_openai_image_file", {"side_effect": OSError("disk full")}),
+        (material, "_render_openai_image_video", {"return_value": ""}),
+    ],
+)
+def test_local_failure_stops_after_one_order_and_keeps_the_id(
+    no_sleep, tmp_path, target, name, failure
+):
+    with patch.object(target, name, **failure):
+        result, task, post = _run_materials_task(
+            tmp_path, [FINISHED, _download(_webp_bytes())]
+        )
+    assert result is None
+    assert post.call_count == 1
+    assert task["clipcloud_creation_id"] == CREATION_ID
 
 
 def test_on_demand_images_skip_blocked_segment_and_stop_when_covered(tmp_path):
@@ -448,6 +575,16 @@ def test_cli_requires_explicit_charge_confirmation():
         ]
     )
     assert cli.build_video_params(args).video_source == "clipcloud_image"
+
+
+def test_cli_batch_requires_explicit_charge_confirmation(tmp_path):
+    manifest = tmp_path / "batch.json"
+    manifest.write_text('[{"video_subject": "Coffee", "video_source": "clipcloud_image"}]')
+    batch = ["--batch-file", str(manifest)]
+    with pytest.raises(ValueError, match="--confirm-clipcloud-charge"):
+        cli._build_batch_tasks(cli.parse_args(batch))
+    tasks = cli._build_batch_tasks(cli.parse_args([*batch, "--confirm-clipcloud-charge"]))
+    assert [task.video_source for task in tasks] == ["clipcloud_image"]
 
 
 def test_api_requires_explicit_charge_confirmation_before_queuing(monkeypatch):
