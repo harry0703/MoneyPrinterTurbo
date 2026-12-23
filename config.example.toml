@@ -889,6 +889,13 @@ api_route_model_name = ""
 ollama_base_url = ""
 ollama_model_name = ""
 
+# Rapid-MLX, a local OpenAI-compatible server for Apple Silicon Macs.
+# Start it with `rapid-mlx serve qwen3.5-4b-4bit --port 8000`; base_url defaults to http://127.0.0.1:8000/v1.
+# Set model_name to an ID listed by `curl http://127.0.0.1:8000/v1/models`. An API key is only needed if the server was started with --api-key.
+rapid_mlx_api_key = ""
+rapid_mlx_base_url = ""
+rapid_mlx_model_name = ""
+
 # Claude Code (Claude Pro / Max / Team subscription).
 # Uses the locally installed, logged-in `claude` CLI in headless mode instead of
 # an API key, so no Anthropic API credit is needed. Requirements:

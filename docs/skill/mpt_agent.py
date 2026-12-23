@@ -103,9 +103,9 @@ RECOMMENDED_LLM_PROVIDERS = {
         "https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call",
     ),
 }
-# Providers that generate without an API key stored in config.toml: Ollama talks
-# to a local server, LiteLLM resolves credentials through its own environment,
-# ``claude_code`` consumes the Claude subscription through the locally
+# Providers that generate without an API key stored in config.toml: Ollama and
+# Rapid-MLX talk to a local server, LiteLLM resolves credentials through its own
+# environment, ``claude_code`` consumes the Claude subscription through the locally
 # logged-in ``claude`` CLI, and ``kimi_code`` consumes the Kimi Code plan
 # through the OAuth credentials the WebUI sign-in stores in config.toml.
 # ``openai_codex`` and ``openai_chatgpt`` use separate local credential files.
@@ -113,7 +113,8 @@ RECOMMENDED_LLM_PROVIDERS = {
 # ``app/models/llm_provider.py``; asking the user for a key that the provider
 # never reads leaves the Skill stuck.
 KEYLESS_LLM_PROVIDERS = {
-    "ollama", "litellm", "claude_code", "kimi_code", "openai_codex", "openai_chatgpt"
+    "ollama", "rapid_mlx", "litellm", "claude_code", "kimi_code", "openai_codex",
+    "openai_chatgpt",
 }
 CUSTOM_OPENAI_PROVIDER = "oneapi"
 
