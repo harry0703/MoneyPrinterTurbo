@@ -81,7 +81,8 @@ class MagicHour:
             raise MagicHourError(
                 f"Reference upload failed: {type(exc).__name__}"
             ) from None
-        if not response.ok:
+        # Redirects are off, and response.ok is also true for a 3xx reply.
+        if not 200 <= response.status_code < 300:
             raise MagicHourError(f"Reference upload failed: {response.status_code}")
         return target["file_path"]
 
