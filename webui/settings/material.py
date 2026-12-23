@@ -4,7 +4,7 @@ import streamlit as st
 
 from app.config import config
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
-from app.services import aigei, imagineart_video, modelflare_video, pixelrouter_video, yir_video
+from app.services import aigei, imagineart_video, jalapeno_video, modelflare_video, pixelrouter_video, yir_video
 from webui.core.settings import _set_runtime_config
 from webui.core.widgets import save_setting_from_widget
 from webui.settings.provider_panel import render_provider_guide
@@ -55,7 +55,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
         ),
         "infistar": ("Infistar Video Key Help",),
         "hiapi": ("HiAPI Video Key Help",),
-        "jalapeno": ("Jalapeno Cloud Video Help", "Jalapeno Cloud Video Key Help"),
+        "jalapeno": ("Jalapeno Cloud Video Help", "Jalapeno Cloud Video Base URL Help"),
         "wavespeed": ("WaveSpeed AI Video Help",),
         "muapi": ("MuAPI AI Video Help", "MuAPI API Key Help"),
         "useapi": ("useapi.net AI Video Help", "useapi.net API Token Help"),
@@ -70,7 +70,11 @@ def render_material_guide(panel, provider, group_help, *, tr):
         ),
     }
     messages = [group_help, *(tr(key) for key in guide_keys.get(provider, ()))]
-    if provider == "aigei":
+    if provider == "jalapeno":
+        for model, (base, path) in jalapeno_video.MODEL_URLS.items():
+            messages.append(f"**{model}**  \n`{base}{path}`")
+        messages.append(tr("Jalapeno Cloud Video Key Help"))
+    elif provider == "aigei":
         # Keep the same tracked links as the credential field.
         messages.extend(
             (

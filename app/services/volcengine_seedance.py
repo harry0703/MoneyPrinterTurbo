@@ -38,7 +38,7 @@ SUPPORTED_RESOLUTIONS = frozenset({"480p", "720p", "1080p"})
 
 @dataclass(frozen=True)
 class SeedanceEndpoint:
-    """同协议接入点的提交快照，避免不同供应商互相改写全局配置。"""
+    """固定计费配置，允许兼容网关适配报文，复用单次提交和有界轮询。"""
 
     provider_id: str
     display_name: str
@@ -52,6 +52,19 @@ class SeedanceEndpoint:
     generate_audio: bool = False
     poll_interval: float = DEFAULT_POLL_INTERVAL_SECONDS
     run_timeout: float = DEFAULT_RUN_TIMEOUT_SECONDS
+    retry_initial_404: bool = False
+
+    def prepare_submission(self, payload: dict, headers: dict) -> None:
+        payload["generate_audio"] = self.generate_audio
+
+    def submission_id(self, body: dict) -> str:
+        return str(body.get("id") or "").strip()
+
+    def query_url(self, task_id: str) -> str:
+        return f"{self.tasks_url}/{task_id}"
+
+    def parse_task(self, body: dict, task_id: str) -> dict:
+        return body
 
 
 class VolcEngineSeedanceError(RuntimeError):
@@ -206,7 +219,7 @@ def _response_error(response: Any, api_key: str) -> str:
     return _redact_secret(detail or f"HTTP {_status_code(response)}", api_key)
 
 
-def _is_retryable_error(error: Exception) -> bool:
+def _is_retryable_error(error: Exception, retryable_codes: frozenset[int]) -> bool:
     if isinstance(
         error,
         (
@@ -217,7 +230,7 @@ def _is_retryable_error(error: Exception) -> bool:
     ):
         return True
     response = getattr(error, "response", None)
-    return response is not None and _status_code(response) in RETRYABLE_STATUS_CODES
+    return response is not None and _status_code(response) in retryable_codes
 
 
 def _rendition_size(aspect: VideoAspect, resolution: str) -> tuple[int, int]:
@@ -256,14 +269,14 @@ def generate_videos(
     if not term:
         # 空提示词可能来自上游脚本拆分异常。付费生成源不能把它提交到远端，
         # 否则即使接口接受请求，也只会得到无法使用且已经计费的视频。
-        raise VolcEngineSeedanceError("Seedance search term must not be empty")
+        raise VolcEngineSeedanceError(f"{display_name} search term must not be empty")
 
     aspect = VideoAspect(video_aspect)
     try:
         requested_duration = max(int(minimum_duration), 1)
     except (TypeError, ValueError, OverflowError) as exc:
         raise VolcEngineSeedanceError(
-            "Seedance clip duration must be a positive integer"
+            f"{display_name} clip duration must be a positive integer"
         ) from exc
     minimum, maximum = (
         (endpoint.min_duration, endpoint.max_duration) if endpoint else _duration_bounds()
@@ -274,7 +287,7 @@ def generate_videos(
         # 更短只发生在请求超过模型上限时，此时也只能收敛到上限。其它付费视频源
         # 都会说明这次收敛，否则用户无法解释成片片段为何比配置值短。
         logger.info(
-            "Seedance clip duration clamped to the configured model range: "
+            f"{display_name} clip duration clamped to the configured model range: "
             f"requested={requested_duration}s, using={duration}s "
             f"(configured {minimum}-{maximum}s)"
         )
@@ -288,13 +301,14 @@ def generate_videos(
         "watermark": endpoint.watermark
         if endpoint else _config_bool("volcengine_seedance_watermark", False),
     }
-    if endpoint:
-        # 新接入点明确关闭素材原声；成片仍由项目自己的配音与配乐流程处理。
-        payload["generate_audio"] = endpoint.generate_audio
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
     }
+    # 仅在创建任务时发送异步提交指令，查询不会继承这些请求头。
+    submit_headers = headers.copy()
+    if endpoint:
+        endpoint.prepare_submission(payload, submit_headers)
     tasks_url = (
         endpoint.tasks_url if endpoint
         else f"{_base_url()}/contents/generations/tasks"
@@ -312,7 +326,7 @@ def generate_videos(
             "POST", requests.post,
             tasks_url,
             json=payload,
-            headers=headers,
+            headers=submit_headers,
             proxies=config.proxy,
             verify=_tls_verify(),
             timeout=(30, 60),
@@ -320,7 +334,7 @@ def generate_videos(
         )
     except Exception as exc:
         raise VolcEngineSeedanceUnconfirmedTaskError(
-            "Seedance submission returned no response; a paid task may already "
+            f"{display_name} submission returned no response; a paid task may already "
             "exist remotely: "
             f"error={type(exc).__name__}, detail={_redact_secret(exc, api_key)}"
         ) from exc
@@ -328,35 +342,41 @@ def generate_videos(
     status_code = _status_code(response)
     if 300 <= status_code < 400:
         raise VolcEngineSeedanceUnconfirmedTaskError(
-            "Seedance submission returned a redirect; the paid task state is "
+            f"{display_name} submission returned a redirect; the paid task state is "
             "unknown and the request was not replayed"
         )
     if status_code >= 500 or status_code == 408:
         raise VolcEngineSeedanceUnconfirmedTaskError(
-            f"Seedance submission failed with HTTP {status_code}; a paid task may "
+            f"{display_name} submission failed with HTTP {status_code}; a paid task may "
             "already exist remotely"
         )
     if not 200 <= status_code < 300:
         raise VolcEngineSeedanceError(
-            "Seedance video generation request rejected: "
+            f"{display_name} video generation request rejected: "
             f"HTTP {status_code}, {_response_error(response, api_key)}"
         )
     try:
         body = response.json()
     except Exception as exc:
         raise VolcEngineSeedanceUnconfirmedTaskError(
-            "Seedance submission returned an unreadable response; a paid task may "
+            f"{display_name} submission returned an unreadable response; a paid task may "
             f"already exist remotely: error={type(exc).__name__}"
         ) from exc
-    task_id = str(body.get("id") or "").strip() if isinstance(body, dict) else ""
+    task_id = ""
+    if isinstance(body, dict):
+        task_id = endpoint.submission_id(body) if endpoint else str(body.get("id") or "").strip()
     if not task_id:
         raise VolcEngineSeedanceUnconfirmedTaskError(
-            "Seedance accepted the submission without returning a task id"
+            f"{display_name} accepted the submission without returning a task id"
         )
     logger.info(f"{display_name} task created: id={task_id}")
 
     poll_options = (
-        {"run_timeout": endpoint.run_timeout, "poll_interval": endpoint.poll_interval}
+        {
+            "run_timeout": endpoint.run_timeout,
+            "poll_interval": endpoint.poll_interval,
+            "endpoint": endpoint,
+        }
         if endpoint else {}
     )
     task = _wait_for_task(
@@ -372,7 +392,7 @@ def generate_videos(
     video_url = content.get("video_url") if isinstance(content, dict) else None
     if not isinstance(video_url, str) or not video_url.startswith(("http://", "https://")):
         raise VolcEngineSeedanceError(
-            f"Seedance task succeeded without a downloadable video: id={task_id}",
+            f"{display_name} task succeeded without a downloadable video: id={task_id}",
             task_id=task_id,
         )
 
@@ -403,6 +423,7 @@ def _wait_for_task(
     api_key: str,
     run_timeout: float | None = None,
     poll_interval: float | None = None,
+    endpoint: SeedanceEndpoint | None = None,
 ) -> dict[str, Any] | None:
     deadline = time.monotonic() + (
         run_timeout if run_timeout is not None else _bounded_float(
@@ -421,12 +442,19 @@ def _wait_for_task(
         )
     )
     generation_progress.remote('', task_id)
+    display_name = endpoint.display_name if endpoint else "Volcano Engine Seedance"
+    query_url = endpoint.query_url(task_id) if endpoint else f"{tasks_url}/{task_id}"
+    # 部分网关刚返回任务 ID 时查询节点还看不到任务。只在首次查到状态前
+    # 对同一 ID 有限重查，沿用原有重试次数和截止时间。
+    retryable_codes = RETRYABLE_STATUS_CODES
+    if endpoint and endpoint.retry_initial_404:
+        retryable_codes = retryable_codes | {404}
     consecutive_failures = 0
     while True:
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise VolcEngineSeedanceUnconfirmedTaskError(
-                "Seedance task is still running after the configured local wait "
+                f"{display_name} task is still running after the configured local wait "
                 f"timeout: id={task_id}",
                 task_id=task_id,
             )
@@ -438,7 +466,7 @@ def _wait_for_task(
         try:
             response = trace_http_call(
                 "GET", requests.get,
-                f"{tasks_url}/{task_id}",
+                query_url,
                 headers=headers,
                 proxies=config.proxy,
                 verify=_tls_verify(),
@@ -446,27 +474,29 @@ def _wait_for_task(
                 allow_redirects=False,
             )
             status_code = _status_code(response)
-            if status_code in RETRYABLE_STATUS_CODES:
+            if status_code in retryable_codes:
                 raise requests.exceptions.HTTPError(
                     f"HTTP {status_code}", response=response
                 )
             if not 200 <= status_code < 300:
                 raise VolcEngineSeedanceUnconfirmedTaskError(
-                    "Seedance task status is unknown: "
+                    f"{display_name} task status is unknown: "
                     f"http_status={status_code}, detail={_response_error(response, api_key)}",
                     task_id=task_id,
                 )
             body = response.json()
             if not isinstance(body, dict):
                 raise VolcEngineSeedanceUnconfirmedTaskError(
-                    "Seedance task status response is malformed", task_id=task_id
+                    f"{display_name} task status response is malformed", task_id=task_id
                 )
+            if endpoint:
+                body = endpoint.parse_task(body, task_id)
         except VolcEngineSeedanceUnconfirmedTaskError:
             raise
         except Exception as exc:
-            if not _is_retryable_error(exc):
+            if not _is_retryable_error(exc, retryable_codes):
                 raise VolcEngineSeedanceUnconfirmedTaskError(
-                    "Seedance polling failed and the paid task state is unknown: "
+                    f"{display_name} polling failed and the paid task state is unknown: "
                     f"error={type(exc).__name__}, detail={_redact_secret(exc, api_key)}",
                     task_id=task_id,
                 ) from exc
@@ -474,7 +504,7 @@ def _wait_for_task(
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise VolcEngineSeedanceUnconfirmedTaskError(
-                    "Seedance task is still running after the configured local wait "
+                    f"{display_name} task is still running after the configured local wait "
                     f"timeout: id={task_id}",
                     task_id=task_id,
                 ) from exc
@@ -482,19 +512,20 @@ def _wait_for_task(
             generation_progress.remote('', task_id, retrying=True)
             if consecutive_failures > MAX_POLL_RETRIES:
                 raise VolcEngineSeedanceUnconfirmedTaskError(
-                    "Seedance polling failed after retries; the paid task may still "
+                    f"{display_name} polling failed after retries; the paid task may still "
                     f"be running remotely: id={task_id}",
                     task_id=task_id,
                 ) from exc
             delay = min(RETRY_BASE_SECONDS * consecutive_failures, remaining)
             logger.warning(
-                "Seedance polling hit a transient error; retrying the same task: "
+                f"{display_name} polling hit a transient error; retrying the same task: "
                 f"id={task_id}, attempt={consecutive_failures}/{MAX_POLL_RETRIES}, "
                 f"retry_in={delay:.1f}s"
             )
             time.sleep(delay)
             continue
 
+        retryable_codes = RETRYABLE_STATUS_CODES
         consecutive_failures = 0
         status = str(body.get("status") or "").strip().lower()
         generation_progress.remote('', task_id, status)
@@ -502,20 +533,20 @@ def _wait_for_task(
             return body
         if status in TERMINAL_FAILURE_STATUSES:
             raise VolcEngineSeedanceError(
-                "Seedance task did not produce a video: "
+                f"{display_name} task did not produce a video: "
                 f"id={task_id}, status={status}, "
                 f"detail={_redact_secret(body.get('error'), api_key)}",
                 task_id=task_id,
             )
         if status not in ACTIVE_STATUSES:
             raise VolcEngineSeedanceUnconfirmedTaskError(
-                f"Seedance returned an unknown task status: id={task_id}, status={status!r}",
+                f"{display_name} returned an unknown task status: id={task_id}, status={status!r}",
                 task_id=task_id,
             )
         remaining = deadline - time.monotonic()
         if remaining <= 0:
             raise VolcEngineSeedanceUnconfirmedTaskError(
-                "Seedance task is still running after the configured local wait "
+                f"{display_name} task is still running after the configured local wait "
                 f"timeout: id={task_id}",
                 task_id=task_id,
             )

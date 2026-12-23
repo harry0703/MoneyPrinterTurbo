@@ -279,6 +279,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Jalapeno Cloud Video Resolution",
         "Jalapeno Cloud Video Specification",
         "Jalapeno Cloud Video Billing Notice",
+        "Jalapeno Cloud Minimum Clip Duration",
         "Confirm Jalapeno Cloud Charge",
         "Confirm Jalapeno Cloud Charge Required",
         "llm_provider_label.muse_spark",

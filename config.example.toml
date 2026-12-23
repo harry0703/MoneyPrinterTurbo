@@ -485,11 +485,15 @@ jalapeno_base_url = ""
 jalapeno_model_name = ""
 # 视频 Key 留空复用 jalapeno_api_key；独立视频 Key 或环境变量
 # JALAPENO_VIDEO_API_KEY 优先。视频地址不复用 LLM 的 /v1 地址。
-# 地址支持 https://api.jalapeno-cloud.ai/api/v3 或完整 /contents/generations/tasks。
+# 地址留空时按模型自动选择，也可以填下列完整接口地址。
+# MiniMax-H3 和 Seedance 2.5 每段至少生成 4 秒素材，剪辑时仍按所选时长截取。
+# MiniMax-H3（默认） https://api.jalapeno-cloud.ai/v2/video_generation
+# HappyWan https://api.jalapeno-cloud.ai/api/v1/services/aigc/video-generation/video-synthesis
+# Doubao-Seedance-2-5-260628 https://api.jalapeno-cloud.ai/api/v3/contents/generations/tasks
 jalapeno_video_api_key = ""
 jalapeno_video_base_url = ""
-jalapeno_video_model = "Doubao-Seedance-2-5-260628"
-jalapeno_video_resolution = "480p"
+jalapeno_video_model = "MiniMax-H3"
+jalapeno_video_resolution = "1080p"
 jalapeno_video_poll_interval = 5
 jalapeno_video_run_timeout = 1800
 

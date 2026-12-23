@@ -177,8 +177,9 @@ def render_video_settings(
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
                 snapshot = config.snapshot_config_with_pending(config.app)
+                video_model, _ = jalapeno_video.video_defaults(snapshot)
                 st.caption(tr("Jalapeno Cloud Video Specification").format(
-                    model=str(snapshot.get("jalapeno_video_model", "") or jalapeno_video.DEFAULT_MODEL),
+                    model=video_model,
                     resolution=str(snapshot.get("jalapeno_video_resolution", "") or jalapeno_video.DEFAULT_RESOLUTION),
                 ))
             if params.video_source == "wavespeed":
@@ -514,7 +515,13 @@ def render_video_settings(
                 render_infistar_charge_confirmation(params, tr=tr)
             if params.video_source == "jalapeno":
                 sync_jalapeno_charge_confirmation(params)
-                st.warning(tr("Jalapeno Cloud Video Billing Notice"))
+                notice = tr("Jalapeno Cloud Video Billing Notice")
+                minimum, _ = jalapeno_video.duration_bounds(video_model)
+                if params.video_clip_duration < minimum:
+                    notice += "\n\n" + tr("Jalapeno Cloud Minimum Clip Duration").format(
+                        seconds=minimum, clip=params.video_clip_duration
+                    )
+                st.warning(notice)
                 st.checkbox(tr("Confirm Jalapeno Cloud Charge"), key="jalapeno_confirm_charge")
             if params.video_source == "modelflare":
                 render_modelflare_charge_confirmation(params, tr=tr)
