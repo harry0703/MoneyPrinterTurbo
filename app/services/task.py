@@ -847,7 +847,11 @@ def generate_subtitle(task_id, params, video_script, sub_maker, audio_file):
             if not subtitle.file_to_subtitles(subtitle_path):
                 logger.warning("whisper produced no usable subtitle cues")
                 return ""
-            if not is_word_level:
+            # A script written for this run is not what an uploaded voiceover says.
+            script_is_spoken = sub_maker is not None or bool(
+                (getattr(params, "video_script", "") or "").strip()
+            )
+            if not is_word_level and script_is_spoken:
                 logger.info("\n\n## correcting subtitle")
                 subtitle.correct(subtitle_file=subtitle_path, video_script=video_script)
 
