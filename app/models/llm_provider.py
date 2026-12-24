@@ -67,6 +67,7 @@ from app.providers.llm.definitions import (
     gutsverse,
     aigrow,
     bullmodel,
+    anubis_router,
     ollama,
     rapid_mlx,
     claude_code,
@@ -154,6 +155,7 @@ _PROVIDER_ENTRIES = (
     (gutsverse.PROVIDER, "gateway"),
     (aigrow.PROVIDER, "gateway"),
     (bullmodel.PROVIDER, "gateway"),
+    (anubis_router.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (rapid_mlx.PROVIDER, "local"),
