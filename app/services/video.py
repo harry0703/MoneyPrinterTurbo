@@ -1861,6 +1861,14 @@ def generate_video(
             + (interline * line_count)
             + stroke_padding
         )
+        # MoviePy sizes a canvas without a height by the visible ink, but draws the
+        # baseline a full font ascent below the top. In a line without tall letters
+        # ("we", "more") the ink then ends below the canvas and is cut off. Give the
+        # text its full line height, from the top. The background is centered on the
+        # visible ink, so the extra room does not move the text. khatt already sizes
+        # its canvas to the ink it draws.
+        background_canvas_height = None if shaped else clip_h
+        background_margin_y = text_clip_margin_y if shaped else 0
 
         if rounded_bg_enabled:
             # 圆角背景需要贴合文字宽度，而不是沿用 90% 视频宽度。这里先用
@@ -1899,9 +1907,10 @@ def generate_video(
                 stroke_color=params.stroke_color,
                 stroke_width=params.stroke_width,
                 interline=interline,
-                size=(box_w, None),
+                size=(box_w, background_canvas_height),
                 text_align="center",
-                margin=(0, text_clip_margin_y),
+                vertical_align="top",
+                margin=(0, background_margin_y),
             )
             clip_h = max(clip_h, text_clip.h)
             bg_clip = _rounded_subtitle_background_clip(
@@ -1932,9 +1941,10 @@ def generate_video(
                 stroke_color=params.stroke_color,
                 stroke_width=params.stroke_width,
                 interline=interline,
-                size=(int(max_width), None),
+                size=(int(max_width), background_canvas_height),
                 text_align="center",
-                margin=(0, text_clip_margin_y),
+                vertical_align="top",
+                margin=(0, background_margin_y),
             )
             size = (size[0], max(size[1], text_clip.h))
             bg_clip = _rounded_subtitle_background_clip(
