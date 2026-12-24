@@ -741,6 +741,13 @@ bullmodel_api_key = ""
 bullmodel_base_url = ""
 bullmodel_model_name = ""
 
+# Anubis Router (OpenAI-compatible gateway).
+# Create an API key at https://anubisrouter.com/console/keys.
+# Set model_name to a model ID supported by your Anubis Router account.
+anubis_router_api_key = ""
+anubis_router_base_url = ""
+anubis_router_model_name = ""
+
 # Atlara, a local-first OpenAI-compatible API (open models on your own computer, plus DeepSeek, Qwen, Claude, GPT, Gemini and more in the cloud).
 # API key: https://cloud.atlara.ai (dashboard, API keys)
 # Docs and model list: https://cloud.atlara.ai/docs

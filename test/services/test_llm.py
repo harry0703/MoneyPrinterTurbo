@@ -962,6 +962,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "gutsverse",
                 "aigrow",
                 "bullmodel",
+                "anubis_router",
                 "ollama",
                 "rapid_mlx",
                 "claude_code",
