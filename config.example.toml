@@ -780,6 +780,14 @@ aigrow_api_key = ""
 aigrow_base_url = ""
 aigrow_model_name = ""
 
+# Scenepond, a pay-as-you-go OpenAI-compatible API (DeepSeek, GPT and other chat/reasoning models, billed per token from one prepaid balance).
+# API key: https://open.scenepond.ai/keys
+# Model list and prices: https://open.scenepond.ai/models
+# Docs: https://open.scenepond.ai/docs
+scenepond_api_key = ""
+scenepond_base_url = ""
+scenepond_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
