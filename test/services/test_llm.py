@@ -854,6 +854,19 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(bullmodel.requires_api_key)
         self.assertEqual(bullmodel.api_key_url, "https://www.bullmodel.com/console/")
         self.assertEqual(bullmodel.model_docs_url, "https://www.bullmodel.com/models")
+        haryai = get_llm_provider("haryai")
+        self.assertEqual(haryai.default_model, "deepseek-flash")
+        self.assertEqual(haryai.default_base_url, "https://api.haryai.com/v1")
+        self.assertEqual(haryai.adapter, "openai_compatible")
+        self.assertTrue(haryai.requires_api_key)
+        self.assertEqual(
+            haryai.api_key_url,
+            "https://haryai.com/signup?utm_source=moneyprinterturbo",
+        )
+        self.assertEqual(
+            haryai.model_docs_url,
+            "https://haryai.com/pricing?utm_source=moneyprinterturbo",
+        )
         rapid_mlx = get_llm_provider("rapid_mlx")
         self.assertEqual(rapid_mlx.default_model, "")
         self.assertEqual(rapid_mlx.default_base_url, "http://127.0.0.1:8000/v1")
@@ -962,6 +975,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "gutsverse",
                 "aigrow",
                 "bullmodel",
+                "haryai",
                 "ollama",
                 "rapid_mlx",
                 "claude_code",
@@ -1637,6 +1651,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\ngutsverse")
+
+    def test_haryai_requires_its_own_api_key(self):
+        """HaryAI 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "haryai",
+                "haryai_api_key": "",
+                "haryai_base_url": "",
+                "haryai_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_haryai_uses_default_base_url_and_model_id(self):
+        """HaryAI 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "haryai",
+                "haryai_api_key": "haryai-test-key",
+                "haryai_base_url": "",
+                "haryai_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nharyai")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="haryai-test-key",
+            base_url="https://api.haryai.com/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nharyai")
 
     def test_rapid_mlx_uses_local_default_without_api_key(self):
         """Rapid-MLX 默认连接本机服务，无需 Key，也不得改用 OpenAI 的配置或环境变量中的 Key。"""
