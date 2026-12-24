@@ -490,9 +490,15 @@ def _extract_embedded_json(text: str, opening: str):
         if character != opening:
             continue
         try:
-            value, _end = decoder.raw_decode(text[index:])
+            value, end = decoder.raw_decode(text, index)
         except json.JSONDecodeError:
             continue
+        # Prose can cite sources like "Source [1][2]" before the terms.
+        # Keep an invalid answer like "Terms: [1]" for the caller to reject.
+        if opening == "[" and re.fullmatch(r"\[[0-9]+\]", text[index:end]):
+            prefix = text[:index].rstrip()
+            if prefix and (prefix[-1].isalnum() or prefix.endswith("]")):
+                continue
         return value
     raise ValueError("response contains no complete JSON value")
 
