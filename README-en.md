@@ -296,7 +296,7 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
 ### Voiceover, Subtitles, and Background Music
 
 - [x] Choose automatic voiceover, uploaded audio, or no voiceover, with voice samples and full narration previews
-- [x] Use **Edge TTS (free, no API key required)**, Azure Speech, SiliconFlow, Google Gemini, Xiaomi MiMo, MiniMax, ElevenLabs, Chatterbox, Kokoro, Fish Audio, ModelBest VoxCPM, and other voice services
+- [x] Use **Edge TTS (free, no API key required)**, Azure Speech, SiliconFlow, Google Gemini, Xiaomi MiMo, MiniMax, ElevenLabs, Chatterbox, Kokoro, Fish Audio, ModelBest VoxCPM, Aniwaffle, and other voice services
 - [x] Clone voices from reference audio with ModelBest VoxCPM, and control Edge TTS narration pauses with tags such as `[pause: 2s]`
 - [x] Supports [useapi.net](https://useapi.net/docs/api-kling-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) voice-over (Kling text-to-speech, free on every Kling plan; Google Vids voices; MiniMax voices on your Hailuo/MiniMax account; Mureka voices) and AI background music ([Google Flow Music](https://useapi.net/docs/api-flowmusic-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration), Lyria, one request with one or two songs on your Google Flow Music plan's credits, which Google AI plans include; [ACE Music](https://useapi.net/docs/api-acemusic-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration), where ACE-Step songs use no ACE Music credits; [Mureka](https://useapi.net/docs/api-mureka-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration); [MiniMax](https://useapi.net/docs/api-minimax-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration); [TemPolor](https://useapi.net/docs/api-tempolor-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration))
 - [x] Generate subtitles from TTS timestamps or local Whisper transcription, with sentence or word-by-word display, pop-up spring animation, and configurable font, position, color, size, outline, and background style
@@ -603,7 +603,7 @@ A manifest can contain up to 100 tasks and must be no larger than 1 MiB. The CLI
 
 ### Voice Synthesis
 
-**Azure TTS V1** in the WebUI is powered by **Edge TTS** and is free to use without an API key. MoneyPrinterTurbo also supports **Azure TTS V2**, **SiliconFlow TTS**, **Google Gemini TTS**, **Xiaomi MiMo TTS**, **MiniMax TTS**, **ElevenLabs TTS**, self-hosted **Chatterbox TTS**, self-hosted **Kokoro TTS**, **Fish Audio TTS**, [ModelBest VoxCPM TTS](https://platform.modelbest.cn/console/docs/api/audio), and a no-voice mode.
+**Azure TTS V1** in the WebUI is powered by **Edge TTS** and is free to use without an API key. MoneyPrinterTurbo also supports **Azure TTS V2**, **SiliconFlow TTS**, **Google Gemini TTS**, **Xiaomi MiMo TTS**, **MiniMax TTS**, **ElevenLabs TTS**, self-hosted **Chatterbox TTS**, self-hosted **Kokoro TTS**, **Fish Audio TTS**, [ModelBest VoxCPM TTS](https://platform.modelbest.cn/console/docs/api/audio), [Aniwaffle TTS](https://aniwaffle.com/docs), and a no-voice mode.
 
 Select a provider and voice in the WebUI, then follow the on-screen instructions for any required credentials. Edge TTS does not require an API key; [Azure TTS V2](https://portal.azure.com/) and other cloud providers require credentials from their respective platforms. See the available Edge TTS voices in the [voice list](./docs/voice-list.txt).
 

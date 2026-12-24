@@ -575,7 +575,7 @@ Batch manifests:
             "instead, unless this option is given. "
             "Use 'no-voice' for silent output. Provider-specific identifiers "
             "use prefixes such as gemini:, mimo:, elevenlabs:, chatterbox:, "
-            "kokoro:, voxcpm:, useapi-kling: (Kling TTS through useapi.net, "
+            "kokoro:, voxcpm:, aniwaffle:, useapi-kling: (Kling TTS through useapi.net, "
             "useapi-kling:<speakerId>), useapi-vids: (Google Vids voices "
             "through useapi.net, for example useapi-vids:Holt), "
             "useapi-minimax: (MiniMax voices on your Hailuo/MiniMax account "

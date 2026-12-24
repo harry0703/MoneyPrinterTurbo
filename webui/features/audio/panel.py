@@ -25,7 +25,9 @@ from webui.features.audio.useapi_panel import (
     get_useapi_kling_voice_options, get_useapi_minimax_voice_options,
     get_useapi_mureka_voice_options, get_useapi_vids_voice_options, render_useapi_kling_emotion,
 )
-from webui.features.audio.voice_catalog import get_kokoro_voice_options, refresh_voice_catalog, render_minimax_voice_catalog
+from webui.features.audio.voice_catalog import (
+    get_aniwaffle_voice_options, get_kokoro_voice_options, refresh_voice_catalog, render_minimax_voice_catalog,
+)
 from webui.features.audio.voice_select import render_voice_select
 from webui.features.audio.voiceover_panel import render_uploaded_voiceover, render_voice_mode
 from webui.features.audio.voxcpm_panel import render_voxcpm_inputs
@@ -190,6 +192,8 @@ def render_audio_settings(panel, params, *, tr, locales, open_tts_settings, sync
                     filtered_voices.insert(0, saved_voice_name)
             elif selected_tts_server == "kokoro":
                 filtered_voices = get_kokoro_voice_options(saved_voice_name, tr=tr)
+            elif selected_tts_server == "aniwaffle":
+                filtered_voices, saved_voice_name = get_aniwaffle_voice_options(saved_voice_name, tr=tr)
             elif selected_tts_server == "useapi-kling":
                 filtered_voices, kling_catalog = get_useapi_kling_voice_options(
                     saved_voice_name, tr=tr
