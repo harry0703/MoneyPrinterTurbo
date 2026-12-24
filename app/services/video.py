@@ -1520,14 +1520,17 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
                     units.extend(attached_text_units(part))
         return units
 
-    def split_long_token(token):
+    def split_long_token(token, line=""):
         # 当一个 token 本身就超宽时（常见于中文无空格长句，或英文超长单词），
         # 退化为字符级拆分。关键点是：检测到 candidate 超宽时，先提交上一个
         # 仍然合法的 current，再把当前字符放入下一行，不能把超宽字符塞回上一行。
+        # `line` is the text before the token, which its first units can still join.
         lines = []
-        current = ""
+        current = line
+        separator = " " if line else ""
         for unit in fitting_text_units(token):
-            candidate = f"{current}{unit}"
+            candidate = f"{current}{separator}{unit}"
+            separator = ""
             candidate_width, _ = get_text_size(candidate)
             if candidate_width <= max_width or not current:
                 current = candidate
@@ -1548,16 +1551,20 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
             current = candidate
             continue
 
-        if current:
-            lines.append(current)
-
         word_width, _ = get_text_size(word)
+        # Chinese or Japanese text that is split anyway starts on the current
+        # line: "AI 正在改变…" must not leave "AI" alone on a line.
+        fills_line = word_width > max_width and any(is_wide(char) for char in word)
+        if current and not fills_line:
+            lines.append(current)
+            current = ""
+
         if word_width <= max_width:
             current = word
         else:
             # 最后一段仍未占满整行，后续单词应继续尝试接在它后面，
             # 否则每个超长词之后都会多出一行。
-            pieces = split_long_token(word)
+            pieces = split_long_token(word, current)
             lines.extend(pieces[:-1])
             current = pieces[-1] if pieces else ""
 
