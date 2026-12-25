@@ -309,7 +309,22 @@ _THAI_OR_LAO_SENTENCE_SPACE = re.compile(
 )
 # Titles that stand before a name, as in "Mr. Smith", "Dr. Walker" and "Mt. Everest". "St." and
 # "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
-_TITLE_BEFORE_NAME = re.compile(r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt)$")
+# The second row is Portuguese and Spanish, as in "a Dra. Ana", "la Srta. López" and "Sto. Antônio".
+_TITLE_BEFORE_NAME = re.compile(
+    r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt"
+    r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña)$"
+)
+# "Sr." is a title before a name in Portuguese and Spanish, as in "O Sr. Silva" and "El Sr.
+# García", but in English it stands after one and can end a sentence: "He met Ken Griffey Sr. He
+# smiled." It counts as a title at the start of a sentence, and after a lowercase word or an article
+# or greeting that starts a sentence. "p. ex." and "p. ej." are "e.g.", and have more after them.
+_PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
+    r"(?:^[^\S\n]*|[.!?…][^\S\n]+"
+    r"|(?<!\w)(?:[a-zß-öø-ÿ]+|O|Ao|Do|El|Al|Del|Caro|Prezado|Estimado|Querido)[^\S\n]+)"
+    r"[\"'“‘«(¿¡]*(?P<sr>Sr\.)(?=[ ])"
+    r"|(?<![\w.])(?P<example>[Pp]\.[ ]?e[xj]\.)(?=[ ])",
+    re.MULTILINE,
+)
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
 # "U.S." are left out: they can end a sentence.
@@ -363,6 +378,16 @@ def _find_initial_dots(s):
         for match in _INITIALS_BEFORE_NAME.finditer(s)
         if all(c.isupper() for c in match.group() + s[match.end()] if c.isalpha())
         for index in range(match.start(), match.end())
+        if s[index] == "."
+    }
+
+
+def _find_portuguese_or_spanish_dots(s):
+    """Return the positions of the dots in "Sr." before a name and in "p. ex." and "p. ej."."""
+    return {
+        index
+        for match in _PORTUGUESE_OR_SPANISH_ABBREVIATION.finditer(s)
+        for index in range(*match.span("sr" if match["sr"] else "example"))
         if s[index] == "."
     }
 
@@ -442,6 +467,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     open_quotes = {}
     list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
     initial_dots = _find_initial_dots(s)
+    portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
     for i in range(len(s)):
         if i < skip_until:
             continue
@@ -494,6 +520,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in initial_dots:
             # "J. K. Rowling" stays in one line: a line break after each initial showed "J" and
             # "K" alone as subtitles for a fraction of a second.
+            txt += char
+            continue
+
+        if i in portuguese_or_spanish_dots:
+            # "O Sr. Silva" and "p. ex. banana" stay in one line: a line break at the dot showed
+            # "O Sr", "p" and "ex" alone as subtitles for a fraction of a second.
             txt += char
             continue
 

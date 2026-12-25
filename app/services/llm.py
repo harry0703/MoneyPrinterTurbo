@@ -866,10 +866,15 @@ def _parse_social_metadata(response: str, platform: str) -> dict:
 # ("No. 1", "Mr. Smith", "Fig. 3"). "My score is 42." and "option A." still end
 # the sentence. "2.0" has no space after the dot and never reaches this check.
 _SOCIAL_TITLE_ABBREVIATIONS = frozenset(
-    {"no", "fig", "vol", "mr", "mrs", "ms", "dr", "st", "prof", "jr", "sr"}
+    {
+        *("no", "fig", "vol", "mr", "mrs", "ms", "dr", "st", "prof", "jr", "sr"),
+        # Portuguese and Spanish titles: "a Dra. Ana", "la Srta. López", "Sto. Antônio".
+        *("srs", "sres", "sra", "sras", "srta", "srtas", "dra", "dras"),
+        *("profa", "profas", "sta", "sto", "dña"),
+    }
 )
 _SOCIAL_TITLE_BREAK = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])\s*")
-_SOCIAL_TITLE_TOKEN = re.compile(r"[A-Za-z]+$|[0-9]+$")
+_SOCIAL_TITLE_TOKEN = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]+$|[0-9]+$")
 
 
 def _first_social_title_sentence(script: str) -> str:
