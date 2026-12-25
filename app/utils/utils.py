@@ -906,6 +906,26 @@ def remove_emoji(text: str) -> str:
     return _EMOJI_PATTERN.sub(lambda match: _replace_emoji(match, opening_quotes), text)
 
 
+# The word that a cut splits: "Tokyo" in "Tok|yo", "don't" in "don|'t" and "$1,000"
+# in "$1|,000". Chinese and Japanese text can be cut after any character. A longer
+# run without spaces is not a word: Thai, for example, puts none between words.
+_LETTER = rf"(?:(?!{_CHINESE_OR_JAPANESE.pattern})\S)"
+_SPLIT_WORD_START = re.compile(
+    rf"(?:^|(?<=\s)|(?<={_CHINESE_OR_JAPANESE.pattern})){_LETTER}{{1,30}}$"
+)
+_SPLIT_WORD_END = re.compile(rf"[^\w\s]?(?!{_CHINESE_OR_JAPANESE.pattern})\w")
+
+
+def cut_at_word(text: str, max_length: int) -> str:
+    """Cut text to max_length characters, leaving out a word that the cut would split."""
+    if len(text) <= max_length:
+        return text
+    cut = text[:max_length]
+    if _SPLIT_WORD_END.match(text, max_length):
+        cut = _SPLIT_WORD_START.sub("", cut).rstrip() or cut
+    return cut.rstrip()
+
+
 def normalize_script_for_subtitle_matching(video_script: str) -> str:
     """
     清理字幕匹配前的脚本文本。

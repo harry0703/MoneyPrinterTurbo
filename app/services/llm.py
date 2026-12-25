@@ -747,9 +747,8 @@ def _social_language_instruction(language: str | None) -> str:
 
 def _clamp_text(text, max_length: int) -> str:
     value = ("" if text is None else str(text)).strip()
-    if max_length and len(value) > max_length:
-        return value[:max_length].rstrip()
-    return value
+    # The text is published as it is, so it must not end inside a word.
+    return utils.cut_at_word(value, max_length) if max_length else value
 
 
 def _normalize_hashtags(raw, count: int) -> List[str]:
