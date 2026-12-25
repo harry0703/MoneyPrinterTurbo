@@ -741,6 +741,14 @@ bullmodel_api_key = ""
 bullmodel_base_url = ""
 bullmodel_model_name = ""
 
+# HaryAI, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, MiniMax, GPT, Claude and other models).
+# API key: https://haryai.com/signup?utm_source=moneyprinterturbo
+# Model list and prices: https://haryai.com/pricing?utm_source=moneyprinterturbo
+# Docs: https://haryai.com/docs/api.md
+haryai_api_key = ""
+haryai_base_url = ""
+haryai_model_name = ""
+
 # Atlara, a local-first OpenAI-compatible API (open models on your own computer, plus DeepSeek, Qwen, Claude, GPT, Gemini and more in the cloud).
 # API key: https://cloud.atlara.ai (dashboard, API keys)
 # Docs and model list: https://cloud.atlara.ai/docs
