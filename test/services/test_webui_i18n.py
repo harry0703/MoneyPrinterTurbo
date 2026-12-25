@@ -222,6 +222,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.gutsverse",
         "llm_provider_label.aigrow",
         "llm_provider_label.bullmodel",
+        "llm_provider_label.scenepond",
         "llm_provider_label.haryai",
         "llm_provider_label.rapid_mlx",
         "llm_provider_label.shengsuanyun",

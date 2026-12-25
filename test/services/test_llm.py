@@ -888,6 +888,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(bullmodel.requires_api_key)
         self.assertEqual(bullmodel.api_key_url, "https://www.bullmodel.com/console/")
         self.assertEqual(bullmodel.model_docs_url, "https://www.bullmodel.com/models")
+        scenepond = get_llm_provider("scenepond")
+        self.assertEqual(scenepond.default_model, "deepseek-flash")
+        self.assertEqual(scenepond.default_base_url, "https://api.scenepond.ai/v1")
+        self.assertEqual(scenepond.adapter, "openai_compatible")
+        self.assertTrue(scenepond.requires_api_key)
+        self.assertEqual(scenepond.api_key_url, "https://open.scenepond.ai/keys")
+        self.assertEqual(scenepond.model_docs_url, "https://open.scenepond.ai/models")
         haryai = get_llm_provider("haryai")
         self.assertEqual(haryai.default_model, "deepseek-flash")
         self.assertEqual(haryai.default_base_url, "https://api.haryai.com/v1")
@@ -1009,6 +1016,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "gutsverse",
                 "aigrow",
                 "bullmodel",
+                "scenepond",
                 "haryai",
                 "ollama",
                 "rapid_mlx",
@@ -1685,6 +1693,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\ngutsverse")
+
+    def test_scenepond_requires_its_own_api_key(self):
+        """Scenepond 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "scenepond",
+                "scenepond_api_key": "",
+                "scenepond_base_url": "",
+                "scenepond_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_scenepond_uses_default_base_url_and_model_id(self):
+        """Scenepond 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "scenepond",
+                "scenepond_api_key": "scenepond-test-key",
+                "scenepond_base_url": "",
+                "scenepond_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nscenepond")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="scenepond-test-key",
+            base_url="https://api.scenepond.ai/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nscenepond")
 
     def test_haryai_requires_its_own_api_key(self):
         """HaryAI 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
