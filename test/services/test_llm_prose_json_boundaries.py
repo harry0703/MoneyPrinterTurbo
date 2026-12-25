@@ -33,6 +33,14 @@ def test_terms_recovery_retries_invalid_answer_instead_of_using_example(invalid)
     assert provider.call_count == 2
 
 
+@pytest.mark.parametrize("heading", ["Example:", "## Output Example:", "Examples:"])
+def test_terms_recovery_retries_when_only_an_example_follows_a_citation(heading):
+    answers = [f'The suggested keywords are [1].\n{heading} ["red car"]', '["ocean waves"]']
+    with patch.object(llm, "_generate_response", side_effect=answers) as provider:
+        assert llm.generate_terms("Ocean", "A boat sails.") == ["ocean waves"]
+    assert provider.call_count == 2
+
+
 def test_social_recovery_stops_after_first_object():
     metadata = {"title": "Ocean", "caption": "Go sailing", "hashtags": ["#ocean"]}
     response = f'Publishing copy: {json.dumps(metadata)}\nExample settings: {{"temperature": 0.2}}'

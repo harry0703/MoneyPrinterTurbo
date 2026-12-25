@@ -625,7 +625,14 @@ def generate_terms(
             logger.warning(f"failed to generate video terms: {str(e)}")
             if response:
                 try:
-                    search_terms = _extract_embedded_json(response, "[")
+                    # A citation can look like a numeric answer. Never use a
+                    # later example as the actual search terms.
+                    answer = re.split(
+                        r"(?im)^[ \t]*(?:#{1,6}[ \t]+)?(?:output[ \t]+)?examples?[ \t]*[:：]",
+                        response,
+                        maxsplit=1,
+                    )[0]
+                    search_terms = _extract_embedded_json(answer, "[")
                 except ValueError as e:
                     logger.warning(f"failed to generate video terms: {str(e)}")
 
