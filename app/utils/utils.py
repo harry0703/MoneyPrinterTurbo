@@ -357,6 +357,11 @@ _INITIALS_BEFORE_NAME = re.compile(
 _LIST_ITEM_NUMBER = re.compile(
     r"^[^\S\n]*\d{1,2}(?:\.(?!\d)|、)(?=[^\S\n]*(?!\d{1,2}[.、]\D)\S)", re.MULTILINE
 )
+# The dot of a decimal without a leading zero, as in ".5 kg", "$.99" and "(-.75 percent)". In
+# "Sales rose 50%.2025 was better" the dot ends the sentence.
+_LEADING_DECIMAL_DOT = re.compile(
+    r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥])\.(?=\d)"
+)
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -468,6 +473,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
+    leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
             continue
@@ -526,6 +532,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in portuguese_or_spanish_dots:
             # "O Sr. Silva" and "p. ex. banana" stay in one line: a line break at the dot showed
             # "O Sr", "p" and "ex" alone as subtitles for a fraction of a second.
+            txt += char
+            continue
+
+        if i in leading_decimal_dots:
+            # Edge TTS reads ".5" and "$.99" as one word each. A line break at the dot showed
+            # "It weighs .5 kg" as "It weighs" and "5 kg".
             txt += char
             continue
 
