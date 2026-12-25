@@ -4,6 +4,7 @@ import io
 import os
 import shutil
 import subprocess
+import unicodedata
 import unittest
 import sys
 import tempfile
@@ -175,6 +176,36 @@ class TestVoiceService(unittest.TestCase):
 
         self.assertGreater(vs.estimate_no_voice_duration(russian_text), 8.0)
         self.assertGreater(vs.estimate_no_voice_duration(arabic_text), 8.0)
+
+    def test_no_voice_duration_counts_accented_words_once(self):
+        """
+        A word with an accent or an apostrophe is one word. Splitting it at that
+        character made German or Vietnamese videos about twice as long.
+        """
+        for text, plain_text in (
+            (
+                "Die schönste Straße führt über die Brücke, während Gäste Kaffee genießen.",
+                "Die schonste Strase fuhrt uber die Brucke, wahrend Gaste Kaffee geniesen.",
+            ),
+            (
+                "Hà Nội là thủ đô của Việt Nam, nổi tiếng với phở và phố cổ.",
+                "Ha Noi la thu do cua Viet Nam, noi tieng voi pho va pho co.",
+            ),
+            (
+                "Los niños jugarán mañana aquí, según explicó también el señor Martínez.",
+                "Los ninos jugaran manana aqui, segun explico tambien el senor Martinez.",
+            ),
+            (
+                "It's what you don't know that's going to hurt, so let\u2019s look closer.",
+                "Its what you dont know thats going to hurt, so lets look closer.",
+            ),
+        ):
+            with self.subTest(text=text):
+                expected = vs.estimate_no_voice_duration(plain_text)
+                self.assertGreater(expected, 3.0)
+                self.assertAlmostEqual(vs.estimate_no_voice_duration(text), expected)
+                decomposed = unicodedata.normalize("NFD", text)
+                self.assertAlmostEqual(vs.estimate_no_voice_duration(decomposed), expected)
 
     def test_generate_silent_audio_rejects_missing_output_file(self):
         """
