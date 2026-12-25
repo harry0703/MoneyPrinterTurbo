@@ -42,6 +42,7 @@ from app.models.schema import (
     VideoTransitionMode,
 )
 from app.services import bgm as bgm_service
+from app.services import voice
 from app.services.utils import subtitle_shaping, video_effects
 from app.utils import file_security, logging_utils, utils
 from app.utils.subtitle_reader import moviepy_subtitles
@@ -2107,15 +2108,31 @@ def generate_video(
         bgm_mix_succeeded = True
         if bgm_file:
             try:
+                bgm_source_file = bgm_file
                 bgm_effects = [afx.MultiplyVolume(params.bgm_volume)]
                 # 服务内解析的随机/自定义音乐可能比成片短，需要循环铺满；任务层
                 # 通过 override 传入的文件表示提供商已经完成时长适配。这里依据
                 # 文件来源决定是否循环，避免今后每增加一个提供商都修改名称白名单。
                 if bgm_file_override is None:
+                    # AudioLoop repeats the music by its length, so an estimated
+                    # length leaves gaps. The stack removes the folder after it
+                    # has closed the clip, which Windows needs.
+                    bgm_temp_dir = clip_stack.enter_context(
+                        tempfile.TemporaryDirectory(
+                            prefix=".bgm-decoded-",
+                            dir=_get_temp_audio_dir(output_dir),
+                            ignore_cleanup_errors=True,
+                        )
+                    )
+                    bgm_source_file = voice.ensure_stored_duration(
+                        bgm_file, os.path.join(bgm_temp_dir, "bgm.wav")
+                    )
                     bgm_effects.append(afx.AudioLoop(duration=video_clip.duration))
                 # Fade the complete playback timeline, not each source loop.
                 bgm_effects.append(afx.AudioFadeOut(3))
-                bgm_source_clip = clip_stack.enter_context(AudioFileClip(bgm_file))
+                bgm_source_clip = clip_stack.enter_context(
+                    AudioFileClip(bgm_source_file)
+                )
                 bgm_clip = bgm_source_clip.with_effects(bgm_effects)
                 audio_clip = CompositeAudioClip([audio_clip, bgm_clip])
             except Exception:

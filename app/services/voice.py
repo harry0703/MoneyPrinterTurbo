@@ -1127,7 +1127,7 @@ def _get_decoded_audio_duration(audio_file: str) -> float:
     """Return how long an audio file is when FFmpeg decodes all of it, or 0."""
     result = _run_tts_ffmpeg(
         [utils.get_ffmpeg_binary(), "-nostdin", "-i", audio_file, "-vn", "-f", "null", "-"],
-        "custom audio length check",
+        "audio length check",
     )
     if result is None or result.returncode != 0:
         return 0.0
@@ -1147,7 +1147,8 @@ def ensure_stored_duration(audio_file: str, output_file: str) -> str:
     several files. FFmpeg then estimates the length from the bit rate at the start,
     and MoviePy plays the file only up to that estimate: a 38 second voiceover lost
     its last 4 seconds. For a voiceover that starts with silence the estimate is
-    too long, and the video went on after its end.
+    too long, and the video went on after its end. Background music is looped by
+    this length, so it got gaps of silence.
     """
     decoded_duration = _get_decoded_audio_duration(audio_file)
     if not decoded_duration:
@@ -1157,7 +1158,7 @@ def ensure_stored_duration(audio_file: str, output_file: str) -> str:
         return audio_file
 
     logger.info(
-        "the length of the custom audio is only an estimate, using a decoded copy: "
+        "the length of the audio file is only an estimate, using a decoded copy: "
         f"estimated={stored_duration:.2f}s, decoded={decoded_duration:.2f}s, "
         f"file={output_file}"
     )
@@ -1165,6 +1166,6 @@ def ensure_stored_duration(audio_file: str, output_file: str) -> str:
         utils.get_ffmpeg_binary(), "-nostdin", "-v", "error", "-y",
         "-i", audio_file, "-vn", "-codec:a", "pcm_s16le",
     ]
-    if not _publish_tts_ffmpeg_output(command, output_file, "custom audio decode"):
+    if not _publish_tts_ffmpeg_output(command, output_file, "audio decode"):
         return audio_file
     return output_file
