@@ -31,6 +31,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.delenv("HIAPI_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("YIR_API_KEY", raising=False)
     monkeypatch.delenv("PIXELROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("MARTLLM_API_KEY", raising=False)
     monkeypatch.delenv("IMAGINE_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
 
@@ -156,6 +157,7 @@ MATERIAL_VALUES = {
     "hiapi": {"hiapi_video_api_key": "synthetic-key"},
     "yir": {"yir_api_key": "synthetic-key"},
     "pixelrouter": {"pixelrouter_api_key": "synthetic-key"},
+    "martllm": {"martllm_api_key": "synthetic-key"},
     "imagineart": {"imagineart_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},

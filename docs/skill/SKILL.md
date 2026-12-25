@@ -132,6 +132,12 @@ Wait for explicit approval before adding `--confirm-pixelrouter-charge`.
 Use `pixelrouter_api_key` in the local configuration or `PIXELROUTER_API_KEY`
 in the environment. Keep the key out of chat and command arguments.
 
+When `MARTLLM_CHARGE_CONFIRMATION_REQUIRED` is present, explain that MartLLM
+can charge for multiple generated clips to cover one voiceover, each at most
+`martllm_video_max_usd`. Wait for explicit approval before adding
+`--confirm-martllm-charge`. Use `martllm_api_key` in the local configuration or
+`MARTLLM_API_KEY` in the environment. Keep the key out of chat and command arguments.
+
 When `WAVESPEED_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated WaveSpeed clip is billed per request by WaveSpeed. Only after the user
 explicitly confirms, rerun with `--confirm-wavespeed-charge`; never add this

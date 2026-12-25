@@ -286,6 +286,7 @@
 - [x] 支持通过 [useapi.net](https://useapi.net/docs/api-google-flow-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 连接自己的账号生成视频和图片。使用 Google AI 订阅，通过 Google Flow 或 [Google Vids](https://useapi.net/docs/api-google-vids-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 生成 Veo 3.1 和 Gemini Omni Flash 视频，并在 Google Flow 生成 Nano Banana 图片。Google AI 付费套餐可将 10 秒以内的片段免费放大到 1080p。也可用自己的 [Kling](https://useapi.net/docs/api-kling-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 账号生成 Kling 视频和图片，或用 [Dreamina](https://useapi.net/docs/api-dreamina-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 账号生成 Seedance 视频。
 - [x] 支持通过 [Yir](https://yir.ai/models) 用一个 API Key 调用 Seedance、Wan、Kling、MiniMax H3 等文生视频模型。Yir 按实际执行渠道的公开价计费，某个渠道失败时可在其他渠道重试同一任务。
 - [x] 支持通过 [ImagineArt](https://platform.imagine.art/docs) 用一个 API Key 调用 Seedance、Kling、MiniMax H3 Turbo、Happy Wan 等文生视频模型。
+- [x] 支持通过 [MartLLM](https://martllm.com/models?type=video) 用一个 API Key 调用 PixVerse、HappyWan 等文生视频模型。每段生成前先询价，扣费不超过你设置的单段上限。
 - [x] 支持通过 [OpenAI 兼容文生图](https://platform.openai.com/docs/guides/image-generation) 接入云端服务、自定义图片网关或配套的 [本地 SDXL 图片服务](docs/local-image-server/README.md)。本地及生成图片均可保持静止或添加缓慢缩放效果。
 - [x] 支持通过 [OpenAI - Codex 生图](docs/codex-provider.md) 生成图片，可复用 ChatGPT 登录并单独选择生图模型。账号及所选模型需具备生图权限。
 - [x] 支持调整片段时长、播放速度和转场，选择裁剪填满或留边适配，以及随机或顺序匹配素材。

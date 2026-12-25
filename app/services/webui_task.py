@@ -17,8 +17,8 @@ from app.services import state as sm
 from app.services import task as tm
 from app.services import (
     aigei, codex_image, hiapi_video, infistar_video, jalapeno_video,
-    imagineart_video, material_billing, modelflare_video, pixelrouter_video, useapi_audio_billing,
-    volcengine_seedance, yir_video,
+    imagineart_video, material_billing, modelflare_video, pixelrouter_video, martllm_video,
+    useapi_audio_billing, volcengine_seedance, yir_video,
 )
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
 from app.utils.logging_utils import (
@@ -65,6 +65,7 @@ def _submission_signature(
     uploaded_audio_digests=None, useapi_audio_charge_signature=None,
     yir_charge_signature=None,
     pixelrouter_charge_signature=None,
+    martllm_charge_signature=None,
     imagineart_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
@@ -114,6 +115,8 @@ def _submission_signature(
         payload["yir_charge_signature"] = yir_charge_signature
     if pixelrouter_charge_signature is not None:
         payload["pixelrouter_charge_signature"] = pixelrouter_charge_signature
+    if martllm_charge_signature is not None:
+        payload["martllm_charge_signature"] = martllm_charge_signature
     if imagineart_charge_signature is not None:
         payload["imagineart_charge_signature"] = imagineart_charge_signature
     if preview and not preview.get("audio_digest"):
@@ -165,6 +168,7 @@ def _run_generation(
     useapi_audio_charge_signature: str | None = None,
     yir_charge_signature: str | None = None,
     pixelrouter_charge_signature: str | None = None,
+    martllm_charge_signature: str | None = None,
     imagineart_charge_signature: str | None = None,
 ) -> dict:
     """
@@ -247,6 +251,12 @@ def _run_generation(
                         raise pixelrouter_video.PixelRouterVideoError("Pixel Router billing settings changed; confirm the charge again")
                 except pixelrouter_video.PixelRouterVideoError as exc:
                     return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if martllm_charge_signature is not None:
+                try:
+                    if martllm_charge_signature != martllm_video.video_settings().charge_signature():
+                        raise martllm_video.MartLLMVideoError("MartLLM billing settings changed; confirm the charge again")
+                except martllm_video.MartLLMVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
             if imagineart_charge_signature is not None:
                 try:
                     if imagineart_charge_signature != imagineart_video.video_settings().charge_signature():
@@ -328,6 +338,7 @@ def submit_generation(
     uploaded_audio_digests: dict[str, str] | None = None,
     yir_charge_signature: str | None = None,
     pixelrouter_charge_signature: str | None = None,
+    martllm_charge_signature: str | None = None,
     imagineart_charge_signature: str | None = None,
 ) -> str:
     """
@@ -389,6 +400,7 @@ def submit_generation(
         useapi_audio_charge_signature,
         yir_charge_signature,
         pixelrouter_charge_signature,
+        martllm_charge_signature,
         imagineart_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
@@ -426,6 +438,8 @@ def submit_generation(
                if yir_charge_signature is not None else {}),
             **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
                if pixelrouter_charge_signature is not None else {}),
+            **({"martllm_charge_signature": martllm_charge_signature}
+               if martllm_charge_signature is not None else {}),
             **({"imagineart_charge_signature": imagineart_charge_signature}
                if imagineart_charge_signature is not None else {}),
         )
@@ -457,6 +471,7 @@ def _enqueue_generation(
     useapi_audio_charge_signature=None,
     yir_charge_signature=None,
     pixelrouter_charge_signature=None,
+    martllm_charge_signature=None,
     imagineart_charge_signature=None,
 ):
     submitted_at = time.time()
@@ -507,6 +522,8 @@ def _enqueue_generation(
                if yir_charge_signature is not None else {}),
             **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
                if pixelrouter_charge_signature is not None else {}),
+            **({"martllm_charge_signature": martllm_charge_signature}
+               if martllm_charge_signature is not None else {}),
             **({"imagineart_charge_signature": imagineart_charge_signature}
                if imagineart_charge_signature is not None else {}),
         )
