@@ -2202,7 +2202,9 @@ def _download_videos_by_script_order(
             attempts = next_candidates(failed_positions)
 
         # 按关键词位置还原顺序，补下载的素材留在原关键词的位置上。
-        for _, (search_term, item, saved_video_path) in sorted(saved_materials.items()):
+        for group_position, (search_term, item, saved_video_path) in sorted(
+            saved_materials.items()
+        ):
             try:
                 source_info = (
                     item.source_info if isinstance(item.source_info, dict) else {}
@@ -2215,8 +2217,11 @@ def _download_videos_by_script_order(
                     logger.info(f"video saved: {saved_video_path}")
                     video_paths.append(saved_video_path)
                     try:
+                        # The search term alone cannot tell apart two places where
+                        # the script returns to the same topic.
                         material_sources.append(
                             _material_source_record(item, saved_video_path)
+                            | {"keyword_position": group_position}
                         )
                     except Exception as source_error:
                         logger.warning(

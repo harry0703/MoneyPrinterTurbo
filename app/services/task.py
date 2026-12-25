@@ -1171,12 +1171,19 @@ def _record_loomloom_run_reference(
 
 
 def _get_material_source_groups(task_id: str, video_paths: list[str]) -> dict[str, str]:
-    """Recover keyword groups from the downloaded material manifest."""
+    """
+    Recover keyword groups from the downloaded material manifest.
+
+    A topic the script returns to has the same search term in each of its places.
+    Grouped by the term alone, those places would merge into the first one, and
+    every topic after the second would play too early. Manifests written before
+    the position was recorded still group by the term.
+    """
     try:
         with open(path.join(utils.task_dir(task_id), "script.json"), encoding="utf-8") as file:
             payload = json.load(file)
         groups = {
-            record["local_file"]: record["search_term"]
+            record["local_file"]: f"{record.get('keyword_position', '')}:{record['search_term']}"
             for record in payload.get("material_sources", [])
             if isinstance(record, dict)
             and isinstance(record.get("local_file"), str)
