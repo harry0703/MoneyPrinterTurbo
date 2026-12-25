@@ -26,6 +26,7 @@ from webui.features.material.video_providers import (
     render_yir_charge_confirmation,
     render_yir_model_selector,
     render_pixelrouter_model_selector,
+    render_martllm_model_selector,
     sync_jalapeno_charge_confirmation,
 )
 from webui.settings.material import OFOX_REFERRAL_URL
@@ -172,6 +173,8 @@ def render_video_settings(
                 yir_profile = render_yir_model_selector(tr=tr)
             if params.video_source == "pixelrouter":
                 pixelrouter_profile = render_pixelrouter_model_selector(tr=tr)
+            if params.video_source == "martllm":
+                martllm_profile = render_martllm_model_selector(tr=tr)
             if params.video_source == "imagineart":
                 imagineart_profile = render_imagineart_model_selector(tr=tr)
             if params.video_source == "jalapeno":
@@ -367,6 +370,8 @@ def render_video_settings(
                 video_clip_durations = [yir_profile.seconds]
             elif params.video_source == "pixelrouter":
                 video_clip_durations = [pixelrouter_profile.seconds]
+            elif params.video_source == "martllm":
+                video_clip_durations = [martllm_profile.seconds]
             elif params.video_source == "imagineart":
                 video_clip_durations = [imagineart_profile.seconds]
             elif params.video_source == "metaso_minimax":
@@ -529,6 +534,8 @@ def render_video_settings(
             if params.video_source == "yir":
                 render_yir_charge_confirmation(params, tr=tr)
             if params.video_source == "pixelrouter":
+                charge_panel = st.container()
+            if params.video_source == "martllm":
                 charge_panel = st.container()
             if params.video_source == "imagineart":
                 render_imagineart_charge_confirmation(params, tr=tr)

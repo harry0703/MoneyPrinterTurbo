@@ -49,6 +49,7 @@ from app.services import (
     imagineart_video,
     yir_video,
     pixelrouter_video,
+    martllm_video,
     volcengine_seedance,
 )
 from app.services.material_billing import coverage_reached
@@ -1151,6 +1152,16 @@ def download_videos(
             error_type=pixelrouter_video.PixelRouterVideoError, label="Pixel Router",
             clip_speed=clip_speed,
         )
+    if source == "martllm":
+        # 本地可发现的提示词错误要在第一段付费提交之前处理。
+        prompts = [martllm_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(martllm_video.generate_video, settings=martllm_video.video_settings()),
+            error_type=martllm_video.MartLLMVideoError, label="MartLLM",
+            clip_speed=clip_speed,
+        )
     if source == "imagineart":
         # 本地可发现的提示词错误要在第一段付费提交之前处理。
         prompts = [imagineart_video.prepare_prompt(term) for term in search_terms]
@@ -2202,7 +2213,9 @@ def _download_videos_by_script_order(
             attempts = next_candidates(failed_positions)
 
         # 按关键词位置还原顺序，补下载的素材留在原关键词的位置上。
-        for _, (search_term, item, saved_video_path) in sorted(saved_materials.items()):
+        for group_position, (search_term, item, saved_video_path) in sorted(
+            saved_materials.items()
+        ):
             try:
                 source_info = (
                     item.source_info if isinstance(item.source_info, dict) else {}
@@ -2215,8 +2228,11 @@ def _download_videos_by_script_order(
                     logger.info(f"video saved: {saved_video_path}")
                     video_paths.append(saved_video_path)
                     try:
+                        # The search term alone cannot tell apart two places where
+                        # the script returns to the same topic.
                         material_sources.append(
                             _material_source_record(item, saved_video_path)
+                            | {"keyword_position": group_position}
                         )
                     except Exception as source_error:
                         logger.warning(

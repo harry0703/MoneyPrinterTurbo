@@ -26,6 +26,7 @@ from app.services import (
     imagineart_video,
     yir_video,
     pixelrouter_video,
+    martllm_video,
 )
 
 
@@ -124,6 +125,7 @@ def configured_material_providers(settings, groups, codex_connected=False):
             "modelflare": bool(modelflare_video.get_api_key(settings)),
             "yir": bool(yir_video.get_api_key(settings)),
             "pixelrouter": bool(pixelrouter_video.get_api_key(settings)),
+            "martllm": bool(martllm_video.get_api_key(settings)),
             "imagineart": bool(imagineart_video.get_api_key(settings)),
             "hiapi": bool(hiapi_video.get_api_key(settings)),
             "muapi": muapi.is_enabled(settings),

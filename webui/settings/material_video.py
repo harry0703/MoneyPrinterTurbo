@@ -595,6 +595,17 @@ def _render_pixelrouter_provider_settings(settings, *, tr):
     _set_runtime_config("app", config_key, key.strip())
 
 
+def _render_martllm_provider_settings(settings, *, tr):
+    config_key = "martllm_api_key"
+    widget_key = f"{config_key}_input"
+    key = st.text_input(
+        material_credential_label("MartLLM API Key", tr=tr), value=str(settings.get(config_key) or ""),
+        type="password", key=widget_key, on_change=save_setting_from_widget,
+        args=("app", config_key, widget_key, str.strip),
+    )
+    _set_runtime_config("app", config_key, key.strip())
+
+
 def _render_imagineart_provider_settings(settings, *, tr):
     config_key = "imagineart_api_key"
     widget_key = f"{config_key}_input"
@@ -726,6 +737,8 @@ def render_material_provider_settings(provider, *, tr):
         _render_yir_provider_settings(app_settings, tr=tr)
     elif provider == "pixelrouter":
         _render_pixelrouter_provider_settings(app_settings, tr=tr)
+    elif provider == "martllm":
+        _render_martllm_provider_settings(app_settings, tr=tr)
     elif provider == "imagineart":
         _render_imagineart_provider_settings(app_settings, tr=tr)
     elif provider == "wavespeed":

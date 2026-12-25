@@ -90,6 +90,7 @@ def test_material_entry_submits_once_polls_and_downloads_real_video(monkeypatch,
         (503, {"error": {"code": "upstream_unavailable"}}),
         (200, {"status": "in_progress"}),
         (200, {"status": "completed"}),
+        (503, {}),
         (200, clip.read_bytes()),
     ])
 
@@ -134,7 +135,7 @@ def test_material_entry_submits_once_polls_and_downloads_real_video(monkeypatch,
 
     task_url = "/v1/videos/video-test-1"
     assert [(method, path) for method, path, _, _ in requests_seen] == [
-        ("POST", "/v1/videos"), *[("GET", task_url)] * 5, ("GET", task_url + "/content"),
+        ("POST", "/v1/videos"), *[("GET", task_url)] * 5, *[("GET", task_url + "/content")] * 2,
     ]
     assert all(auth == "Bearer synthetic-key" for _, _, auth, _ in requests_seen)
     assert requests_seen[0][3] == provider.build_payload(

@@ -9,7 +9,7 @@ from app.config import config
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
     hiapi_video, imagineart_video, infistar_video, jalapeno_video, material_billing,
-    metaso_minimax, modelflare_video, pixelrouter_video, useapi, voice, yir_video,
+    metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, useapi, voice, yir_video,
 )
 from app.utils import utils
 from webui.core.settings import _set_runtime_config
@@ -81,6 +81,8 @@ def estimate_paid_material_count(params, voice_mode, settings):
 def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
     if params.video_source == "pixelrouter":
         return render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
+    if params.video_source == "martllm":
+        return render_martllm_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     source = params.video_source
     settings = config.snapshot_config_with_pending(config.app)
     label = MATERIAL_CHARGE_LABELS[source]
@@ -289,6 +291,34 @@ def render_pixelrouter_model_selector(*, tr):
     return profile
 
 
+def render_martllm_model_selector(*, tr):
+    settings = config.snapshot_config_with_pending(config.app)
+    configured = martllm_video.configured_model(settings)
+    options = list(martllm_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported MartLLM text-to-video model"))
+    key = "martllm_video_model_select"
+    model = stable_selectbox(
+        tr("MartLLM Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: martllm_video.MODELS[value].label if value in martllm_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "martllm_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "martllm_video_model", model)
+    profile = martllm_video.MODELS.get(model, martllm_video.MODELS[martllm_video.DEFAULT_MODEL])
+    try:
+        max_usd = martllm_video.configured_max_usd(settings)
+    except martllm_video.MartLLMVideoError as exc:
+        st.error(tr(str(exc)))
+        max_usd = martllm_video.DEFAULT_MAX_USD
+    st.caption(tr("MartLLM Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, max_usd=f"{max_usd:g}",
+        models_url=martllm_video.MODELS_URL,
+    ))
+    return profile
+
+
 def render_imagineart_model_selector(*, tr):
     configured = imagineart_video.configured_model(config.snapshot_config_with_pending(config.app))
     options = list(imagineart_video.MODELS)
@@ -331,6 +361,23 @@ def render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, *
         st.session_state["pixelrouter_charge_scope"] = scope
     st.warning(tr("Pixel Router Video Billing Notice"))
     st.checkbox(tr("Confirm Pixel Router Charge"), key="pixelrouter_confirm_charge")
+
+
+def render_martllm_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
+    try:
+        settings = martllm_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except martllm_video.MartLLMVideoError as exc:
+        st.session_state["martllm_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get("martllm_charge_scope") != scope:
+        st.session_state["martllm_confirm_charge"] = False
+        st.session_state["martllm_charge_scope"] = scope
+    st.warning(tr("MartLLM Video Billing Notice").format(max_usd=f"{settings.max_usd:g}"))
+    st.checkbox(tr("Confirm MartLLM Charge"), key="martllm_confirm_charge")
 
 
 def render_imagineart_charge_confirmation(params, *, tr):

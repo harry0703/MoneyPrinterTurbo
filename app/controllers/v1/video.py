@@ -278,6 +278,13 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "martllm"
+            and not body.confirm_martllm_charge
+        ):
+            raise ValueError("confirm_martllm_charge must be true with video_source=martllm")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.video_source == "imagineart"
             and not body.confirm_imagineart_charge
         ):

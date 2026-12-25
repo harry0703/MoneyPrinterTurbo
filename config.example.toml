@@ -94,7 +94,7 @@ tls_verify = true
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
 # "volcengine_seedance", "ofox", "modelflare", "hiapi", "metaso_minimax", "muapi", "useapi",
-# "yir", "pixelrouter", "imagineart", "loomloom", "openai_image", "useapi_image", "infistar", "local".
+# "yir", "pixelrouter", "martllm", "imagineart", "loomloom", "openai_image", "useapi_image", "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
 # "loomloom" is a paid Shengsuan Cloud source and requires explicit
@@ -328,6 +328,18 @@ yir_video_run_timeout = 1800
 # Check dashboard activity after a timeout before starting another job.
 pixelrouter_api_key = ""
 pixelrouter_video_model = "auto"
+
+# MartLLM text-to-video. Leave blank to use MARTLLM_API_KEY.
+# API key: https://martllm.com/signup?ref=agent:moneyprinterturbo&next=/dashboard/keys
+# Each clip is priced with a free check first and never billed above
+# martllm_video_max_usd (USD per clip). "best-price:text-to-video" picks the
+# cheapest text-to-video model at that moment. Multiple clips may be needed to
+# cover the voiceover. Use --confirm-martllm-charge on the CLI or
+# confirm_martllm_charge=true on the video API. A failed job is not billed.
+# Check Activity on martllm.com after a timeout before starting another job.
+martllm_api_key = ""
+martllm_video_model = "best-price:text-to-video"
+martllm_video_max_usd = 1.0
 
 # ImagineArt generates clips through one async API for many image and video
 # models. Create a key at https://platform.imagine.art (docs and model prices:
@@ -741,6 +753,14 @@ bullmodel_api_key = ""
 bullmodel_base_url = ""
 bullmodel_model_name = ""
 
+# HaryAI, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, MiniMax, GPT, Claude and other models).
+# API key: https://haryai.com/signup?utm_source=moneyprinterturbo
+# Model list and prices: https://haryai.com/pricing?utm_source=moneyprinterturbo
+# Docs: https://haryai.com/docs/api.md
+haryai_api_key = ""
+haryai_base_url = ""
+haryai_model_name = ""
+
 # Atlara, a local-first OpenAI-compatible API (open models on your own computer, plus DeepSeek, Qwen, Claude, GPT, Gemini and more in the cloud).
 # API key: https://cloud.atlara.ai (dashboard, API keys)
 # Docs and model list: https://cloud.atlara.ai/docs
@@ -779,6 +799,14 @@ gutsverse_model_name = ""
 aigrow_api_key = ""
 aigrow_base_url = ""
 aigrow_model_name = ""
+
+# Scenepond, a pay-as-you-go OpenAI-compatible API (DeepSeek, GPT and other chat/reasoning models, billed per token from one prepaid balance).
+# API key: https://open.scenepond.ai/keys
+# Model list and prices: https://open.scenepond.ai/models
+# Docs: https://open.scenepond.ai/docs
+scenepond_api_key = ""
+scenepond_base_url = ""
+scenepond_model_name = ""
 
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys

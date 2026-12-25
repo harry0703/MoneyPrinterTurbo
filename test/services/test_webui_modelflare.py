@@ -7,7 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
-from app.services import hiapi_video, imagineart_video, modelflare_video, pixelrouter_video, yir_video
+from app.services import hiapi_video, imagineart_video, martllm_video, modelflare_video, pixelrouter_video, yir_video
 
 WEBUI = Path(__file__).resolve().parents[2] / "webui" / "Main.py"
 
@@ -26,6 +26,7 @@ def _widget_by_key(elements, key):
         ("hiapi", hiapi_video, "ltx-2.5-fast/text-to-video", 4),
         ("yir", yir_video, "minimax/minimax-h3", 6),
         ("pixelrouter", pixelrouter_video, "bytedance/seedance-2-5", 5),
+        ("martllm", martllm_video, "pixverse/pixverse-v6", 5),
         ("imagineart", imagineart_video, "kling-2.6-pro", 5),
     ],
 )
@@ -41,6 +42,8 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
     }
     if source == "pixelrouter":
         settings["pixelrouter_api_key"] = "pr_test_" + "0" * 48
+    if source == "martllm":
+        settings["martllm_api_key"] = "mart_synthetic"
     with (
         patch.object(config, "app", settings),
         patch.object(config, "ui", dict(config.ui, voice_mode="none")),
