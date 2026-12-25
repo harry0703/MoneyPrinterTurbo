@@ -325,6 +325,20 @@ _PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
     r"|(?<![\w.])(?P<example>[Pp]\.[ ]?e[xj]\.)(?=[ ])",
     re.MULTILINE,
 )
+_GERMAN_MONTH = (
+    r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)"
+)
+# German dots with more of their sentence after them: "z. B." and "d. h.", "ca. 50", "Nr. 5",
+# "im 19. Jahrhundert", "im 18. und 19. Jahrhundert", "am 3. Oktober" and "Montag, 3. Oktober".
+# Another number before a month can end a sentence, as in "Er wurde 18. Mai war sein Monat." and
+# "I am 5. August was hot." So can the Vietnamese "ca" after a number: "Có 5 ca. 20 người khỏi."
+_GERMAN_DOTS_INSIDE_SENTENCE = re.compile(
+    r"(?<![\w.])(?:[Zz]\.[^\S\n]?B|[Dd]\.[^\S\n]?h)\.(?=[^\S\n])"
+    r"|(?<!\w)(?:Nr|(?<!\d[ ])[Cc]a)\.(?=[^\S\n]\d)"
+    r"|(?<!\w)\d{1,2}\.(?=[^\S\n](?:(?:und|bis)[^\S\n]\d{1,2}\.[^\S\n])?Jahrhunderts?\b)"
+    r"|(?:(?<!\w)(?:(?<!\bI[ ])[Aa]m|[Vv]om|[Zz]um|[Dd]e[mnr])|(?:tag|woch),)"
+    rf"[^\S\n]\d{{1,2}}\.(?=[^\S\n]{_GERMAN_MONTH}\b)"
+)
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
 # "U.S." are left out: they can end a sentence.
@@ -393,6 +407,16 @@ def _find_portuguese_or_spanish_dots(s):
         index
         for match in _PORTUGUESE_OR_SPANISH_ABBREVIATION.finditer(s)
         for index in range(*match.span("sr" if match["sr"] else "example"))
+        if s[index] == "."
+    }
+
+
+def find_german_dots(s):
+    """Return the positions of the dots in German abbreviations, ordinals and dates."""
+    return {
+        index
+        for match in _GERMAN_DOTS_INSIDE_SENTENCE.finditer(s)
+        for index in range(*match.span())
         if s[index] == "."
     }
 
@@ -473,6 +497,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
+    german_dots = find_german_dots(s)
     leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
@@ -532,6 +557,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in portuguese_or_spanish_dots:
             # "O Sr. Silva" and "p. ex. banana" stay in one line: a line break at the dot showed
             # "O Sr", "p" and "ex" alone as subtitles for a fraction of a second.
+            txt += char
+            continue
+
+        if i in german_dots:
+            # "Im 19. Jahrhundert" and "z. B. Äpfel" stay in one line: a line break at the dot
+            # showed "Im 19" and "z. B" alone as subtitles for a fraction of a second.
             txt += char
             continue
 
