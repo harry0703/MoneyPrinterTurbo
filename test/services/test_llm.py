@@ -270,6 +270,11 @@ class TestScriptPromptOptions(unittest.TestCase):
             ),
             "It opens [Scene: a park]\nThen it closes.": "It opens\nThen it closes.",
             "Pick the file(s) you need.": "Pick the file you need.",
+            # The space before a note stays if it separates two words.
+            "Please [whisper]listen carefully.": "Please listen carefully.",
+            "Please [whisper] (slowly)listen carefully.": "Please listen carefully.",
+            'She said [softly]"Listen."': 'She said "Listen."',
+            'It "works (mostly)" for them.': 'It "works" for them.',
             # A note inside a note belongs to the outer one.
             "Tea (green (or black) tea) helps.": "Tea helps.",
             # Without a closing bracket of its own, a note ends at the next one.

@@ -368,16 +368,32 @@ def build_script_prompt(
 # A note in brackets, such as "[Scene: beach]", "(about 4 euros)" or "（镜头切换）". Each
 # one ends at its own closing bracket, so the text between two notes stays, and may hold
 # another pair of the same kind. Without a match for that, the first closing bracket ends it.
-_NOTE = "|".join(
-    rf"{opening}(?:[^{opening}{closing}\n]|{opening}[^{opening}{closing}\n]*{closing})*{closing}"
-    rf"|{opening}.*?{closing}"
-    for opening, closing in ((r"\[", r"\]"), (r"\(", r"\)"), ("【", "】"), ("（", "）"))
-)
-# The space next to a note goes with it: the one behind it at the start of a line, and
-# otherwise the one before it, as in "In 1969 (Apollo 11), men walked on the Moon."
 _BRACKETED_NOTE = re.compile(
-    rf"^[ \t]*(?:(?:{_NOTE})[ \t]*)+|(?<![ \t])[ \t]*(?:{_NOTE})", re.MULTILINE
+    "|".join(
+        rf"{opening}(?:[^{opening}{closing}\n]|{opening}[^{opening}{closing}\n]*{closing})*{closing}"
+        rf"|{opening}.*?{closing}"
+        for opening, closing in (
+            (r"\[", r"\]"),
+            (r"\(", r"\)"),
+            ("【", "】"),
+            ("（", "）"),
+        )
+    )
 )
+
+
+def _remove_bracketed_notes(text: str) -> str:
+    """Remove notes in brackets together with the gap that each of them leaves."""
+    # The last note goes first, so the text behind a note is always final.
+    for note in reversed(list(_BRACKETED_NOTE.finditer(text))):
+        before, after = text[: note.start()].rstrip(" \t"), text[note.end() :]
+        if not before or before.endswith("\n"):
+            after = after.lstrip(" \t")
+        elif len(before) < note.start() and re.match(r"[\"“‘«¿¡]?\w", after):
+            # "Please [whisper]listen": the space before the note separates two words.
+            before += " "
+        text = before + after
+    return text
 
 
 def generate_script(
@@ -430,7 +446,7 @@ def generate_script(
         )
 
         # Remove stage directions and other notes in brackets.
-        response = _BRACKETED_NOTE.sub("", response)
+        response = _remove_bracketed_notes(response)
 
         # Split the script into paragraphs
         paragraphs = response.split("\n\n")
