@@ -2,14 +2,15 @@
 
 ClipCloud is a text-to-image service by ClipLabs that runs on its own servers.
 One image is made per script segment and turned into a clip like the other
-image sources.  Each ClipCloud key gets 25 free images a day; after that images
-are paid from the key's balance.
+image sources.  Each ClipCloud key gets 25 free images a day.  By default the
+key's paid balance is used first; the user can change this in the ClipCloud
+account, and the API does not report the setting.
 
 A generation is billed once it is accepted, so the protocol follows the MuAPI
 client: a submission is sent once and never repeated.  Status checks are free
-and are retried.  A segment is skipped only when ClipCloud confirms that the
-content filter blocked the image, which is not charged; any other failure after
-an accepted submission stops with the creation ID.
+and are retried.  A segment is skipped only when the generation is over and the
+content filter blocked the image, which ClipCloud refunds; any other failure
+after an accepted submission stops with the creation ID.
 """
 
 from __future__ import annotations
@@ -94,7 +95,12 @@ IMAGE_DOWNLOAD_ATTEMPTS = 3
 MAX_IMAGE_BYTES = 25 * 1024 * 1024
 RETRY_BASE_SECONDS = 1.0
 MAX_ERROR_TEXT_LENGTH = 500
-ACTIVE_STATUSES = frozenset({"in_progress", "queued", "pending", "processing"})
+# Any other status may still change, so the same generation is checked again.
+# ClipCloud sends no status at all once a generation is over.
+TERMINAL_STATUSES = frozenset({
+    "", "blocked", "canceled", "cancelled", "censored", "completed", "done", "error",
+    "expired", "failed", "finished", "rejected", "succeeded", "success",
+})
 
 
 class ClipCloudError(RuntimeError):
@@ -242,7 +248,7 @@ def _rejection_error(response: Any, api_key: str) -> ClipCloudError:
 
 
 def quote_price(style: str, settings: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Return the price of one image in USD and the free images left today.
+    """Return the price of one image in USD, and what the key can pay with.
 
     Both calls are free: ``check_cost`` returns the price without generating
     anything, and the balance call only reads the key's balance.
@@ -257,7 +263,7 @@ def quote_price(style: str, settings: Mapping[str, Any] | None = None) -> dict[s
         "timeout": QUOTE_TIMEOUT,
         "allow_redirects": False,
     }
-    result: dict[str, Any] = {"style": style, "usd_per_image": None, "free_images_left": None}
+    result: dict[str, Any] = {"style": style, "usd_per_image": None, "has_paid_balance": None, "free_images_left": None}
     try:
         response = trace_http_call(
             "POST", requests.post,
@@ -272,7 +278,10 @@ def quote_price(style: str, settings: Mapping[str, Any] | None = None) -> dict[s
             "GET", requests.get, f"{BASE_URL}/api/users/mybalance", **request_options
         )
         if 200 <= _status_code(response) < 300:
-            free = (response.json() or {}).get("free_balance")
+            body = response.json() or {}
+            balance, free = body.get("balance"), body.get("free_balance")
+            if isinstance(balance, (int, float)) and not isinstance(balance, bool):
+                result["has_paid_balance"] = balance > 0
             if isinstance(free, (int, float)) and not isinstance(free, bool):
                 result["free_images_left"] = int(free)
         return result
@@ -367,20 +376,21 @@ def _submit(payload: dict[str, Any], headers: dict[str, str], api_key: str) -> d
         ) from exc
 
     status_code = _status_code(response)
+    creation_id = _creation_id(response)
+    known_id = f": id={creation_id}" if creation_id else ""
     if 300 <= status_code < 400:
         location = getattr(response, "headers", {}).get("Location", "")
         raise ClipCloudUnconfirmedTaskError(
             "ClipCloud submission returned an unexpected redirect; the "
             "generation state is unknown: "
-            f"HTTP {status_code}, location={_redact_secret(location, api_key)}"
+            f"HTTP {status_code}, location={_redact_secret(location, api_key)}{known_id}",
+            task_id=creation_id,
         )
-    creation_id = _creation_id(response)
     if status_code == 408 or status_code >= 500:
         raise ClipCloudUnconfirmedTaskError(
             f"ClipCloud submission failed with HTTP {status_code}; a paid "
             "generation may already exist. Check your balance at "
-            "https://clipcloud.cliplabs.top/panel/ before trying again"
-            + (f": id={creation_id}" if creation_id else ""),
+            f"https://clipcloud.cliplabs.top/panel/ before trying again{known_id}",
             task_id=creation_id,
         )
     refused = not 200 <= status_code < 300
@@ -408,11 +418,20 @@ def _submit(payload: dict[str, Any], headers: dict[str, str], api_key: str) -> d
 
 
 def _is_unbilled_block(body: Mapping[str, Any]) -> bool:
-    """True only if the content filter removed the image and nothing was charged."""
+    """True only for a final answer that the filter removed the image for free.
+
+    ClipCloud's own answer is ``{"success": false, "censored": 1, "message": ...}``
+    with no status, results or costs, and its charge is always refunded.  An
+    answer with any of these fields must give both costs as zero; null is unknown.
+    """
     censored = body.get("censored")
-    if isinstance(censored, bool) or not isinstance(censored, int) or censored < 1:
+    if body.get("success") is not False or type(censored) is not int or censored < 1:
         return False
-    return not body.get("cost") and not body.get("free_cost")
+    if not body.keys() & {"status", "results", "cost", "free_cost"}:
+        return True
+    return all(
+        type(body.get(key)) in (int, float) and body[key] == 0 for key in ("cost", "free_cost")
+    )
 
 
 def _wait_for_creation(
@@ -505,8 +524,9 @@ def _wait_for_creation(
         if isinstance(results, list) and results:
             generation_progress.remote("clipcloud_image", creation_id, "succeeded")
             return body
-        if status in ACTIVE_STATUSES:
-            # An active status wins over "success": the image may still be made.
+        if status not in TERMINAL_STATUSES:
+            # An active status wins over "success" and "censored": the image may
+            # still be made.
             generation_progress.remote("clipcloud_image", creation_id, status)
             continue
         if _is_unbilled_block(body):

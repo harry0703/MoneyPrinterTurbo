@@ -60,6 +60,16 @@ FINISHED = _response(
 )
 
 
+# Recorded from the live API for a blocked image; the charge is refunded.
+LIVE_BLOCK = {
+    "success": False,
+    "message": "Error! All images was censored.",
+    "censored": 1,
+    "creation_id": CREATION_ID,
+}
+BLOCKED = {**LIVE_BLOCK, "cost": 0, "free_cost": 0}
+
+
 @pytest.fixture(autouse=True)
 def restore_config(monkeypatch):
     monkeypatch.delenv("CLIPCLOUD_API_KEY", raising=False)
@@ -156,11 +166,11 @@ def test_partly_censored_result_uses_the_image_that_was_made(no_sleep):
     assert creation_id == CREATION_ID
 
 
-@pytest.mark.parametrize("cost", [{}, {"cost": 0}, {"free_cost": 0}])
-def test_fully_censored_result_skips_the_segment_without_a_new_order(no_sleep, cost):
-    censored = _response(
-        {"success": False, "message": "Error! All images was censored.", "censored": 1, **cost}
-    )
+@pytest.mark.parametrize(
+    "answer", [LIVE_BLOCK, BLOCKED, {**BLOCKED, "status": "failed", "results": []}]
+)
+def test_fully_censored_result_skips_the_segment_without_a_new_order(no_sleep, answer):
+    censored = _response(answer)
     with (
         patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
         patch.object(clipcloud.requests, "get", return_value=censored) as get,
@@ -172,9 +182,9 @@ def test_fully_censored_result_skips_the_segment_without_a_new_order(no_sleep, c
     assert get.call_count == 1
 
 
-@pytest.mark.parametrize("status", ["processing", "in_progress"])
+@pytest.mark.parametrize("status", ["processing", "in_progress", "running", "finalizing"])
 def test_active_status_wins_over_success_false(no_sleep, status):
-    conflicting = _response({"success": False, "status": status, "censored": 1, "results": []})
+    conflicting = _response({**BLOCKED, "status": status, "results": []})
     with (
         patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
         patch.object(
@@ -190,9 +200,18 @@ def test_active_status_wins_over_success_false(no_sleep, status):
     [
         {"success": False, "message": "Error"},
         {"success": False, "status": "failed", "censored": 0},
-        {"success": False, "censored": 1, "cost": 3.4},
-        {"success": False, "censored": 1, "free_cost": 1},
-        {"success": False, "censored": True},
+        {**BLOCKED, "cost": 3.4},
+        {**BLOCKED, "free_cost": 1},
+        {**BLOCKED, "cost": None, "free_cost": None},
+        {**BLOCKED, "free_cost": None},
+        {**BLOCKED, "cost": False},
+        {**BLOCKED, "censored": True},
+        {**BLOCKED, "success": True, "results": []},
+        {**LIVE_BLOCK, "cost": 0},
+        {**LIVE_BLOCK, "cost": None},
+        {**LIVE_BLOCK, "status": "failed"},
+        {**LIVE_BLOCK, "results": []},
+        {**LIVE_BLOCK, "censored": 0},
         {"success": True, "results": []},
         {"success": True, "status": "done"},
     ],
@@ -208,15 +227,20 @@ def test_result_without_a_confirmed_refusal_is_unconfirmed(no_sleep, answer):
     assert post.call_count == 1
 
 
-@pytest.mark.parametrize("status_code", [200, 400, 408, 500])
+@pytest.mark.parametrize("status_code", [200, 307, 400, 408, 500])
 def test_failed_submission_with_a_creation_id_keeps_it(status_code):
-    refused = _response({"success": False, "creation_id": CREATION_ID}, status_code)
+    refused = _response(
+        {"success": False, "creation_id": CREATION_ID},
+        status_code,
+        headers={"Location": "https://x.example"},
+    )
     with patch.object(clipcloud.requests, "post", return_value=refused) as post:
         with pytest.raises(clipcloud.ClipCloudUnconfirmedTaskError) as raised:
             clipcloud.generate_image("lake", VideoAspect.portrait)
     assert raised.value.task_id == CREATION_ID
     assert CREATION_ID in str(raised.value)
     assert post.call_count == 1
+    assert post.call_args.kwargs["allow_redirects"] is False
 
 
 def test_timeout_stops_with_the_creation_id_and_never_resubmits(no_sleep):
@@ -376,7 +400,8 @@ def test_download_retries_the_same_link_then_fails_with_the_creation_id(no_sleep
     assert {call.args[0] for call in get.call_args_list[1:]} == {IMAGE_URL}
 
 
-def test_direct_price_check_is_free_and_reports_dollars_and_free_images():
+@pytest.mark.parametrize("balance, paid", [(40, True), (0, False), (None, None)])
+def test_direct_price_check_is_free_and_reports_what_the_key_pays_with(balance, paid):
     with (
         patch.object(
             clipcloud.requests, "post", return_value=_response({"success": True, "cost": 3})
@@ -384,7 +409,7 @@ def test_direct_price_check_is_free_and_reports_dollars_and_free_images():
         patch.object(
             clipcloud.requests,
             "get",
-            return_value=_response({"success": True, "balance": 40, "free_balance": 25}),
+            return_value=_response({"success": True, "balance": balance, "free_balance": 25}),
         ),
     ):
         price = clipcloud.quote_price("FullHD-HQ-v")
@@ -392,6 +417,7 @@ def test_direct_price_check_is_free_and_reports_dollars_and_free_images():
     assert price == {
         "style": "FullHD-HQ-v",
         "usd_per_image": 0.0075,
+        "has_paid_balance": paid,
         "free_images_left": 25,
     }
 
@@ -416,7 +442,7 @@ def test_material_generator_skips_a_blocked_image(tmp_path):
         assert image.generate_images_clipcloud("a", 3, save_dir=str(tmp_path)) == []
 
 
-def _run_materials_task(tmp_path, get_responses):
+def _run_materials_task(tmp_path, get_responses, submission=ACCEPTED):
     """Run the materials stage for three 2-second scenes with mocked HTTP."""
     params = VideoParams(
         video_subject="clipcloud images",
@@ -429,7 +455,7 @@ def _run_materials_task(tmp_path, get_responses):
         patch.object(task_service.sm, "state", state),
         patch.object(material.utils, "task_dir", return_value=str(tmp_path)),
         patch.object(image, "log_clipcloud_price"),
-        patch.object(clipcloud.requests, "post", return_value=ACCEPTED) as post,
+        patch.object(clipcloud.requests, "post", return_value=submission) as post,
         patch.object(clipcloud.requests, "get", side_effect=get_responses),
     ):
         result = task_service.get_video_materials("clip", params, ["one", "two", "three"], 2)
@@ -451,6 +477,57 @@ def test_conflicting_status_stops_after_one_order_and_keeps_the_id(no_sleep, tmp
         result, task, post = _run_materials_task(tmp_path, repeat(conflicting))
     assert result is None
     assert post.call_count == 1
+    assert task["clipcloud_creation_id"] == CREATION_ID
+
+
+def test_block_with_an_unknown_charge_stops_after_one_order_and_keeps_the_id(no_sleep, tmp_path):
+    unknown = {**BLOCKED, "status": "failed", "cost": None, "free_cost": None, "results": []}
+    result, task, post = _run_materials_task(tmp_path, repeat(_response(unknown)))
+    assert result is None
+    assert post.call_count == 1
+    assert task["clipcloud_creation_id"] == CREATION_ID
+
+
+def test_active_block_is_polled_until_the_timeout_and_keeps_the_id(no_sleep, tmp_path):
+    config.app["clipcloud_run_timeout"] = 60
+    running = _response({**BLOCKED, "status": "running", "results": []})
+    clock = iter(range(0, 10_000, 5))
+    with patch.object(clipcloud.time, "monotonic", side_effect=lambda: next(clock)):
+        result, task, post = _run_materials_task(tmp_path, repeat(running))
+    assert result is None
+    assert post.call_count == 1
+    assert no_sleep.call_count > 1
+    assert task["clipcloud_creation_id"] == CREATION_ID
+
+
+def test_active_block_that_finishes_uses_the_first_image(no_sleep, tmp_path):
+    running = _response({**BLOCKED, "status": "running", "results": []})
+    with patch.object(material, "_render_openai_image_video", return_value="clip.mp4"):
+        result, _, post = _run_materials_task(
+            tmp_path, [running, FINISHED, _download(_webp_bytes())]
+        )
+    assert result == ["clip.mp4"]
+    assert post.call_count == 1
+
+
+@pytest.mark.parametrize("answer", [LIVE_BLOCK, BLOCKED])
+def test_confirmed_unbilled_block_orders_only_the_next_term(no_sleep, tmp_path, answer):
+    with patch.object(material, "_render_openai_image_video", return_value="clip.mp4"):
+        result, _, post = _run_materials_task(
+            tmp_path, [_response(answer), FINISHED, _download(_webp_bytes())]
+        )
+    assert result == ["clip.mp4"]
+    assert [call.kwargs["json"]["prompt"] for call in post.call_args_list] == ["one", "two"]
+
+
+def test_redirected_submission_is_not_followed_and_keeps_the_id(no_sleep, tmp_path):
+    redirect = _response(
+        {"creation_id": CREATION_ID}, 307, headers={"Location": "https://x.example"}
+    )
+    result, task, post = _run_materials_task(tmp_path, [], submission=redirect)
+    assert result is None
+    assert post.call_count == 1
+    assert post.call_args.kwargs["allow_redirects"] is False
     assert task["clipcloud_creation_id"] == CREATION_ID
 
 

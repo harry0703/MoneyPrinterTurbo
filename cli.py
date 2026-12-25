@@ -492,8 +492,9 @@ Batch manifests:
         "--confirm-clipcloud-charge",
         action="store_true",
         help=(
-            "confirm that ClipCloud images are paid from your ClipCloud "
-            "balance after the key's daily free images; required with "
+            "confirm that ClipCloud images can be paid from your ClipCloud "
+            "balance; by default the balance is used before the key's daily "
+            "free images; required with "
             "--video-source clipcloud_image for materials or video output"
         ),
     )

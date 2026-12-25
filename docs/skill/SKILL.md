@@ -190,8 +190,8 @@ TemPolor uses tracks of the TemPolor plan, so mention that before choosing them 
 2000 characters) is refused before anything is requested.
 
 When `CLIPCLOUD_CHARGE_CONFIRMATION_REQUIRED` is present, explain that
-`clipcloud_image` makes one ClipCloud image per segment, paid from the
-ClipCloud key's balance after its 25 free images a day. Only after the
+`clipcloud_image` makes one ClipCloud image per segment, and that by default
+the key's paid balance is used before its 25 free images a day. Only after the
 user explicitly confirms, rerun with `--confirm-clipcloud-charge`; never add
 this flag silently.
 

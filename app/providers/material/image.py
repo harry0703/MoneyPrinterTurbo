@@ -671,6 +671,8 @@ def log_clipcloud_price(video_aspect: VideoAspect) -> None:
         return
     free = price["free_images_left"]
     free_text = "" if free is None else f", free_images_left_today={free}"
+    if price.get("has_paid_balance"):
+        free_text += ", paid balance is used first by default"
     logger.info(
         f"ClipCloud price: style={style}, per_image=${price['usd_per_image']:.4f}{free_text}"
     )

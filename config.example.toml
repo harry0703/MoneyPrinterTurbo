@@ -395,8 +395,9 @@ openai_image_prompt_template = ""
 # on its own servers. It makes one image per script segment and turns it into a
 # clip like the other image sources. Get a key (clip-...) at
 # https://clipcloud.cliplabs.top/panel/ or from the ClipCloud Telegram bot
-# (t.me/clipcloudbot). Each key gets 25 free images a day; after that images are
-# paid from the key's balance. When empty, CLIPCLOUD_API_KEY is used. Images
+# (t.me/clipcloudbot). Each key gets 25 free images a day. By default the key's
+# paid balance is used first; you can change this in your ClipCloud account.
+# When the key is empty here, CLIPCLOUD_API_KEY is used. Images
 # blocked by the content filter are not charged; that segment is skipped. The
 # WebUI shows the price per image, and the WebUI, CLI and API require explicit
 # charge confirmation first.
