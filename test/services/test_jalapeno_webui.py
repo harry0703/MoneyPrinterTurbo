@@ -35,7 +35,10 @@ def test_defaults_campaign_links_and_shared_key_are_visible(language):
             == "DeepSeek-V4.1-Flash-1214"
         )
         tips = "\n".join(item.value for item in app.markdown)
-        assert provider.CAMPAIGN_URL in tips and provider.MODELS_URL in tips
+        assert provider.CAMPAIGN_URL in tips
+        assert "](https://www.jalapeno-cloud.ai/models/DeepSeek-V4.1-Flash-1214)" in tips
+        discount = "**5 折**" if language == "zh" else "**50%**"
+        assert discount in tips
         app.session_state["settings_dialog_target_tab"] = "video"
         app.run()
         assert not app.exception

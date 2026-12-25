@@ -11,6 +11,7 @@ class MaterialProviderSpec:
     key_list_field: str = ""
     label_key: str = ""
     cli_supported: bool = True
+    featured: bool = False
 
 
 MATERIAL_PROVIDER_REGISTRY = (
@@ -18,20 +19,20 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("pixabay", "stock_video", "Pixabay", "pixabay_api_keys"),
     MaterialProviderSpec("coverr", "stock_video", "Coverr", "coverr_api_keys"),
     MaterialProviderSpec("aigei", "stock_video", "Aigei", label_key="Aigei"),
-    MaterialProviderSpec("metaso_minimax", "ai_video", "Metaso · MiniMax H3", label_key="Metaso MiniMax H3"),
-    MaterialProviderSpec("ofox", "ai_video", "OfoxAI"),
+    MaterialProviderSpec("metaso_minimax", "ai_video", "Metaso · MiniMax H3", label_key="Metaso MiniMax H3", featured=True),
+    MaterialProviderSpec("ofox", "ai_video", "OfoxAI", featured=True),
     MaterialProviderSpec(
         "loomloom", "ai_video", "Shengsuan Cloud",
-        label_key="Shengsuan Cloud AI Video", cli_supported=False,
+        label_key="Shengsuan Cloud AI Video", cli_supported=False, featured=True,
     ),
     MaterialProviderSpec(
         "volcengine_seedance", "ai_video", "Volcengine Ark · Seedance",
-        label_key="Volcano Engine Seedance",
+        label_key="Volcano Engine Seedance", featured=True,
     ),
     MaterialProviderSpec("infistar", "ai_video", "Infistar", label_key="Infistar AI Video"),
-    MaterialProviderSpec("modelflare", "ai_video", "Modelflare"),
-    MaterialProviderSpec("hiapi", "ai_video", "HiAPI"),
-    MaterialProviderSpec("jalapeno", "ai_video", "Jalapeno Cloud"),
+    MaterialProviderSpec("modelflare", "ai_video", "Modelflare", featured=True),
+    MaterialProviderSpec("hiapi", "ai_video", "HiAPI", featured=True),
+    MaterialProviderSpec("jalapeno", "ai_video", "Jalapeno Cloud", featured=True),
     MaterialProviderSpec("wavespeed", "ai_video", "WaveSpeed", "wavespeed_api_keys"),
     MaterialProviderSpec("muapi", "ai_video", "MuAPI"),
     MaterialProviderSpec("useapi", "ai_video", "useapi.net AI Video", label_key="useapi.net AI Video"),
@@ -54,8 +55,10 @@ MATERIAL_PROVIDERS = {spec.provider_id: spec for spec in MATERIAL_PROVIDER_REGIS
 if len(MATERIAL_PROVIDERS) != len(MATERIAL_PROVIDER_REGISTRY):
     raise RuntimeError("duplicate material provider id")
 
+# WebUI 组内优先展示推荐服务商，同一优先级沿用注册顺序，CLI 保持原顺序。
+_DISPLAY_ORDER = sorted(MATERIAL_PROVIDER_REGISTRY, key=lambda spec: not spec.featured)
 VIDEO_SOURCE_GROUPS = {
-    group: tuple(spec.provider_id for spec in MATERIAL_PROVIDER_REGISTRY if spec.group == group)
+    group: tuple(spec.provider_id for spec in _DISPLAY_ORDER if spec.group == group)
     for group in dict.fromkeys(spec.group for spec in MATERIAL_PROVIDER_REGISTRY)
 }
 SUPPORTED_VIDEO_SOURCES = frozenset(MATERIAL_PROVIDERS)

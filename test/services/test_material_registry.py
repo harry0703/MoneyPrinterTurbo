@@ -22,7 +22,7 @@ def test_registry_preserves_existing_sources_and_ui_order():
         "stock_video": ("pexels", "pixabay", "coverr", "aigei"),
         "ai_video": (
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
-            "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed", "muapi", "useapi", "yir",
+            "modelflare", "hiapi", "jalapeno", "infistar", "wavespeed", "muapi", "useapi", "yir",
             "pixelrouter", "martllm", "imagineart",
         ),
         "ai_image": ("openai_image", "codex_image", "useapi_image"),
@@ -31,6 +31,10 @@ def test_registry_preserves_existing_sources_and_ui_order():
     assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 23
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
     assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
+    start = CLI_VIDEO_SOURCES.index("volcengine_seedance")
+    assert CLI_VIDEO_SOURCES[start:start + 6] == (
+        "volcengine_seedance", "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed",
+    )
     assert MATERIAL_DOWNLOAD_SOURCES == SUPPORTED_VIDEO_SOURCES - {"local", "loomloom"}
     labels = material_provider_labels(lambda _: "")
     assert set(labels) == SUPPORTED_VIDEO_SOURCES
