@@ -83,6 +83,8 @@ def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
         return render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     if params.video_source == "martllm":
         return render_martllm_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
+    if params.video_source == "studiorouter":
+        return render_studiorouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     source = params.video_source
     settings = config.snapshot_config_with_pending(config.app)
     label = MATERIAL_CHARGE_LABELS[source]
@@ -368,11 +370,6 @@ def render_studiorouter_model_selector(*, tr):
     return profile
 
 
-def studiorouter_charge_scope(settings, params):
-    return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
-            params.video_count, params.video_clip_speed)
-
-
 def render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
     try:
         settings = pixelrouter_video.video_settings(config.snapshot_config_with_pending(config.app))
@@ -422,14 +419,16 @@ def render_imagineart_charge_confirmation(params, *, tr):
     st.checkbox(tr("Confirm ImagineArt Charge"), key="imagineart_confirm_charge")
 
 
-def render_studiorouter_charge_confirmation(params, *, tr):
+def render_studiorouter_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
     try:
         settings = studiorouter_video.video_settings(config.snapshot_config_with_pending(config.app))
     except studiorouter_video.StudioRouterVideoError as exc:
         st.session_state["studiorouter_confirm_charge"] = False
         st.caption(tr(str(exc)))
         return
-    scope = studiorouter_charge_scope(settings, params)
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
     if st.session_state.get("studiorouter_charge_scope") != scope:
         st.session_state["studiorouter_confirm_charge"] = False
         st.session_state["studiorouter_charge_scope"] = scope

@@ -23,7 +23,6 @@ from webui.features.material.video_providers import (
     render_modelflare_model_selector,
     render_imagineart_charge_confirmation,
     render_imagineart_model_selector,
-    render_studiorouter_charge_confirmation,
     render_studiorouter_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
@@ -546,7 +545,7 @@ def render_video_settings(
             if params.video_source == "imagineart":
                 render_imagineart_charge_confirmation(params, tr=tr)
             if params.video_source == "studiorouter":
-                render_studiorouter_charge_confirmation(params, tr=tr)
+                charge_panel = st.container()
             if params.video_source in MATERIAL_CHARGE_LABELS and (
                 params.video_source != "useapi_image"
                 or useapi.image_spends_credits(useapi_selected_image_model())
