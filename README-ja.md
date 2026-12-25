@@ -288,6 +288,7 @@
 - [x] [Yir](https://yir.ai/models) を使い、1 つの API キーで Seedance、Wan、Kling、MiniMax H3 などのテキスト動画モデルによる素材生成に対応しています。実行したチャネルの公開価格で課金され、チャネルが失敗した場合は別のチャネルで同じジョブを再試行できます。
 - [x] [ImagineArt](https://platform.imagine.art/docs) を使い、1 つの API キーで Seedance、Kling、MiniMax H3 Turbo、Happy Wan などのテキスト動画モデルによる素材生成に対応しています。
 - [x] [MartLLM](https://martllm.com/models?type=video) を使い、1 つの API キーで PixVerse、HappyWan などのテキスト動画モデルによる素材生成に対応しています。各クリップは開始前に料金を確認し、設定したクリップごとの上限を超えて課金されません。
+- [x] [Studio Router](https://studiorouter.com/models) を使い、1 つの API キーで Muse Video、Wan、Seedance、Kling、MiniMax H3 などのテキスト動画モデルによる素材生成に対応しています。各クリップはそのモデルの最安プロバイダーで実行され、その価格で課金されます。サブスクリプションは不要で、失敗したジョブは無料です。
 - [x] [OpenAI 互換の画像生成](https://platform.openai.com/docs/guides/image-generation) サービス、独自の画像ゲートウェイ、または同梱の [ローカル SDXL 画像サーバー](docs/local-image-server/README.md) で画像の生成に対応しています。ローカル画像と生成画像は、静止表示や緩やかなズームを選べます。
 - [x] [OpenAI - Codex の画像生成](docs/codex-provider.md) で ChatGPT のログインを再利用した画像生成に対応しています。画像生成用のモデルは個別に選べます。アカウントとモデルには画像生成の利用権限が必要です。
 - [x] クリップの長さ、再生速度、トランジションの調整に対応しています。クロップと黒帯付き表示、ランダムと順番どおりの素材配置を選べます。

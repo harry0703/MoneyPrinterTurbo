@@ -50,6 +50,7 @@ from app.services import (
     volcengine_seedance,
     voice,
     imagineart_video,
+    studiorouter_video,
     yir_video,
     pixelrouter_video,
     martllm_video,
@@ -1098,6 +1099,12 @@ def get_video_materials(
                 details={"imagineart_generation_id": exc.task_id} if exc.task_id else None,
             )
             return None
+        except studiorouter_video.StudioRouterVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"studiorouter_job_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except muapi.MuAPIError as exc:
             # MuAPI tasks are billable after acceptance.  Preserve the remote
             # request ID on any ambiguous or post-completion failure so the
@@ -1224,15 +1231,17 @@ def generate_final_videos(
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
         "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "yir",
-        "pixelrouter", "martllm", "imagineart",
+        "pixelrouter", "martllm", "imagineart", "studiorouter",
     }
     source_usage = {}
     material_selections = []
-    # Modelflare、HiAPI、Yir 和 ImagineArt 每个提示词只生成一段，顺序批次按下载顺序分配未用素材。
+    # Modelflare、HiAPI、Yir、ImagineArt 和 Studio Router 每个提示词只生成一段，顺序批次按下载顺序分配未用素材。
     source_groups = (
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
-            and params.video_source not in {"local", "modelflare", "hiapi", "yir", "pixelrouter", "martllm", "imagineart"})
+            and params.video_source not in {
+                "local", "modelflare", "hiapi", "yir", "pixelrouter", "martllm", "imagineart", "studiorouter",
+            })
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1884,6 +1893,12 @@ def _run_pipeline(
         except imagineart_video.ImagineArtVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
+    if stop_at in {"materials", "video"} and params.video_source == "studiorouter":
+        try:
+            studiorouter_video.video_settings()
+        except studiorouter_video.StudioRouterVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
     if stop_at in {"materials", "video"} and params.video_source == "hiapi":
         try:
             hiapi_video_settings = hiapi_video_settings or hiapi_video.video_settings()
@@ -2147,7 +2162,7 @@ def _run_pipeline(
 
     generation_progress.stage("materials")
     material_audio_duration = audio_duration
-    if params.video_source in {"hiapi", "yir", "pixelrouter", "martllm", "imagineart"}:
+    if params.video_source in {"hiapi", "yir", "pixelrouter", "martllm", "imagineart", "studiorouter"}:
         # 任务汇报保留原音频时长契约。付费素材选购使用成片实际读取的时长，避免取整后多买一段。
         measured_duration = voice.get_audio_duration(audio_file)
         if math.isfinite(measured_duration) and measured_duration > 0:

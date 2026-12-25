@@ -7,7 +7,9 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
-from app.services import hiapi_video, imagineart_video, martllm_video, modelflare_video, pixelrouter_video, yir_video
+from app.services import (
+    hiapi_video, imagineart_video, martllm_video, modelflare_video, pixelrouter_video, studiorouter_video, yir_video,
+)
 
 WEBUI = Path(__file__).resolve().parents[2] / "webui" / "Main.py"
 
@@ -28,6 +30,7 @@ def _widget_by_key(elements, key):
         ("pixelrouter", pixelrouter_video, "bytedance/seedance-2-5", 5),
         ("martllm", martllm_video, "pixverse/pixverse-v6", 5),
         ("imagineart", imagineart_video, "kling-2.6-pro", 5),
+        ("studiorouter", studiorouter_video, "happywan", 5),
     ],
 )
 def test_model_change_requires_fresh_confirmation(source, service, new_model, seconds):
@@ -36,7 +39,7 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
         "llm_provider": "openai",
         "video_source": "pexels",
         ("yir_api_key" if source == "yir"
-         else "imagineart_api_key" if source == "imagineart"
+         else f"{source}_api_key" if source in {"imagineart", "studiorouter"}
          else f"{source}_video_api_key"): "synthetic-webui-key",
         f"{source}_video_model": service.DEFAULT_MODEL,
     }
@@ -65,7 +68,7 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
         assert _widget_by_key(app.checkbox, confirmation_key).value is False
         _widget_by_key(app.button, "generate_video_button").click().run()
         submit_generation.assert_not_called()
-        label = "pixel router" if source == "pixelrouter" else source
+        label = {"pixelrouter": "pixel router", "studiorouter": "studio router"}.get(source, source)
         assert any(f"confirm the {label}" in str(error.value).lower() for error in app.error)
 
         _widget_by_key(app.checkbox, confirmation_key).check().run()

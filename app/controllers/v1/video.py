@@ -294,6 +294,15 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "studiorouter"
+            and not body.confirm_studiorouter_charge
+        ):
+            raise ValueError(
+                "confirm_studiorouter_charge must be true with video_source=studiorouter"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)

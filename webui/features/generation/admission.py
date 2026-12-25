@@ -9,7 +9,7 @@ from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
     aigei, hiapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom,
     material_billing, metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, muapi, ofox, useapi,
-    volcengine_seedance, voice, yir_video,
+    studiorouter_video, volcengine_seedance, voice, yir_video,
 )
 from app.services import bgm as bgm_service, elevenlabs_music as elevenlabs_music_service, sonilo as sonilo_service
 from app.services import useapi_audio, useapi_audio_billing, useapi_music as useapi_music_service
@@ -195,6 +195,20 @@ def prepare_generation_inputs(
                 raise imagineart_video.ImagineArtVideoError("Confirm ImagineArt Charge Required")
             imagineart_charge_signature = settings.charge_signature()
         except imagineart_video.ImagineArtVideoError as exc:
+            raise GenerationAdmissionError(tr(str(exc)))
+
+    studiorouter_charge_signature = None
+    if params.video_source == "studiorouter":
+        try:
+            settings = studiorouter_video.video_settings(
+                config.snapshot_config_with_pending(config.app)
+            )
+            if (not st.session_state.get("studiorouter_confirm_charge", False)
+                    or st.session_state.get("studiorouter_charge_scope")
+                    != material_charge_scope(settings.charge_signature(), params, voice_mode, uploaded_audio_id)):
+                raise studiorouter_video.StudioRouterVideoError("Confirm Studio Router Charge Required")
+            studiorouter_charge_signature = settings.charge_signature()
+        except studiorouter_video.StudioRouterVideoError as exc:
             raise GenerationAdmissionError(tr(str(exc)))
 
     modelflare_charge_signature = None
@@ -393,4 +407,6 @@ def prepare_generation_inputs(
            if martllm_charge_signature is not None else {}),
         **({"imagineart_charge_signature": imagineart_charge_signature}
            if imagineart_charge_signature is not None else {}),
+        **({"studiorouter_charge_signature": studiorouter_charge_signature}
+           if studiorouter_charge_signature is not None else {}),
     }

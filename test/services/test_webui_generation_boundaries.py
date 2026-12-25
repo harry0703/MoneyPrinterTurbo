@@ -807,3 +807,53 @@ def test_martllm_script_order_toggle_requires_fresh_consent(settings, monkeypatc
         _reject(params, "Confirm MartLLM Charge Required", "upload", audio=True, audio_id=audio.file_id)
     state["martllm_confirm_charge"] = True
     assert _admit(params, "upload", audio=True, audio_id=audio.file_id)["martllm_charge_signature"]
+
+
+@pytest.mark.parametrize("change", [
+    {"video_script": "Much longer script. " * 50},
+    {"video_terms": ["harbour at dawn", "ferry leaving", "gulls over the pier"]},
+    {"match_materials_to_script": True},
+    {"video_count": 2},
+    {"audio_id": "fourteen-seconds"},
+], ids=["script", "prompts", "script-order", "video-count", "uploaded-audio"])
+def test_studiorouter_changed_inputs_require_fresh_consent(settings, monkeypatch, change):
+    values, state = settings
+    values["studiorouter_api_key"] = "synthetic-key"
+    params = _params("studiorouter", video_script="Short script", video_terms=["harbour"], video_count=1)
+    monkeypatch.setattr(video_providers, "st", Mock(session_state=state))
+    required = "Confirm Studio Router Charge Required"
+
+    def render(audio_id):
+        video_providers.render_estimated_material_charge(
+            params, "upload", SimpleNamespace(file_id=audio_id), tr=lambda key: key,
+        )
+
+    def admit(audio_id):
+        return _admit(params, "upload", audio=True, audio_id=audio_id)
+
+    render("four-seconds")
+    _reject(params, required, "upload", audio=True, audio_id="four-seconds")
+    state["studiorouter_confirm_charge"] = True
+    render("four-seconds")
+    assert admit("four-seconds")["studiorouter_charge_signature"]
+
+    audio_id = change.get("audio_id", "four-seconds")
+    params = params.model_copy(update={key: value for key, value in change.items() if key != "audio_id"})
+    # The submission check rejects the old consent even before the page redraws.
+    _reject(params, required, "upload", audio=True, audio_id=audio_id)
+    render(audio_id)
+    assert not state["studiorouter_confirm_charge"]
+    _reject(params, required, "upload", audio=True, audio_id=audio_id)
+    state["studiorouter_confirm_charge"] = True
+    assert admit(audio_id)["studiorouter_charge_signature"]
+
+
+def test_studiorouter_voice_mode_change_requires_fresh_consent(settings, monkeypatch):
+    values, state = settings
+    values["studiorouter_api_key"] = "synthetic-key"
+    params = _params("studiorouter", video_script="Short script")
+    monkeypatch.setattr(video_providers, "st", Mock(session_state=state))
+    video_providers.render_estimated_material_charge(params, "none", None, tr=lambda key: key)
+    state["studiorouter_confirm_charge"] = True
+    assert _admit(params)["studiorouter_charge_signature"]
+    _reject(params, "Confirm Studio Router Charge Required", "upload", audio=True, audio_id="four-seconds")
