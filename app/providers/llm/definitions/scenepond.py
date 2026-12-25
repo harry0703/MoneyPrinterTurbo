@@ -6,6 +6,6 @@ PROVIDER = LLMProviderSpec(
     "Scenepond",
     api_key_url="https://open.scenepond.ai/keys",
     default_model="deepseek-flash",
-    default_base_url="https://api.scenepond.ai/v1",
+    default_base_url="https://open.scenepond.ai/v1",
     model_docs_url="https://open.scenepond.ai/models",
 )
