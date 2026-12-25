@@ -39,6 +39,12 @@ def test_selector_covers_every_registered_provider_in_registry_order():
     ids = [provider.provider_id for provider in LLM_PROVIDER_REGISTRY]
     assert set(LLM_PROVIDER_CATEGORIES) == set(ids)
     groups = llm_selector_sections(ids)
+    featured_gateways = [
+        "apimart", "modelgo", "modelflare", "jalapeno", "hiapi", "88api", "a6api",
+    ]
+    assert all(LLM_PROVIDER_CATEGORIES[key] == "gateway" for key in featured_gateways)
+    display_groups = dict.fromkeys(featured_gateways, "official")
+    categories = {**LLM_PROVIDER_CATEGORIES, **display_groups}
     expected = [
         ("Provider Official", "official"),
         ("Provider Account", "account"),
@@ -46,9 +52,11 @@ def test_selector_covers_every_registered_provider_in_registry_order():
         ("Provider Local", "local"),
     ]
     assert groups == [
-        (label, [provider for provider in ids if LLM_PROVIDER_CATEGORIES[provider] == category])
+        (label, [provider for provider in ids if categories[provider] == category])
         for label, category in expected
     ]
     assert len([provider for _, providers in groups for provider in providers]) == len(ids)
-    official = dict(groups)["Provider Official"]
-    assert official[official.index("gemini") + 1] == "shengsuanyun"
+    featured = dict(groups)["Provider Official"]
+    start = featured.index("gemini") + 1
+    expected_order = ["shengsuanyun", "volcengine", *featured_gateways]
+    assert featured[start:start + len(expected_order)] == expected_order

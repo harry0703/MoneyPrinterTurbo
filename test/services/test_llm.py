@@ -947,7 +947,7 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertIn(DEFAULT_LLM_PROVIDER_ID, LLM_PROVIDERS)
 
     def test_provider_registry_preserves_product_group_order(self):
-        """下拉顺序按推荐、原厂、聚合平台、本地部署和其它服务排列。"""
+        """下拉顺序按推荐、常用 API、聚合平台、本地部署和其它服务排列。"""
         self.assertEqual(
             [provider.provider_id for provider in LLM_PROVIDER_REGISTRY],
             [
@@ -959,24 +959,24 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "anthropic",
                 "gemini",
                 "shengsuanyun",
+                "volcengine",
+                "apimart",
+                "modelgo",
+                "modelflare",
+                "jalapeno",
+                "hiapi",
+                "88api",
+                "a6api",
                 "muse_spark",
                 "deepseek",
                 "qwen",
                 "azure",
-                "volcengine",
                 "grok",
                 "minimax",
                 "mimo",
-                "hiapi",
-                "88api",
-                "a6api",
                 "apixo",
                 "apinebula",
-                "jalapeno",
-                "modelflare",
-                "modelgo",
                 "infistar",
-                "apimart",
                 "cloudflare",
                 "modelscope",
                 "aihubmix",
