@@ -32,7 +32,7 @@ def test_defaults_campaign_links_and_shared_key_are_visible(language):
         assert not app.exception
         assert (
             app.text_input(key="jalapeno_model_name_input").value
-            == "DeepSeek-V4.1-Flash"
+            == "DeepSeek-V4.1-Flash-1214"
         )
         tips = "\n".join(item.value for item in app.markdown)
         assert provider.CAMPAIGN_URL in tips and provider.MODELS_URL in tips
@@ -40,13 +40,19 @@ def test_defaults_campaign_links_and_shared_key_are_visible(language):
         app.run()
         assert not app.exception
         assert (
-            app.text_input(key="jalapeno_video_model_input").value
+            app.selectbox(key="jalapeno_video_model_input").value
             == provider.DEFAULT_MODEL
         )
         assert (
             app.text_input(key="jalapeno_video_base_url_input").value
-            == provider.DEFAULT_TASKS_URL
+            == "https://api.jalapeno-cloud.ai/v2/video_generation"
         )
+        model_select = app.selectbox(key="jalapeno_video_model_input")
+        assert model_select.proto.accept_new_options
+        assert model_select.options == ["MiniMax-H3", "HappyWan", "Doubao-Seedance-2-5-260628"]
+        guide = "\n".join(item.value for item in app.markdown)
+        for base, path in provider.MODEL_URLS.values():
+            assert base + path in guide
         assert app.text_input(key="jalapeno_video_api_key_input").value == ""
         assert provider.get_api_key(values) == "shared-key"
         assert (
@@ -60,11 +66,91 @@ def test_defaults_campaign_links_and_shared_key_are_visible(language):
             )
         app.checkbox(key="jalapeno_confirm_charge").check().run()
         assert app.checkbox(key="jalapeno_confirm_charge").value
-        app.text_input(key="jalapeno_video_model_input").set_value(
-            "Doubao-Seedance-2-0-260128"
-        ).run()
+        for model, (base, path) in provider.MODEL_URLS.items():
+            app.selectbox(key="jalapeno_video_model_input").select(model).run()
+            assert not app.exception
+            label = {
+                "MiniMax-H3": "Jalapeno Cloud · MiniMax H3",
+                "HappyWan": "Jalapeno Cloud · HappyWan",
+                "Doubao-Seedance-2-5-260628": "Jalapeno Cloud · Seedance 2.5",
+            }[model]
+            assert app.button(key="provider_manager_ai_video_item_jalapeno").label == label
+            assert any(item.value == f"**{label}**" for item in app.markdown)
+            assert app.text_input(key="jalapeno_video_base_url_input").value == base + path
+            assert values["jalapeno_video_base_url"] == base + path
+            assert provider.endpoint(values).tasks_url == base + path
+            assert app.selectbox(key=f"jalapeno_video_resolution_select_{language}").value == "1080p"
+            if model != provider.DEFAULT_MODEL:
+                assert not app.checkbox(key="jalapeno_confirm_charge").value
+        app.checkbox(key="jalapeno_confirm_charge").check().run()
+        assert app.checkbox(key="jalapeno_confirm_charge").value
+        app.selectbox(key="jalapeno_video_model_input").select(provider.DEFAULT_MODEL).run()
         assert not app.exception
         assert not app.checkbox(key="jalapeno_confirm_charge").value
+
+
+@pytest.mark.parametrize(
+    ("language", "minimum", "selected"),
+    [("zh", "至少生成 4 秒", "选择的 2 秒"), ("de", "at least 4 seconds", "selected 2 seconds")],
+)
+def test_short_seedance_edit_shows_minimum_before_charge_confirmation(
+    language, minimum, selected
+):
+    values = {
+        "jalapeno_api_key": "shared-key",
+        "video_source": "jalapeno",
+        "jalapeno_video_model": provider.SEEDANCE_MODEL,
+    }
+    with (
+        patch.object(config, "app", values),
+        patch.object(config, "ui", dict(config.ui, video_clip_duration=2)),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = AppTest.from_file(str(WEBUI), default_timeout=60)
+        app.session_state["ui_language"] = language
+        app.run()
+        assert not app.exception
+        assert any(minimum in w.value and selected in w.value for w in app.warning)
+        assert not app.checkbox(key="jalapeno_confirm_charge").value
+        app.selectbox(key=f"video_clip_duration_select_{language}").set_value(4).run()
+        assert not app.exception
+        assert not any(minimum in w.value for w in app.warning)
+
+
+@pytest.mark.parametrize("saved_model", ["", "Doubao-Seedance-2-0-260128"])
+def test_existing_model_and_seedance_address_survive_opening_settings(saved_model):
+    values = {
+        "llm_provider": "jalapeno",
+        "jalapeno_model_name": "DeepSeek-V4.1-Flash",
+        "jalapeno_api_key": "shared-key",
+        "video_source": "jalapeno",
+        "jalapeno_video_base_url": provider.SEEDANCE_BASE_URL,
+        "jalapeno_video_model": saved_model,
+        "jalapeno_video_resolution": "720p",
+    }
+    with (
+        patch.object(config, "app", values),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = AppTest.from_file(str(WEBUI), default_timeout=60)
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "llm"
+        app.session_state["settings_material_providers"] = {"ai_video": "jalapeno"}
+        app.run()
+        assert not app.exception
+        assert app.text_input(key="jalapeno_model_name_input").value == "DeepSeek-V4.1-Flash"
+        app.session_state["settings_dialog_target_tab"] = "video"
+        app.run()
+        assert not app.exception
+        assert provider.endpoint(values).resolution == "720p"
+        assert app.selectbox(key="jalapeno_video_model_input").value == (saved_model or provider.SEEDANCE_MODEL)
+        assert app.text_input(key="jalapeno_video_base_url_input").value == provider.SEEDANCE_BASE_URL
+        assert not app.checkbox(key="jalapeno_confirm_charge").value
+        app.selectbox(key="jalapeno_video_model_input").select(provider.DEFAULT_MODEL).run()
+        assert not app.exception
+        assert app.text_input(key="jalapeno_video_base_url_input").value == provider.DEFAULT_TASKS_URL
+        assert provider.endpoint(values).tasks_url == provider.DEFAULT_TASKS_URL
+        assert provider.endpoint(values).resolution == "720p"
 
 
 @pytest.mark.parametrize("llm_provider", ["jalapeno", "openai"])
@@ -95,6 +181,9 @@ def test_video_key_override_and_endpoint_are_independent_of_llm(llm_provider):
         assert not app.exception
         assert not app.checkbox(key="jalapeno_confirm_charge").value
         assert provider.get_api_key(values) == "video-only-key"
+        app.selectbox(key="jalapeno_video_model_input").set_value(
+            provider.SEEDANCE_MODEL
+        ).run()
         app.text_input(key="jalapeno_video_base_url_input").set_value(
             "https://video.example/api/v3/contents/generations/tasks"
         ).run()
@@ -102,6 +191,19 @@ def test_video_key_override_and_endpoint_are_independent_of_llm(llm_provider):
             provider.endpoint(values).tasks_url
             == "https://video.example/api/v3/contents/generations/tasks"
         )
+        app.selectbox(key="jalapeno_video_model_input").select(provider.DEFAULT_MODEL).run()
+        assert not app.exception
+        assert app.text_input(key="jalapeno_video_base_url_input").value == (
+            "https://video.example/api/v3/contents/generations/tasks"
+        )
+        assert any("Base URL" in item.value for item in app.warning)
+        with pytest.raises(provider.JalapenoVideoError, match="requires the /v2 endpoint"):
+            provider.endpoint(values)
+        app.text_input(key="jalapeno_video_base_url_input").set_value("").run()
+        assert not app.exception
+        assert not any("Base URL" in item.value for item in app.warning)
+        assert app.text_input(key="jalapeno_video_base_url_input").value == provider.DEFAULT_TASKS_URL
+        assert provider.endpoint(values).tasks_url == provider.DEFAULT_TASKS_URL
         assert values["jalapeno_api_key"] == "shared-key"
         assert values["jalapeno_base_url"] == "https://llm.example/v1"
         assert values["volcengine_seedance_model"] == "ark-own-model"
@@ -109,6 +211,27 @@ def test_video_key_override_and_endpoint_are_independent_of_llm(llm_provider):
         app.text_input(key="jalapeno_video_api_key_input").set_value("").run()
         assert not app.exception
         assert provider.get_api_key(values) == "shared-key"
+
+
+def test_switch_model_recognizes_official_url_with_uppercase_host():
+    values = {
+        "video_source": "jalapeno",
+        "jalapeno_video_model": provider.SEEDANCE_MODEL,
+        "jalapeno_video_base_url": "https://API.JALAPENO-CLOUD.AI/api/v3/",
+    }
+    with (
+        patch.object(config, "app", values),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = AppTest.from_file(str(WEBUI), default_timeout=60)
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "video"
+        app.run()
+        app.selectbox(key="jalapeno_video_model_input").select("HappyWan").run()
+        assert not app.exception
+        assert app.text_input(key="jalapeno_video_base_url_input").value == (
+            provider.HAPPYWAN_BASE_URL + provider.HAPPYWAN_PATH
+        )
 
 
 def test_generation_rechecks_confirmation_at_submission_and_keeps_key_private():

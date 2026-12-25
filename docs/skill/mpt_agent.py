@@ -33,6 +33,7 @@ SUPPORTED_SOURCES = {
     "coverr",
     "aigei",
     "pixelrouter",
+    "martllm",
     "wavespeed",
     "volcengine_seedance",
     "ofox",
@@ -105,9 +106,9 @@ RECOMMENDED_LLM_PROVIDERS = {
         "https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call",
     ),
 }
-# Providers that generate without an API key stored in config.toml: Ollama talks
-# to a local server, LiteLLM resolves credentials through its own environment,
-# ``claude_code`` consumes the Claude subscription through the locally
+# Providers that generate without an API key stored in config.toml: Ollama and
+# Rapid-MLX talk to a local server, LiteLLM resolves credentials through its own
+# environment, ``claude_code`` consumes the Claude subscription through the locally
 # logged-in ``claude`` CLI, and ``kimi_code`` consumes the Kimi Code plan
 # through the OAuth credentials the WebUI sign-in stores in config.toml.
 # ``openai_codex`` and ``openai_chatgpt`` use separate local credential files.
@@ -115,7 +116,8 @@ RECOMMENDED_LLM_PROVIDERS = {
 # ``app/models/llm_provider.py``; asking the user for a key that the provider
 # never reads leaves the Skill stuck.
 KEYLESS_LLM_PROVIDERS = {
-    "ollama", "litellm", "claude_code", "kimi_code", "openai_codex", "openai_chatgpt"
+    "ollama", "rapid_mlx", "litellm", "claude_code", "kimi_code", "openai_codex",
+    "openai_chatgpt",
 }
 CUSTOM_OPENAI_PROVIDER = "oneapi"
 
@@ -566,6 +568,15 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("pixelrouter_api_key")
         if not has_cli_option(cli_args, "--confirm-pixelrouter-charge"):
             missing.append("confirm_pixelrouter_charge")
+    elif source == "martllm":
+        value = (
+            _plain_config_value(text, "martllm_api_key").strip()
+            or os.environ.get("MARTLLM_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("martllm_api_key")
+        if not has_cli_option(cli_args, "--confirm-martllm-charge"):
+            missing.append("confirm_martllm_charge")
     elif source == "wavespeed":
         # WaveSpeed 的运行时凭据只来自 wavespeed_api_keys，没有环境变量回退，
         # 这里保持同一口径。按次计费的生成源还必须显式确认收费。
@@ -791,6 +802,10 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("PIXELROUTER_API_KEY_ENV=PIXELROUTER_API_KEY")
     if "confirm_pixelrouter_charge" in missing:
         print("PIXELROUTER_CHARGE_CONFIRMATION_REQUIRED=--confirm-pixelrouter-charge")
+    if "martllm_api_key" in missing:
+        print("MARTLLM_API_KEY_ENV=MARTLLM_API_KEY")
+    if "confirm_martllm_charge" in missing:
+        print("MARTLLM_CHARGE_CONFIRMATION_REQUIRED=--confirm-martllm-charge")
     if "confirm_wavespeed_charge" in missing:
         print("WAVESPEED_CHARGE_CONFIRMATION_REQUIRED=--confirm-wavespeed-charge")
     if "aigei_api_key" in missing:

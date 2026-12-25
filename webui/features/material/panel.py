@@ -26,6 +26,7 @@ from webui.features.material.video_providers import (
     render_yir_charge_confirmation,
     render_yir_model_selector,
     render_pixelrouter_model_selector,
+    render_martllm_model_selector,
     sync_jalapeno_charge_confirmation,
 )
 from webui.settings.material import OFOX_REFERRAL_URL
@@ -95,7 +96,7 @@ def render_video_settings(
 
             source_settings = config.snapshot_config_with_pending(config.app)
             saved_video_source_name = str(source_settings.get("video_source") or "pexels")
-            source_labels = provider_labels()
+            source_labels = provider_labels(source_settings)
             option_statuses, selection_notes = material_source_statuses(
                 VIDEO_SOURCE_GROUPS,
                 provider_readiness(source_settings),
@@ -172,14 +173,16 @@ def render_video_settings(
                 yir_profile = render_yir_model_selector(tr=tr)
             if params.video_source == "pixelrouter":
                 pixelrouter_profile = render_pixelrouter_model_selector(tr=tr)
+            if params.video_source == "martllm":
+                martllm_profile = render_martllm_model_selector(tr=tr)
             if params.video_source == "imagineart":
                 imagineart_profile = render_imagineart_model_selector(tr=tr)
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
-                snapshot = config.snapshot_config_with_pending(config.app)
+                video_model, _ = jalapeno_video.video_defaults(source_settings)
                 st.caption(tr("Jalapeno Cloud Video Specification").format(
-                    model=str(snapshot.get("jalapeno_video_model", "") or jalapeno_video.DEFAULT_MODEL),
-                    resolution=str(snapshot.get("jalapeno_video_resolution", "") or jalapeno_video.DEFAULT_RESOLUTION),
+                    model=video_model,
+                    resolution=str(source_settings.get("jalapeno_video_resolution", "") or jalapeno_video.DEFAULT_RESOLUTION),
                 ))
             if params.video_source == "wavespeed":
                 st.caption(tr("WaveSpeed AI Video Help"))
@@ -369,6 +372,8 @@ def render_video_settings(
                 video_clip_durations = [yir_profile.seconds]
             elif params.video_source == "pixelrouter":
                 video_clip_durations = [pixelrouter_profile.seconds]
+            elif params.video_source == "martllm":
+                video_clip_durations = [martllm_profile.seconds]
             elif params.video_source == "imagineart":
                 video_clip_durations = [imagineart_profile.seconds]
             elif params.video_source == "metaso_minimax":
@@ -516,7 +521,13 @@ def render_video_settings(
                 render_infistar_charge_confirmation(params, tr=tr)
             if params.video_source == "jalapeno":
                 sync_jalapeno_charge_confirmation(params)
-                st.warning(tr("Jalapeno Cloud Video Billing Notice"))
+                notice = tr("Jalapeno Cloud Video Billing Notice")
+                minimum, _ = jalapeno_video.duration_bounds(video_model)
+                if params.video_clip_duration < minimum:
+                    notice += "\n\n" + tr("Jalapeno Cloud Minimum Clip Duration").format(
+                        seconds=minimum, clip=params.video_clip_duration
+                    )
+                st.warning(notice)
                 st.checkbox(tr("Confirm Jalapeno Cloud Charge"), key="jalapeno_confirm_charge")
             if params.video_source == "modelflare":
                 render_modelflare_charge_confirmation(params, tr=tr)
@@ -525,6 +536,8 @@ def render_video_settings(
             if params.video_source == "yir":
                 render_yir_charge_confirmation(params, tr=tr)
             if params.video_source == "pixelrouter":
+                charge_panel = st.container()
+            if params.video_source == "martllm":
                 charge_panel = st.container()
             if params.video_source == "imagineart":
                 render_imagineart_charge_confirmation(params, tr=tr)

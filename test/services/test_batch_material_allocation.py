@@ -4,8 +4,9 @@ from unittest.mock import patch
 
 import pytest
 
-from app.models.schema import VideoParams
-from app.services import task, video
+from app.models.schema import MaterialInfo, VideoParams
+from app.providers.material import pexels
+from app.services import material, task, video
 
 
 class FakeClip:
@@ -29,10 +30,10 @@ class FakeClip:
 def render_batch(tmp_path):
     def run(*, sources, duration=5.9, match=True, count=3, speed=1,
             source="pexels", subtitle_enabled=True, voice_name="test-voice",
-            fail_first=False):
+            fail_first=False, material_sources=None):
         task_id = "allocation-test"
         manifest = tmp_path / "script.json"
-        manifest.write_text(json.dumps({"material_sources": [
+        manifest.write_text(json.dumps({"material_sources": material_sources or [
             {"local_file": name, "search_term": term}
             for name, (term, _) in sources.items()
         ]}), encoding="utf-8")
@@ -90,6 +91,46 @@ def test_matched_batch_rotates_candidates_in_keyword_order(
     assert result.warnings == []
     assert len(result.outputs) == 3
     assert result.final_render.call_count == 3
+
+
+def test_matched_batch_keeps_each_place_of_a_repeated_topic(render_batch):
+    """A script that returns to a topic must show it in both places in every video."""
+    terms = ["forest", "city", "forest", "mountain"]
+
+    def search(search_term, minimum_duration, video_aspect):
+        return [
+            MaterialInfo(
+                provider="pexels", url=f"https://v.example/{search_term}-{n}.mp4", duration=6,
+                source_info={"provider": "pexels", "search_term": search_term},
+            )
+            for n in range(1, 5)
+        ]
+
+    def save_video(video_url, save_dir=""):
+        return video_url.rsplit("/", 1)[-1]
+
+    with (
+        patch.dict(material.config.app, {"material_directory": ""}),
+        patch.object(pexels, "search_videos_pexels", side_effect=search),
+        patch.object(material, "save_video", side_effect=save_video),
+        patch.object(material.material_cache, "load_material_search_cache", return_value=None),
+        patch.object(material.material_cache, "save_material_search_cache"),
+        patch.object(material, "_persist_material_sources") as persist,
+    ):
+        files = material.download_videos(
+            task_id="repeated-topic", search_terms=terms, source="pexels",
+            audio_duration=2 * 11.9, max_clip_duration=3, match_script_order=True,
+        )
+
+    result = render_batch(
+        sources={file: (file.split("-")[0], 6) for file in files},
+        material_sources=persist.call_args.args[1], duration=11.9, count=2,
+    )
+    assert [item["local_files"] for item in result.selections] == [
+        ["forest-1.mp4", "city-1.mp4", "forest-2.mp4", "mountain-1.mp4"],
+        ["forest-3.mp4", "city-2.mp4", "forest-4.mp4", "mountain-2.mp4"],
+    ]
+    assert result.warnings == []
 
 
 @pytest.mark.parametrize("source", ["pexels", "pixabay", "coverr", "local"])
@@ -163,7 +204,7 @@ def test_single_output_preserves_existing_selection(render_batch):
     assert result.warnings == []
 
 
-@pytest.mark.parametrize("source", ["modelflare", "yir", "pixelrouter", "imagineart"])
+@pytest.mark.parametrize("source", ["modelflare", "yir", "pixelrouter", "martllm", "imagineart"])
 @pytest.mark.parametrize("match", [True, False])
 def test_modelflare_batch_allocates_each_paid_clip_before_reuse(render_batch, match, source):
     sources = {"first.mp4": ("kite", 5), "second.mp4": ("waves", 5)}

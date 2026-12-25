@@ -3,15 +3,41 @@
 import hashlib
 import math
 import tempfile
+import time
 from pathlib import Path
 from urllib.parse import urljoin, urlsplit
+
+import requests
+from loguru import logger
 
 from app.services import generation_progress, material_upload
 
 MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
+DOWNLOAD_ATTEMPTS = 3
+RETRY_BASE_SECONDS = 1.0
+_TRANSIENT_STATUSES = {408, 429, 500, 502, 503, 504}
 
 
 def download_content(request, *, provider, task_id, url, headers, output_dir):
+    """下载已付费生成的视频。网络抖动时只重试下载，不重新下单。"""
+    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+        try:
+            return _download_once(
+                request, provider=provider, task_id=task_id,
+                url=url, headers=headers, output_dir=output_dir,
+            )
+        except requests.RequestException as exc:
+            if attempt == DOWNLOAD_ATTEMPTS:
+                raise
+            # 异常文本可能包含签名地址，日志只记录类型。
+            logger.warning(
+                f"paid video download interrupted, retrying: provider={provider}, "
+                f"attempt={attempt}/{DOWNLOAD_ATTEMPTS}, error={type(exc).__name__}"
+            )
+            time.sleep(RETRY_BASE_SECONDS * attempt)
+
+
+def _download_once(request, *, provider, task_id, url, headers, output_dir):
     """仅向原始 content 端点发送 Key；重定向到对象存储后不携带凭据。"""
     generation_progress.downloading()
     response = None
@@ -39,6 +65,8 @@ def download_content(request, *, provider, task_id, url, headers, output_dir):
             url = next_url
         else:
             raise ValueError("Too many video download redirects")
+        if response.status_code in _TRANSIENT_STATUSES:
+            raise requests.HTTPError(f"Video download failed: HTTP {response.status_code}")
         if response.status_code != 200:
             raise ValueError(f"Video download failed: HTTP {response.status_code}")
         Path(output_dir).mkdir(parents=True, exist_ok=True)

@@ -35,6 +35,7 @@ FIELDS = {
     "useapi": ("ai_video", "useapi_api_token_input"),
     "yir": ("ai_video", "yir_api_key_input"),
     "pixelrouter": ("ai_video", "pixelrouter_api_key_input"),
+    "martllm": ("ai_video", "martllm_api_key_input"),
     "imagineart": ("ai_video", "imagineart_api_key_input"),
     "openai_image": ("ai_image", "openai_image_base_url_input"),
     "codex_image": ("ai_image", "codex_image_timeout_input"),

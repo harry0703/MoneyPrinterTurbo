@@ -134,6 +134,7 @@ def initialize_creation_session(locales, *, recover_cross_posts):
         "useapi_music_confirm_charge": False,
         "yir_confirm_charge": False,
         "pixelrouter_confirm_charge": False,
+        "martllm_confirm_charge": False,
         "imagineart_confirm_charge": False,
         # AI 视频按素材段计费，默认只生成一段，用户确认效果后再主动增加数量。
         "loomloom_video_scene_count": _saved_ui_number(

@@ -23,18 +23,20 @@ def test_registry_preserves_existing_sources_and_ui_order():
         "ai_video": (
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
             "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed", "muapi", "useapi", "yir",
-            "pixelrouter", "imagineart",
+            "pixelrouter", "martllm", "imagineart",
         ),
         "ai_image": ("openai_image", "codex_image", "useapi_image", "clipcloud_image"),
         "local": ("local",),
     }
-    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 23
+    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 24
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
     assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
     assert MATERIAL_DOWNLOAD_SOURCES == SUPPORTED_VIDEO_SOURCES - {"local", "loomloom"}
     labels = material_provider_labels(lambda _: "")
     assert set(labels) == SUPPORTED_VIDEO_SOURCES
     assert len(set(labels.values())) == len(labels)
+    # 任务进度只有服务商 ID，不能把所有历史任务都显示为 MiniMax H3。
+    assert labels["jalapeno"] == "Jalapeno Cloud"
     assert labels["useapi"] == "useapi.net AI Video"
     assert labels["useapi_image"] == "useapi.net AI Image"
     assert labels["openai_image"] == "OpenAI-compatible Image API"
@@ -73,6 +75,7 @@ DOWNLOAD_HANDLERS = {
     "hiapi": "_download_paid_content_on_demand",
     "yir": "_download_paid_content_on_demand",
     "pixelrouter": "_download_paid_content_on_demand",
+    "martllm": "_download_paid_content_on_demand",
     "imagineart": "_download_paid_content_on_demand",
     "openai_image": "_download_videos_openai_image_on_demand",
     "codex_image": "_download_videos_openai_image_on_demand",
@@ -104,6 +107,7 @@ def test_registered_material_source_dispatches_only_to_its_handler(source):
         stack.enter_context(patch.object(material.modelflare_video, "video_settings", return_value=object()))
         stack.enter_context(patch.object(material.yir_video, "video_settings", return_value=object()))
         stack.enter_context(patch.object(material.pixelrouter_video, "video_settings", return_value=object()))
+        stack.enter_context(patch.object(material.martllm_video, "video_settings", return_value=object()))
         stack.enter_context(patch.object(material.imagineart_video, "video_settings", return_value=object()))
         stack.enter_context(patch.object(material.image, "log_clipcloud_price"))
         result = material.download_videos(
@@ -125,7 +129,7 @@ def test_registered_material_source_dispatches_only_to_its_handler(source):
         assert handler.call_args.kwargs["image_generator"] is getattr(
             material.image, "generate_images_" + source.removesuffix("_image")
         )
-    if source in {"infistar", "modelflare", "hiapi", "yir", "pixelrouter", "imagineart"}:
+    if source in {"infistar", "modelflare", "hiapi", "yir", "pixelrouter", "martllm", "imagineart"}:
         module = getattr(material, source + "_video")
         generator = handler.call_args.kwargs["generate_video"]
         assert getattr(generator, "func", generator) is module.generate_video

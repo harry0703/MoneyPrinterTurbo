@@ -50,3 +50,5 @@ def test_selector_covers_every_registered_provider_in_registry_order():
         for label, category in expected
     ]
     assert len([provider for _, providers in groups for provider in providers]) == len(ids)
+    official = dict(groups)["Provider Official"]
+    assert official[official.index("gemini") + 1] == "shengsuanyun"

@@ -395,6 +395,17 @@ def generate_script(
         f"has_custom_system_prompt={bool(custom_system_prompt.strip())}"
     )
 
+    # A prompt that shows a pause tag, such as "[pause: 2s]", asks for them in the script.
+    keep_pause_tags = utils.has_pause_tags(
+        f"{video_script_prompt}\n{custom_system_prompt}"
+    )
+
+    def remove_bracket_group(match):
+        group = match.group()
+        if keep_pause_tags and utils.PAUSE_TAG_PATTERN.fullmatch(group):
+            return group
+        return ""
+
     def format_response(response):
         # Clean the script
         # Remove emphasis and heading markers without changing inline names
@@ -417,8 +428,8 @@ def generate_script(
         # Remove markdown syntax.  Use non-greedy .*? so each bracket/paren
         # group is removed independently; the greedy form would eat all text
         # between the first opener and the last closer on the same line.
-        response = re.sub(r"\[.*?\]", "", response)
-        response = re.sub(r"\(.*?\)", "", response)
+        response = re.sub(r"\[.*?\]", remove_bracket_group, response)
+        response = re.sub(r"\(.*?\)", remove_bracket_group, response)
 
         # Split the script into paragraphs
         paragraphs = response.split("\n\n")
@@ -736,9 +747,8 @@ def _social_language_instruction(language: str | None) -> str:
 
 def _clamp_text(text, max_length: int) -> str:
     value = ("" if text is None else str(text)).strip()
-    if max_length and len(value) > max_length:
-        return value[:max_length].rstrip()
-    return value
+    # The text is published as it is, so it must not end inside a word.
+    return utils.cut_at_word(value, max_length) if max_length else value
 
 
 def _normalize_hashtags(raw, count: int) -> List[str]:
@@ -866,10 +876,15 @@ def _parse_social_metadata(response: str, platform: str) -> dict:
 # ("No. 1", "Mr. Smith", "Fig. 3"). "My score is 42." and "option A." still end
 # the sentence. "2.0" has no space after the dot and never reaches this check.
 _SOCIAL_TITLE_ABBREVIATIONS = frozenset(
-    {"no", "fig", "vol", "mr", "mrs", "ms", "dr", "st", "prof", "jr", "sr"}
+    {
+        *("no", "fig", "vol", "mr", "mrs", "ms", "dr", "st", "prof", "jr", "sr"),
+        # Portuguese and Spanish titles: "a Dra. Ana", "la Srta. López", "Sto. Antônio".
+        *("srs", "sres", "sra", "sras", "srta", "srtas", "dra", "dras"),
+        *("profa", "profas", "sta", "sto", "dña"),
+    }
 )
 _SOCIAL_TITLE_BREAK = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])\s*")
-_SOCIAL_TITLE_TOKEN = re.compile(r"[A-Za-z]+$|[0-9]+$")
+_SOCIAL_TITLE_TOKEN = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]+$|[0-9]+$")
 
 
 def _first_social_title_sentence(script: str) -> str:

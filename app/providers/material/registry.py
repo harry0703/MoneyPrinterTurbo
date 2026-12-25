@@ -37,6 +37,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("useapi", "ai_video", "useapi.net AI Video", label_key="useapi.net AI Video"),
     MaterialProviderSpec("yir", "ai_video", "Yir AI Video", label_key="Yir AI Video"),
     MaterialProviderSpec("pixelrouter", "ai_video", "Pixel Router AI Video", label_key="Pixel Router AI Video"),
+    MaterialProviderSpec("martllm", "ai_video", "MartLLM AI Video", label_key="MartLLM AI Video"),
     MaterialProviderSpec(
         "imagineart", "ai_video", "ImagineArt AI Video", label_key="ImagineArt AI Video",
     ),
