@@ -317,8 +317,11 @@ _ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IG
 # Abbreviations that can end a sentence, as in "She moved to the U.S. He stayed." and
 # "We open at 9 a.m. Come early." Before a lowercase word they cannot end one:
 # "The U.S. economy grew", "9 a.m. sharp" and "pens, etc. and notebooks" are one sentence.
+# So are "A.I. is here" and "a Ph.D. in physics": letters with dots between them are
+# always an abbreviation.
 _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
-    r"(?<![\w.])(?:etc|a\.m|p\.m|U\.S|U\.K|U\.N|E\.U)$", re.IGNORECASE
+    r"(?<![\w.])(?:(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}|etc|approx|Inc|Ltd|Corp|Co|Jr|Sr)$",
+    re.IGNORECASE,
 )
 # Abbreviations that stand before a number, as in "the No. 1 seller", "Fig. 3",
 # "Vol. 2", "pp. 10" and the date "Jan. 5, 2026". They only count before a
