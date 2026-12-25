@@ -21,6 +21,7 @@ from app.utils import utils
         ("Iss Obst, z.\u00a0B. Äpfel.", ["Iss Obst", "z.\u00a0B. Äpfel"]),
         ("Er kommt bald, d. h. am Montag.", ["Er kommt bald", "d. h. am Montag"]),
         ("Das kostet ca. 50 Euro.", ["Das kostet ca. 50 Euro"]),
+        ("Nimm 2 ca. 50 cm lange Stäbe.", ["Nimm 2 ca. 50 cm lange Stäbe"]),
         ("Platz Nr. 5 ist frei.", ["Platz Nr. 5 ist frei"]),
         ("Am 3. Oktober 1990. Und dann?", ["Am 3. Oktober 1990", "Und dann"]),
         ("Am Montag, 3. März.", ["Am Montag", "3. März"]),
@@ -39,7 +40,10 @@ def test_script_split_keeps_german_abbreviations_and_ordinals_in_one_line(script
         ("I am 5. August was hot.", ["I am 5", "August was hot"]),
         ("Das war 1900. Jahrhunderte vergingen.", ["Das war 1900", "Jahrhunderte vergingen"]),
         ("Er rief die Nr. Fünf Leute kamen.", ["Er rief die Nr", "Fünf Leute kamen"]),
-        # In Vietnamese "ca" is a case, and can end the sentence.
+        ("i am 5. August was hot.", ["i am 5", "August was hot"]),
+        # In Vietnamese "ca" is a case or a song, and can end the sentence.
+        ("Hôm nay có hai ca. 20 người khỏi.", ["Hôm nay có hai ca", "20 người khỏi"]),
+        ("Bà hát dân ca. 20 năm sau bà vẫn hát.", ["Bà hát dân ca", "20 năm sau bà vẫn hát"]),
         ("Có 5 ca. 20 người khỏi.", ["Có 5 ca", "20 người khỏi"]),
         ("3. 2. 1. Los!", ["3", "2", "1", "Los"]),
     ],
@@ -130,6 +134,7 @@ def test_a_voice_without_word_times_gives_a_german_date_one_subtitle(tmp_path):
         ("Iss Obst, z. B. Äpfel. Es hilft.", "Iss Obst, z. B. Äpfel."),
         ("Das kostet ca. 50 Euro. Mehr nicht.", "Das kostet ca. 50 Euro."),
         ("Er wurde 18. Mai war sein Monat.", "Er wurde 18."),
+        ("Hôm nay có hai ca. 20 người khỏi.", "Hôm nay có hai ca."),
     ],
 )
 def test_fallback_social_title_keeps_german_abbreviations_and_ordinals(script, title):
