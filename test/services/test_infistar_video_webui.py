@@ -65,7 +65,7 @@ def test_infistar_video_models_specs_and_billing_confirmation(language):
         assert providers == [
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
             "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed",
-            "muapi", "useapi", "yir", "pixelrouter", "imagineart", "studiorouter",
+            "muapi", "useapi", "yir", "pixelrouter", "martllm", "imagineart", "studiorouter",
         ]
         assert app.session_state["settings_material_providers"]["ai_video"] == "infistar"
         assert not any(item.key in {
