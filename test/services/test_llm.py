@@ -33,6 +33,7 @@ from app.providers.llm.transport import (
     sanitize_error_message,
 )
 from app.services import llm
+from app.utils import utils
 
 RUN_INTEGRATION_TESTS = os.environ.get("MPT_RUN_INTEGRATION_TESTS", "").lower() in {
     "1",
@@ -257,6 +258,39 @@ class TestScriptPromptOptions(unittest.TestCase):
         self.assertNotIn(")", result)
         self.assertIn("A beautiful day at the", result)
         self.assertIn("10% of your income", result)
+
+    def test_generate_script_keeps_the_pause_tags_a_prompt_asks_for(self):
+        """Edge TTS turns tags such as [pause: 2s] into silence, so they must survive."""
+        response = "[Scene: Beach] Welcome. [pause: 2s] Let's begin (softly). (pause: 1s)"
+        prompts = (
+            {"video_script_prompt": "Put [pause: 2s] after the greeting."},
+            {"custom_system_prompt": "Write narration with tags like [silence: 1s]."},
+        )
+        for prompt in prompts:
+            with (
+                self.subTest(prompt=prompt),
+                patch.object(llm, "_generate_response", return_value=response),
+            ):
+                result = llm.generate_script("Tea", **prompt)
+
+            self.assertEqual(
+                utils.parse_script_with_pauses(result),
+                [
+                    ("speech", "Welcome."),
+                    ("pause", 2.0),
+                    ("speech", "Let's begin ."),
+                    ("pause", 1.0),
+                ],
+            )
+
+    def test_generate_script_removes_pause_tags_no_prompt_asks_for(self):
+        """A model can also write "[pause]" as a stage direction of its own."""
+        with patch.object(
+            llm, "_generate_response", return_value="Welcome. [pause] Let's begin."
+        ):
+            result = llm.generate_script("Tea", video_script_prompt="Keep it calm.")
+
+        self.assertEqual(result, "Welcome.  Let's begin.")
 
     def test_generate_terms_can_request_script_ordered_keywords(self):
         """

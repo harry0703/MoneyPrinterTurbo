@@ -395,6 +395,17 @@ def generate_script(
         f"has_custom_system_prompt={bool(custom_system_prompt.strip())}"
     )
 
+    # A prompt that shows a pause tag, such as "[pause: 2s]", asks for them in the script.
+    keep_pause_tags = utils.has_pause_tags(
+        f"{video_script_prompt}\n{custom_system_prompt}"
+    )
+
+    def remove_bracket_group(match):
+        group = match.group()
+        if keep_pause_tags and utils.PAUSE_TAG_PATTERN.fullmatch(group):
+            return group
+        return ""
+
     def format_response(response):
         # Clean the script
         # Remove emphasis and heading markers without changing inline names
@@ -417,8 +428,8 @@ def generate_script(
         # Remove markdown syntax.  Use non-greedy .*? so each bracket/paren
         # group is removed independently; the greedy form would eat all text
         # between the first opener and the last closer on the same line.
-        response = re.sub(r"\[.*?\]", "", response)
-        response = re.sub(r"\(.*?\)", "", response)
+        response = re.sub(r"\[.*?\]", remove_bracket_group, response)
+        response = re.sub(r"\(.*?\)", remove_bracket_group, response)
 
         # Split the script into paragraphs
         paragraphs = response.split("\n\n")
