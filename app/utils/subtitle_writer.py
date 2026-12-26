@@ -33,9 +33,11 @@ def has_subtitle_cue(content) -> bool:
     valid empty result.
     """
     timestamp = r"[0-9]{2,}:[0-5][0-9]:[0-5][0-9],[0-9]{3}"
+    header = re.compile(rf"\s*{timestamp}\s+-->\s+{timestamp}(?:\s+.*)?\s*")
+    lines = str(content or "").splitlines()
     return any(
-        re.fullmatch(rf"\s*{timestamp}\s+-->\s+{timestamp}(?:\s+.*)?\s*", line)
-        for line in str(content or "").splitlines()
+        header.fullmatch(line) and lines[index + 1].strip()
+        for index, line in enumerate(lines[:-1])
     )
 
 

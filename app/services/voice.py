@@ -17,7 +17,7 @@ from loguru import logger
 from moviepy.audio.io.AudioFileClip import AudioFileClip
 
 from app.config import config
-from app.providers.tts import azure, elevenlabs, fish_audio, gemini, mimo, minimax, self_hosted, siliconflow, useapi, voxcpm
+from app.providers.tts import aniwaffle, azure, elevenlabs, fish_audio, gemini, mimo, minimax, self_hosted, siliconflow, useapi, voxcpm
 from app.providers.tts.audio import (
     ensure_file_path_exists,
     ensure_legacy_submaker_fields,
@@ -232,6 +232,7 @@ SYNTHESIZERS = {
     "elevenlabs": elevenlabs.synthesize,
     "fish_audio": fish_audio.synthesize,
     "voxcpm": voxcpm.synthesize,
+    "aniwaffle": aniwaffle.synthesize,
     "useapi-kling": useapi.synthesize_kling,
     "useapi-vids": useapi.synthesize_vids,
     "useapi-minimax": useapi.synthesize_minimax,
@@ -360,11 +361,11 @@ def apply_audio_volume(audio_file: str, output_file: str, volume: float) -> bool
     ]
     return _publish_tts_ffmpeg_output(command, output_file, "audio export volume")
 
-def _concat_audio_files(audio_files: list[str], output_file: str) -> bool:
+def _concat_audio_files(audio_files: list[str], output_file: str, *, channels: int = 1) -> bool:
     """
     使用 PCM 解码与统一重编码合并多个音频分段。
 
-    将所有输入分段统一转换为标准 PCM (24000Hz 16-bit mono) 样本进行无缝拼接，
+    将所有输入分段统一转换为标准 PCM (24000Hz 16-bit，默认单声道) 样本进行无缝拼接，
     最后一次性编码为目标文件（如 MP3），彻底解决因每个 MP3 片段编码器延迟与填充（delay/padding）
     累积而导致的音画不同步及字幕漂移问题。
     """
@@ -383,18 +384,20 @@ def _concat_audio_files(audio_files: list[str], output_file: str) -> bool:
         temp_combined_wav = os.path.join(concat_temp, "combined_master.wav")
         combined_frames = 0
         with wave.open(temp_combined_wav, "wb") as combined_wave:
-            combined_wave.setnchannels(1)
+            combined_wave.setnchannels(channels)
             combined_wave.setsampwidth(2)
             combined_wave.setframerate(target_sample_rate)
+
+            frame_bytes = 2 * channels
 
             def append_pcm(reader):
                 nonlocal combined_frames
                 chunk_frames = 0
                 while chunk := reader.readframes(8192):
-                    if len(chunk) % 2:
+                    if len(chunk) % frame_bytes:
                         raise ValueError("incomplete PCM sample in narration chunk")
                     combined_wave.writeframesraw(chunk)
-                    chunk_frames += len(chunk) // 2
+                    chunk_frames += len(chunk) // frame_bytes
                 if not chunk_frames or chunk_frames != reader.getnframes():
                     raise ValueError("empty or truncated narration chunk")
                 combined_frames += chunk_frames
@@ -404,14 +407,14 @@ def _concat_audio_files(audio_files: list[str], output_file: str) -> bool:
                     logger.error(f"narration chunk is missing or empty: {f}")
                     return False
 
-                # 检查是否已经是 24000Hz 16-bit mono WAV
+                # 检查是否已经是目标格式的 PCM WAV
                 is_valid_pcm_wav = False
                 if f.lower().endswith(".wav"):
                     try:
                         with wave.open(f, "rb") as wf:
                             if (
                                 wf.getframerate() == target_sample_rate
-                                and wf.getnchannels() == 1
+                                and wf.getnchannels() == channels
                                 and wf.getsampwidth() == 2
                             ):
                                 is_valid_pcm_wav = True
@@ -423,7 +426,7 @@ def _concat_audio_files(audio_files: list[str], output_file: str) -> bool:
                         is_valid_pcm_wav = False
 
                 if not is_valid_pcm_wav:
-                    # 使用 FFmpeg 将输入文件解码为 24000Hz 16-bit mono PCM WAV
+                    # 使用 FFmpeg 将输入文件解码为目标格式的 PCM WAV
                     pcm_wav = os.path.join(concat_temp, f"chunk_{idx}.wav")
                     cmd = [
                         ffmpeg_binary,
@@ -435,7 +438,7 @@ def _concat_audio_files(audio_files: list[str], output_file: str) -> bool:
                         f,
                         "-vn",
                         "-ac",
-                        "1",
+                        str(channels),
                         "-ar",
                         str(target_sample_rate),
                         "-codec:a",
@@ -1127,7 +1130,7 @@ def _get_decoded_audio_duration(audio_file: str) -> float:
     """Return how long an audio file is when FFmpeg decodes all of it, or 0."""
     result = _run_tts_ffmpeg(
         [utils.get_ffmpeg_binary(), "-nostdin", "-i", audio_file, "-vn", "-f", "null", "-"],
-        "custom audio length check",
+        "audio length check",
     )
     if result is None or result.returncode != 0:
         return 0.0
@@ -1147,7 +1150,8 @@ def ensure_stored_duration(audio_file: str, output_file: str) -> str:
     several files. FFmpeg then estimates the length from the bit rate at the start,
     and MoviePy plays the file only up to that estimate: a 38 second voiceover lost
     its last 4 seconds. For a voiceover that starts with silence the estimate is
-    too long, and the video went on after its end.
+    too long, and the video went on after its end. Background music is looped by
+    this length, so it got gaps of silence.
     """
     decoded_duration = _get_decoded_audio_duration(audio_file)
     if not decoded_duration:
@@ -1157,7 +1161,7 @@ def ensure_stored_duration(audio_file: str, output_file: str) -> str:
         return audio_file
 
     logger.info(
-        "the length of the custom audio is only an estimate, using a decoded copy: "
+        "the length of the audio file is only an estimate, using a decoded copy: "
         f"estimated={stored_duration:.2f}s, decoded={decoded_duration:.2f}s, "
         f"file={output_file}"
     )
@@ -1165,6 +1169,6 @@ def ensure_stored_duration(audio_file: str, output_file: str) -> str:
         utils.get_ffmpeg_binary(), "-nostdin", "-v", "error", "-y",
         "-i", audio_file, "-vn", "-codec:a", "pcm_s16le",
     ]
-    if not _publish_tts_ffmpeg_output(command, output_file, "custom audio decode"):
+    if not _publish_tts_ffmpeg_output(command, output_file, "audio decode"):
         return audio_file
     return output_file

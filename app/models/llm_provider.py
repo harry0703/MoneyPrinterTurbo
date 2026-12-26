@@ -20,6 +20,7 @@ from app.providers.llm.definitions import (
     minimax,
     mimo,
     hiapi,
+    hotapi,
     a6api,
     apixo,
     apinebula,
@@ -69,6 +70,7 @@ from app.providers.llm.definitions import (
     bullmodel,
     scenepond,
     haryai,
+    xindu,
     ollama,
     rapid_mlx,
     claude_code,
@@ -93,6 +95,7 @@ _FEATURED_GATEWAYS = (
     modelflare.PROVIDER,
     jalapeno.PROVIDER,
     hiapi.PROVIDER,
+    hotapi.PROVIDER,
     api88.PROVIDER,
     a6api.PROVIDER,
 )
@@ -165,6 +168,7 @@ _PROVIDER_ENTRIES = (
     (bullmodel.PROVIDER, "gateway"),
     (scenepond.PROVIDER, "gateway"),
     (haryai.PROVIDER, "gateway"),
+    (xindu.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (rapid_mlx.PROVIDER, "local"),

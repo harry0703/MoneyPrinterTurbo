@@ -940,7 +940,7 @@ def test_uncapped_task_summary_includes_older_runtime_and_history_records(monkey
     scan_history.assert_not_called()
 
 
-@pytest.mark.parametrize("section", ["kokoro", "minimax_tts", "fish_audio", "voxcpm"])
+@pytest.mark.parametrize("section", ["kokoro", "minimax_tts", "fish_audio", "voxcpm", "aniwaffle"])
 def test_submission_signature_includes_registered_tts_sections(section):
     settings = getattr(webui_task.config, section)
     params = VideoParams(video_subject="fixture")

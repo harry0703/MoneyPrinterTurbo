@@ -10,7 +10,7 @@ import streamlit as st
 from loguru import logger
 
 from app.config import config
-from app.providers.tts import fish_audio, minimax
+from app.providers.tts import aniwaffle, fish_audio, minimax
 from app.services import useapi_audio, voice
 from app.utils import utils
 from webui.core.settings import credential_signature
@@ -75,6 +75,9 @@ def get_voice_preview_sample(voice_name: str, *, locales, tr) -> str:
             sample = locales.get(code, {}).get("Translation", {}).get("Voice Example")
             if sample:
                 return sample
+    # Aniwaffle voices speak English and Japanese, and no WebUI language is Japanese.
+    if voice.infer_tts_provider(voice_name) == "aniwaffle":
+        return locales.get("en", {}).get("Translation", {}).get("Voice Example") or tr("Voice Example")
     return tr("Voice Example")
 
 
@@ -134,6 +137,11 @@ def get_voice_preview_provider_signature(tts_server: str) -> dict:
         return {
             "model_id": config.fish_audio.get("model", ""),
             "credential": credential_signature(fish_audio.get_fish_audio_api_key()),
+        }
+    if tts_server == "aniwaffle":
+        return {
+            "model_id": config.aniwaffle.get("model_id", ""),
+            "credential": credential_signature(aniwaffle.get_aniwaffle_api_key()),
         }
     if tts_server == "minimax-tts":
         return {
