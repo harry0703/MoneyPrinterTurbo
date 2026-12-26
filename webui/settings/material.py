@@ -55,6 +55,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
         ),
         "infistar": ("Infistar Video Key Help",),
         "hiapi": ("HiAPI Video Key Help",),
+        "hotapi": ("HotAPI Video Key Help",),
         "jalapeno": ("Jalapeno Cloud Video Help", "Jalapeno Cloud Video Base URL Help"),
         "wavespeed": ("WaveSpeed AI Video Help",),
         "muapi": ("MuAPI AI Video Help", "MuAPI API Key Help"),

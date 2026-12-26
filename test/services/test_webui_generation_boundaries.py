@@ -19,7 +19,7 @@ def settings(monkeypatch):
     monkeypatch.setattr(admission.config, "app", values)
     monkeypatch.setattr(admission.config, "snapshot_config_with_pending", lambda _: dict(values))
     for key in (
-        "JALAPENO_VIDEO_API_KEY", "INFISTAR_VIDEO_API_KEY", "HIAPI_VIDEO_API_KEY",
+        "JALAPENO_VIDEO_API_KEY", "INFISTAR_VIDEO_API_KEY", "HIAPI_VIDEO_API_KEY", "HOTAPI_VIDEO_API_KEY",
         "MODELFLARE_VIDEO_API_KEY", "VOLCENGINE_ARK_API_KEY", "METASO_MINIMAX_API_KEY",
         "MUAPI_API_KEY", "OFOX_API_KEY", "USEAPI_TOKEN",
     ):
@@ -176,6 +176,8 @@ def test_aigei_does_not_accept_consent_from_a_different_key(settings):
      "Confirm Infistar Charge Required", "infistar_charge_scope", "infistar_charge_signature"),
     ("hiapi", "hiapi_video_api_key", "HiAPI video generation requires an API key",
      "Confirm HiAPI Charge Required", "hiapi_charge_scope", "hiapi_video_settings"),
+    ("hotapi", "hotapi_video_api_key", "HotAPI video generation requires an API key",
+     "Confirm HotAPI Charge Required", "hotapi_charge_scope", "hotapi_video_settings"),
     ("modelflare", "modelflare_video_api_key", "Modelflare video requires an API key",
      "Confirm Modelflare Charge Required", "modelflare_charge_scope", "modelflare_charge_signature"),
 ])
@@ -193,6 +195,9 @@ def test_scoped_video_consent_does_not_carry_to_a_different_task_or_account(
     elif source == "infistar":
         parsed = admission.infistar_video.charge_signature(values)
         state[scope_key] = admission.infistar_charge_scope(parsed, params)
+    elif source == "hotapi":
+        parsed = admission.hotapi_video.video_settings(values)
+        state[scope_key] = admission.material_charge_scope(parsed.charge_signature(), params, "none", None)
     elif source == "hiapi":
         parsed = admission.hiapi_video.video_settings(values)
         state[scope_key] = admission.hiapi_charge_scope(parsed, params)

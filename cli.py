@@ -451,6 +451,10 @@ Batch manifests:
         help="confirm paid HiAPI video generation for materials or video output",
     )
     material_group.add_argument(
+        "--confirm-hotapi-charge", action="store_true",
+        help="confirm paid HotAPI video generation for materials or video output",
+    )
+    material_group.add_argument(
         "--confirm-ofox-charge",
         action="store_true",
         help=(
@@ -945,6 +949,9 @@ Batch manifests:
     if (not args.batch_file and args.video_source == "hiapi"
             and stage_requires_materials and not args.confirm_hiapi_charge):
         parser.error("--confirm-hiapi-charge is required with --video-source hiapi")
+    if (not args.batch_file and args.video_source == "hotapi"
+            and stage_requires_materials and not args.confirm_hotapi_charge):
+        parser.error("--confirm-hotapi-charge is required with --video-source hotapi")
     if (not args.batch_file and args.video_source == "jalapeno"
             and stage_requires_materials and not args.confirm_jalapeno_charge):
         parser.error("--confirm-jalapeno-charge is required with --video-source jalapeno")
@@ -1360,6 +1367,7 @@ def _validate_batch_task_params(
     martllm_charge_confirmed: bool = False,
     imagineart_charge_confirmed: bool = False,
     hiapi_charge_confirmed: bool = False,
+    hotapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
     useapi_charge_confirmed: bool = False,
     clipcloud_charge_confirmed: bool = False,
@@ -1489,6 +1497,9 @@ def _validate_batch_task_params(
     if (params.video_source == "hiapi" and stop_at in {"materials", "video"}
             and not hiapi_charge_confirmed):
         raise ValueError("--confirm-hiapi-charge is required for HiAPI video generation")
+    if (params.video_source == "hotapi" and stop_at in {"materials", "video"}
+            and not hotapi_charge_confirmed):
+        raise ValueError("--confirm-hotapi-charge is required for HotAPI video generation")
     if (params.video_source == "jalapeno" and stop_at in {"materials", "video"}
             and not jalapeno_charge_confirmed):
         raise ValueError("--confirm-jalapeno-charge is required for Jalapeno Cloud video generation")
@@ -1625,6 +1636,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 martllm_charge_confirmed=args.confirm_martllm_charge,
                 imagineart_charge_confirmed=args.confirm_imagineart_charge,
                 hiapi_charge_confirmed=args.confirm_hiapi_charge,
+                hotapi_charge_confirmed=args.confirm_hotapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,
                 useapi_charge_confirmed=args.confirm_useapi_charge,
                 clipcloud_charge_confirmed=args.confirm_clipcloud_charge,
