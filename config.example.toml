@@ -978,6 +978,13 @@ rapid_mlx_api_key = ""
 rapid_mlx_base_url = ""
 rapid_mlx_model_name = ""
 
+# dory2-metal, a local server for NVIDIA's Dory2.0-4B on Apple Silicon Macs.
+# Start it with `dory serve`; base_url defaults to http://127.0.0.1:8427/v1 and model_name to dory2-4b.
+# dory2-4b-k1 to dory2-4b-k4 run the model's middle layers one to four times: k1 is the fastest, k4 the most careful.
+dory2_metal_api_key = ""
+dory2_metal_base_url = ""
+dory2_metal_model_name = ""
+
 # Claude Code (Claude Pro / Max / Team subscription).
 # Uses the locally installed, logged-in `claude` CLI in headless mode instead of
 # an API key, so no Anthropic API credit is needed. Requirements:
