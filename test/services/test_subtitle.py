@@ -510,6 +510,23 @@ class TestSubtitleService(unittest.TestCase):
                 ],
             )
 
+    def test_correct_preserves_position_fields_on_both_parts_of_a_split_cue(self):
+        position = " X1:40 X2:240 Y1:20 Y2:60"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text(
+                f"1\n00:00:00,000 --> 00:00:02,200{position}\nHello world\n\n",
+                encoding="utf-8",
+            )
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, f"00:00:00,000 --> 00:00:01,000{position}", "Hello"),
+                    (2, f"00:00:01,000 --> 00:00:02,200{position}", "World"),
+                ],
+            )
+
     def test_correct_removes_transcription_after_script_ends(self):
         """Whisper's trailing hallucinations must not appear as final captions."""
         original_srt = (

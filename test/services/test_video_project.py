@@ -367,6 +367,38 @@ def test_settings_validation(settings):
         RenderSettings.parse(settings)
 
 
+@pytest.mark.parametrize("with_bom", ["manifest", "preset"])
+def test_revise_reads_utf8_bom_in_user_json(tmp_path, monkeypatch, with_bom):
+    monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
+    (tmp_path / "clip.mp4").write_bytes(b"local fixture")
+    manifest = tmp_path / "manifest.json"
+    preset = tmp_path / "preset.json"
+    request = {
+        "project_id": "demo",
+        "scenes": [{"id": "opening", "footage": "clip.mp4"}],
+    }
+    manifest.write_text(
+        json.dumps(request), encoding="utf-8-sig" if with_bom == "manifest" else "utf-8"
+    )
+    preset.write_text(
+        '{"fps": 24}', encoding="utf-8-sig" if with_bom == "preset" else "utf-8"
+    )
+    project = tmp_path / "project"
+    assert main(["--project", str(project), "revise", str(manifest), "--preset", str(preset)]) == 0
+    revision = VideoProject(project).revision()
+    assert revision["project_id"] == "demo"
+    assert revision["settings"]["fps"] == 24
+
+
+def test_assembly_in_project_path_with_hash(native):
+    _, request, _, root = native
+    project = VideoProject(root / "take #2")
+    project.create_revision(request, relative_to=root)
+    output = project.render()["export"]["path"]
+    assert _pixel(output, 0.2)[0] > 200
+    assert _pixel(output, 0.9)[2] > 200
+
+
 def test_cli_presets_compare_and_path_validation(native, capsys):
     project, request, before, root = native
     manifest = root / "input.json"

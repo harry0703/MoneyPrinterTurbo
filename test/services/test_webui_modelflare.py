@@ -7,9 +7,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
-from app.services import (
-    hiapi_video, imagineart_video, martllm_video, modelflare_video, pixelrouter_video, studiorouter_video, yir_video,
-)
+from app.services import hiapi_video, hotapi_video, imagineart_video, loopling_video, martllm_video, material_billing, modelflare_video, pixelrouter_video, studiorouter_video, yir_video
 
 WEBUI = Path(__file__).resolve().parents[2] / "webui" / "Main.py"
 
@@ -26,10 +24,12 @@ def _widget_by_key(elements, key):
     [
         ("modelflare", modelflare_video, "kling-3.0-turbo", 5),
         ("hiapi", hiapi_video, "ltx-2.5-fast/text-to-video", 4),
+        ("hotapi", hotapi_video, "seedance-2.6-flash-spicy/text-to-video", 4),
         ("yir", yir_video, "minimax/minimax-h3", 6),
         ("pixelrouter", pixelrouter_video, "bytedance/seedance-2-5", 5),
         ("martllm", martllm_video, "pixverse/pixverse-v6", 5),
         ("imagineart", imagineart_video, "kling-2.6-pro", 5),
+        ("loopling", loopling_video, "seedance-2.6", 5),
         ("studiorouter", studiorouter_video, "happywan", 5),
     ],
 )
@@ -39,7 +39,7 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
         "llm_provider": "openai",
         "video_source": "pexels",
         ("yir_api_key" if source == "yir"
-         else f"{source}_api_key" if source in {"imagineart", "studiorouter"}
+         else f"{source}_api_key" if source in {"imagineart", "loopling", "studiorouter"}
          else f"{source}_video_api_key"): "synthetic-webui-key",
         f"{source}_video_model": service.DEFAULT_MODEL,
     }
@@ -79,8 +79,10 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
         assert arguments["params"].video_source == source
         assert arguments["params"].video_clip_duration == seconds
         expected_settings = service.video_settings(settings)
-        if source == "hiapi":
-            assert arguments["hiapi_video_settings"] == expected_settings
+        if source in {"hiapi", "hotapi"}:
+            assert arguments[f"{source}_video_settings"] == expected_settings
+        elif source == "loopling":
+            assert arguments["material_charge_signature"] == material_billing.charge_signature(source, settings)
         else:
             assert arguments[f"{source}_charge_signature"] == expected_settings.charge_signature()
         assert "synthetic-webui-key" not in repr(arguments)

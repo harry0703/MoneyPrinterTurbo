@@ -41,7 +41,8 @@ def pipeline(tmp_path):
         calls["account_reads"].append(url)
         return calls["accounts"]
 
-    def concat(files, output):
+    def concat(files, output, *, channels):
+        assert channels == 1
         calls["concat"] = list(files)
         with open(output, "wb") as handle:
             handle.write(b"joined")

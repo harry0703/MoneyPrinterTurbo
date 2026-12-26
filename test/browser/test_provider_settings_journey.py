@@ -41,6 +41,8 @@ def webui(tmp_path, request):
         else:
             ui_config += "video_clip_duration = 5\n"
         ui_config += '[app]\nvideo_source = "wavespeed"\nwavespeed_api_keys = ["test-only"]\n'
+    elif mode == "paid_hotapi":
+        ui_config += '[app]\nvideo_source = "hotapi"\nhotapi_api_key = "test-only"\n'
     elif mode == "generation_progress":
         ui_config += "open_task_folder_on_completion = false\n"
     (home / "config.toml").write_text(ui_config, encoding="utf-8")
@@ -84,7 +86,7 @@ def webui(tmp_path, request):
             "patch('webui.features.tasks.actions._is_headless_server', return_value=True).start(); "
             + app
         )
-    elif mode in {"paid_wavespeed", "paid_wavespeed_boundary"}:
+    elif mode in {"paid_wavespeed", "paid_wavespeed_boundary", "paid_hotapi"}:
         app = (
             "from unittest.mock import patch; "
             "patch('webui.features.material.video_providers.estimate_voiceover_duration_range', "
@@ -206,6 +208,10 @@ def test_first_run_settings_and_voice_picker(webui, width):
         expect(settings).to_be_visible()
         expect(page.locator(".driver-overlay")).to_have_count(0)
         panel = settings.get_by_role("tabpanel", name=translations["LLM Settings Tab"])
+        panel.get_by_role("searchbox").fill("HotAPI")
+        panel.get_by_role("button", name="HotAPI", exact=True).click()
+        expect(panel.locator(".st-key-hotapi_api_key_input input")).to_have_attribute("type", "password")
+        expect(panel.locator(".st-key-hotapi_model_name_input input")).to_have_value("qwen3.8-27b-spicy")
         panel.get_by_role("searchbox").fill("DeepSeek")
         panel.get_by_role("button", name="DeepSeek", exact=False).first.click()
         expect(panel.get_by_text(translations["Model Name"], exact=False).first).to_be_visible()
@@ -245,6 +251,9 @@ def test_first_run_settings_and_voice_picker(webui, width):
         expect(image_model).to_have_attribute("placeholder", "gpt-image-2")
         expect(image_model).to_have_value("")
         material_groups.get_by_text(translations["AI Video"], exact=True).click()
+        materials.get_by_role("searchbox").fill("HotAPI")
+        materials.get_by_role("button", name="HotAPI", exact=True).click()
+        expect(materials.locator(".st-key-hotapi_video_api_key_input input")).to_have_attribute("type", "password")
         materials.get_by_role("searchbox").fill("OFox")
         materials.get_by_role("button", name="OFox", exact=False).first.click()
         expect(materials.locator(".st-key-ofox_api_key_input input")).to_have_attribute("type", "password")
@@ -328,12 +337,13 @@ def test_first_run_settings_and_voice_picker(webui, width):
         browser.close()
 
 
-@pytest.mark.parametrize(("webui", "initial_clips", "faster_clips"), [
-    (("en", "paid_wavespeed"), 2, 4),
+@pytest.mark.parametrize(("webui", "initial_clips", "faster_clips", "hotapi"), [
+    (("en", "paid_wavespeed"), 2, 4, False),
+    (("en", "paid_hotapi"), 2, 4, True),
     # 3 秒素材在 1.8 倍速下，6 段恰好覆盖 10 秒。
-    (("en", "paid_wavespeed_boundary"), 6, 7),
+    (("en", "paid_wavespeed_boundary"), 6, 7, False),
 ], indirect=["webui"])
-def test_paid_clip_speed_updates_estimate_and_invalidates_consent(webui, initial_clips, faster_clips):
+def test_paid_clip_speed_updates_estimate_and_invalidates_consent(webui, initial_clips, faster_clips, hotapi):
     url, _ = webui
     with playwright_api.sync_playwright() as playwright:
         browser = playwright.chromium.launch(
@@ -352,7 +362,9 @@ def test_paid_clip_speed_updates_estimate_and_invalidates_consent(webui, initial
         script = page.get_by_role("textbox", name="Video Script (Optional)", exact=True)
         script.fill("A synthetic script for an offline test.")
         script.press("Tab")
-        consent = page.get_by_role("checkbox", name="I understand WaveSpeed video generation is a paid service")
+        consent_label = ("I agree to pay for HotAPI video generation" if hotapi
+                         else "I understand WaveSpeed video generation is a paid service")
+        consent = page.get_by_role("checkbox", name=consent_label)
         expect(page.get_by_text(
             f"roughly {initial_clips}-{initial_clips} clip(s) will be generated", exact=False,
         )).to_be_visible()
@@ -365,8 +377,18 @@ def test_paid_clip_speed_updates_estimate_and_invalidates_consent(webui, initial
             f"roughly {faster_clips}-{faster_clips} clip(s) will be generated", exact=False,
         )).to_be_visible()
         expect(consent).not_to_be_checked()
+        if hotapi:
+            consent.press("Space")
+            expect(consent).to_be_checked()
+            keywords = page.get_by_role("textbox", name="Video Keywords (English, Optional)", exact=True)
+            keywords.fill("paper boat")
+            keywords.press("Tab")
+            expect(page.get_by_text("roughly 1-1 clip(s) will be generated", exact=False)).to_be_visible()
+            expect(consent).not_to_be_checked()
         page.get_by_role("button", name="Generate Video", exact=True).click()
-        expect(page.get_by_text("Please confirm the WaveSpeed video generation charge", exact=False)).to_be_visible()
+        required = ("Confirm the HotAPI generation charges" if hotapi
+                    else "Please confirm the WaveSpeed video generation charge")
+        expect(page.get_by_text(required, exact=False)).to_be_visible()
 
         browser.close()
 

@@ -16,7 +16,7 @@ from app.providers.tts.registry import TTS_CONFIG_SECTIONS
 from app.services import state as sm
 from app.services import task as tm
 from app.services import (
-    aigei, codex_image, hiapi_video, infistar_video, jalapeno_video,
+    aigei, codex_image, hiapi_video, hotapi_video, infistar_video, jalapeno_video,
     imagineart_video, material_billing, modelflare_video, pixelrouter_video, martllm_video,
     studiorouter_video, useapi_audio_billing, volcengine_seedance, yir_video,
 )
@@ -68,6 +68,7 @@ def _submission_signature(
     martllm_charge_signature=None,
     imagineart_charge_signature=None,
     studiorouter_charge_signature=None,
+    hotapi_video_settings=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -112,6 +113,8 @@ def _submission_signature(
         payload["modelflare_charge_signature"] = modelflare_charge_signature
     if hiapi_video_settings is not None:
         payload["hiapi_charge_signature"] = hiapi_video_settings.charge_signature()
+    if hotapi_video_settings is not None:
+        payload["hotapi_charge_signature"] = hotapi_video_settings.charge_signature()
     if yir_charge_signature is not None:
         payload["yir_charge_signature"] = yir_charge_signature
     if pixelrouter_charge_signature is not None:
@@ -174,6 +177,7 @@ def _run_generation(
     martllm_charge_signature: str | None = None,
     imagineart_charge_signature: str | None = None,
     studiorouter_charge_signature: str | None = None,
+    hotapi_video_settings: hotapi_video.VideoSettings | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -291,6 +295,8 @@ def _run_generation(
                    if jalapeno_video_endpoint is not None else {}),
                 **({"hiapi_video_settings": hiapi_video_settings}
                    if hiapi_video_settings is not None else {}),
+                **({"hotapi_video_settings": hotapi_video_settings}
+                   if hotapi_video_settings is not None else {}),
             )
     except Exception as exc:
         # tm.start 已负责把流水线异常转换成失败状态；这里额外保护日志 sink、
@@ -353,6 +359,7 @@ def submit_generation(
     martllm_charge_signature: str | None = None,
     imagineart_charge_signature: str | None = None,
     studiorouter_charge_signature: str | None = None,
+    hotapi_video_settings: hotapi_video.VideoSettings | None = None,
 ) -> str:
     """
     登记并提交 WebUI 视频生成任务，调用后立即返回。
@@ -416,6 +423,7 @@ def submit_generation(
         martllm_charge_signature,
         imagineart_charge_signature,
         studiorouter_charge_signature,
+        hotapi_video_settings=hotapi_video_settings,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -448,6 +456,8 @@ def submit_generation(
                if modelflare_charge_signature is not None else {}),
             **({"hiapi_video_settings": hiapi_video_settings}
                if hiapi_video_settings is not None else {}),
+            **({"hotapi_video_settings": hotapi_video_settings}
+               if hotapi_video_settings is not None else {}),
             **({"yir_charge_signature": yir_charge_signature}
                if yir_charge_signature is not None else {}),
             **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
@@ -482,6 +492,7 @@ def _enqueue_generation(
     aigei_charge_signature=None,
     modelflare_charge_signature=None,
     hiapi_video_settings=None,
+    hotapi_video_settings=None,
     infistar_charge_signature=None,
     material_charge_signature=None,
     useapi_audio_charge_signature=None,
@@ -535,6 +546,8 @@ def _enqueue_generation(
                if modelflare_charge_signature is not None else {}),
             **({"hiapi_video_settings": hiapi_video_settings}
                if hiapi_video_settings is not None else {}),
+            **({"hotapi_video_settings": hotapi_video_settings}
+               if hotapi_video_settings is not None else {}),
             **({"yir_charge_signature": yir_charge_signature}
                if yir_charge_signature is not None else {}),
             **({"pixelrouter_charge_signature": pixelrouter_charge_signature}

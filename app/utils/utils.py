@@ -541,22 +541,23 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             txt += char
             continue
 
-        if char == "." and next_char == " " and _TITLE_BEFORE_NAME.search(txt):
+        # Scripts copied from formatted text can use non-breaking spaces.
+        spaced_period = char == "." and next_char in (" ", "\u00a0", "\u202f")
+        if spaced_period and _TITLE_BEFORE_NAME.search(txt):
             # "Dr. Smith" and "Mt. Everest" stay in one line: the dot of a title before a name
             # ends no sentence, and a line break there showed "Dr" or "Mt" alone as a subtitle.
             txt += char
             continue
 
-        if char == "." and next_char == " " and _ABBREVIATION_INSIDE_SENTENCE.search(txt):
+        if spaced_period and _ABBREVIATION_INSIDE_SENTENCE.search(txt):
             # Edge TTS reads "vs.", "e.g." and "i.e." with no pause after them. A line break there
             # showed "e.g" alone as a subtitle for a fraction of a second.
             txt += char
             continue
 
         if (
-            char == "."
-            and next_char == " "
-           and s[i + 2 : i + 3].isdigit()
+            spaced_period
+            and s[i + 2 : i + 3].isdigit()
             and _ABBREVIATION_BEFORE_NUMBER.search(txt)
         ):
             # "No. 1", "Fig. 3" and "Jan. 5" stay in one line: a line break
@@ -565,9 +566,8 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             continue
 
         if (
-             char == "."
-             and next_char == " "
-             and s[i + 2 : i + 3].islower()
+            spaced_period
+            and s[i + 2 : i + 3].islower()
             and _ABBREVIATION_BEFORE_LOWERCASE.search(txt)
         ):
             # "The U.S. economy grew" and "9 a.m. sharp" stay in one line: a lowercase

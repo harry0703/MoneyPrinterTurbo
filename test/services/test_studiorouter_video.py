@@ -7,7 +7,7 @@ import requests
 import cli
 from app import __version__
 from app.models.schema import VideoParams
-from app.services import material, task
+from app.services import material, task, webui_task
 from app.services import studiorouter_video as provider
 
 JOB = "job_1001"
@@ -218,6 +218,37 @@ def test_charge_signature_follows_the_key_and_model():
     assert len({
         signature("sr-a", "wan-3.0"), signature("sr-b", "wan-3.0"), signature("sr-a", "happywan"),
     }) == 3
+
+
+def test_confirmed_charge_reaches_the_queued_task(monkeypatch, settings):
+    params = VideoParams(video_subject="boat", video_source="studiorouter")
+    other = provider.video_settings({
+        "studiorouter_api_key": "sr-key", "studiorouter_video_model": "happywan",
+    })
+    enqueue, start, failed = Mock(), Mock(return_value={}), Mock(return_value={})
+    monkeypatch.setattr(webui_task, "_active_submissions", {})
+    monkeypatch.setattr(webui_task._task_manager, "add_task", enqueue)
+    monkeypatch.setattr(webui_task.sm.state, "update_task", Mock())
+    monkeypatch.setattr(webui_task.tm, "start", start)
+    monkeypatch.setattr(webui_task.tm, "_mark_task_failed", failed)
+
+    for task_id, confirmed, expected in (
+        ("first", settings, "first"), ("duplicate", settings, "first"), ("other", other, "other"),
+    ):
+        assert webui_task.submit_generation(
+            task_id, params, capture_logs=False,
+            studiorouter_charge_signature=confirmed.charge_signature(),
+        ) == expected
+    assert [item.kwargs["studiorouter_charge_signature"] for item in enqueue.call_args_list] == [
+        settings.charge_signature(), other.charge_signature(),
+    ]
+
+    # Only the task confirmed for the current settings may start.
+    monkeypatch.setattr(provider, "video_settings", lambda: settings)
+    for item in enqueue.call_args_list:
+        item.args[0](**item.kwargs)
+    assert [item.kwargs["task_id"] for item in start.call_args_list] == ["first"]
+    assert [item.args[:2] for item in failed.call_args_list] == [("other", "preflight")]
 
 
 def test_material_entry_buys_only_the_clips_it_needs(monkeypatch, tmp_path, settings):

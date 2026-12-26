@@ -12,7 +12,7 @@ def test_config_helpers_resolve_current_section_and_never_block(monkeypatch):
     cfg = SimpleNamespace(**{
         name: {} for name in (
             "app", "azure", "chatterbox", "kokoro", "elevenlabs",
-            "minimax_tts", "siliconflow", "fish_audio", "voxcpm", "ui",
+            "minimax_tts", "siliconflow", "fish_audio", "voxcpm", "aniwaffle", "ui",
         )
     })
     cfg.update_config_nonblocking = Mock(return_value=False)

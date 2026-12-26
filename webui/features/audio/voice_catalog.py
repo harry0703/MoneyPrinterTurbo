@@ -1,13 +1,15 @@
 """Session-owned cache policy for remote voice directories."""
 
 
+import os
 import time
 
 import streamlit as st
 from loguru import logger
 
 from app.config import config
-from app.providers.tts import minimax, self_hosted
+from app.providers.tts import aniwaffle, minimax, self_hosted
+from app.providers.tts.registry import resolve_fallback_credential
 from app.services import voice
 from webui.core.settings import credential_signature
 
@@ -59,6 +61,35 @@ def get_kokoro_voice_options(saved_voice_name: str, *, tr) -> list[str]:
     if catalog["available"]:
         return options
     return options or [f"kokoro:{self_hosted.KOKORO_DEFAULT_VOICE}"]
+
+
+def get_aniwaffle_voice_options(saved_voice_name: str, *, tr) -> tuple[list[str], str]:
+    """The workspace's voices, read once per key and session, and the saved one among them."""
+    api_key = resolve_fallback_credential(
+        "aniwaffle", {"aniwaffle": config.snapshot_config_with_pending(config.aniwaffle)}, os.environ
+    )
+    refresh = st.button(
+        tr("Refresh Voice Catalog"), key="refresh_aniwaffle_voice_catalog",
+        icon=":material/refresh:", disabled=not api_key,
+    )
+    if not api_key:
+        return [], saved_voice_name
+    cache_key = f"aniwaffle_voices_{credential_signature(api_key)}"
+    catalog = refresh_voice_catalog(
+        st.session_state.get(cache_key),
+        lambda: aniwaffle.get_aniwaffle_voices(api_key),
+        force=refresh,
+    )
+    st.session_state[cache_key] = catalog
+    options = list(catalog["voices"])
+    # The ID identifies the selection. Its name may be missing or have changed.
+    saved_id = aniwaffle.aniwaffle_voice_id(saved_voice_name)
+    current = next((value for value in options if aniwaffle.aniwaffle_voice_id(value) == saved_id), "")
+    if catalog["unavailable"]:
+        st.warning(tr("Aniwaffle Voices Unavailable"))
+        if saved_id and not current:
+            options.insert(0, saved_voice_name)
+    return options, current or saved_voice_name
 
 
 def get_cached_minimax_voices(api_key: str, endpoint: str) -> list[dict[str, str]]:

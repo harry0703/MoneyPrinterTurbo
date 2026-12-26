@@ -4,10 +4,7 @@ import streamlit as st
 
 from app.config import config
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
-from app.services import (
-    aigei, imagineart_video, jalapeno_video, martllm_video, modelflare_video, pixelrouter_video,
-    studiorouter_video, yir_video,
-)
+from app.services import aigei, imagineart_video, jalapeno_video, loopling_video, martllm_video, modelflare_video, pixelrouter_video, studiorouter_video, yir_video
 from webui.core.settings import _set_runtime_config
 from webui.core.widgets import save_setting_from_widget
 from webui.settings.provider_panel import render_provider_guide
@@ -58,6 +55,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
         ),
         "infistar": ("Infistar Video Key Help",),
         "hiapi": ("HiAPI Video Key Help",),
+        "hotapi": ("HotAPI Video Key Help",),
         "jalapeno": ("Jalapeno Cloud Video Help", "Jalapeno Cloud Video Base URL Help"),
         "wavespeed": ("WaveSpeed AI Video Help",),
         "muapi": ("MuAPI AI Video Help", "MuAPI API Key Help"),
@@ -66,6 +64,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
             "useapi.net Nano Banana Images Help",
             "useapi.net API Token Help",
         ),
+        "clipcloud_image": ("ClipCloud AI Images Help", "ClipCloud API Key Help"),
         "codex_image": ("codex.image.help",),
         "openai_image": (
             "OpenAI Image Configuration Example",
@@ -124,6 +123,13 @@ def render_material_guide(panel, provider, group_help, *, tr):
             tr("ImagineArt API Key Help").format(
                 api_key_url=imagineart_video.API_KEY_URL,
                 docs_url=imagineart_video.DOCS_URL,
+            )
+        )
+    elif provider == "loopling":
+        messages.append(
+            tr("loopling API Key Help").format(
+                api_key_url=loopling_video.API_KEY_URL,
+                docs_url=loopling_video.DOCS_URL,
             )
         )
     elif provider == "studiorouter":
