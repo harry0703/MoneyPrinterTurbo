@@ -318,6 +318,10 @@ class TestScriptPromptOptions(unittest.TestCase):
             "咖啡（拿铁（热）或美式）很提神。",
             "【音乐】让人放松。",
             "晚会的第一个节目（开场）最难。",
+            "今天学习【镜头切换技巧】。",
+            "我们谈谈【镜头一】。",
+            "【旁白】是本书的名字。",
+            "【镜头一】是我最喜欢的一节。",
         ):
             with (
                 self.subTest(response=response),
