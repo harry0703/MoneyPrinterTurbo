@@ -239,6 +239,27 @@ def test_material_entry_buys_only_the_clips_it_needs(monkeypatch, send, tmp_path
     assert len({call.kwargs["headers"]["Idempotency-Key"] for call in _submissions(request)}) == 2
 
 
+@pytest.mark.parametrize("source", ["hotapi", "loopling"])
+def test_pipeline_buys_materials_for_the_measured_narration(monkeypatch, tmp_path, settings, source):
+    monkeypatch.setitem(config.app, "hotapi_api_key", "test-hotapi-key")
+    params = VideoParams(
+        video_subject="A paper boat", video_source=source,
+        video_script="A paper boat floats.", video_terms=["paper boat"],
+        voice_name="no-voice", subtitle_enabled=False, match_materials_to_script=True,
+    )
+    monkeypatch.setattr(task.sm, "state", task.sm.MemoryState())
+    monkeypatch.setattr(task.utils, "task_dir", lambda _: str(tmp_path))
+    monkeypatch.setattr(task.utils, "check_ffmpeg_ready", lambda: True)
+    monkeypatch.setattr(task.voice, "tts", Mock(return_value=object()))
+    monkeypatch.setattr(task.voice, "get_audio_duration", lambda _: 4.9)
+    get_materials = Mock(return_value=[str(tmp_path / "clip.mp4")])
+    monkeypatch.setattr(task, "get_video_materials", get_materials)
+
+    task.start(f"{source}-narration-duration", params, stop_at="materials")
+
+    assert get_materials.call_args.args[3] == pytest.approx(4.9)
+
+
 def test_local_errors_come_before_any_request(send, tmp_path, settings):
     request = send()
 
