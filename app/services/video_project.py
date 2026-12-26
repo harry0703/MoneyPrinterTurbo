@@ -497,7 +497,9 @@ class VideoProject:
                 self._revision_path(revision) / "cancel.json", {"cancelled": True}
             )
 
-    def _run(self, arguments: list[str], cancel: Path, timeout: float) -> str:
+    def _run(
+        self, arguments: list[str], cancel: Path, timeout: float, *, cwd: Path | None = None
+    ) -> str:
         if cancel.exists():
             raise RenderCancelled("revision cancelled")
         # Prepared media may contain playlist references. Never let an input
@@ -507,9 +509,11 @@ class VideoProject:
             if argument == "-i":
                 secured_arguments.extend(["-protocol_whitelist", "file,pipe"])
             secured_arguments.append(argument)
+        if cwd is not None and os.path.dirname(secured_arguments[0]):
+            secured_arguments[0] = os.path.abspath(secured_arguments[0])
         with tempfile.TemporaryFile() as errors:
             process = subprocess.Popen(
-                secured_arguments, stdout=subprocess.PIPE, stderr=errors, text=True
+                secured_arguments, stdout=subprocess.PIPE, stderr=errors, text=True, cwd=cwd
             )
             deadline = time.monotonic() + timeout
             try:
@@ -815,6 +819,8 @@ class VideoProject:
                     ),
                     encoding="utf-8",
                 )
+                # FFmpeg resolves concat entries as URLs. A '#' in the list's
+                # parent path would truncate the base used for the numeric files.
                 self._run(
                     base
                     + [
@@ -823,7 +829,7 @@ class VideoProject:
                         "-safe",
                         "1",
                         "-i",
-                        str(listing),
+                        listing.name,
                         "-c",
                         "copy",
                         "-movflags",
@@ -832,6 +838,7 @@ class VideoProject:
                     ],
                     cancel,
                     timeout,
+                    cwd=temporary,
                 )
             elif spec["bgm"] and settings.bgm_volume:
                 mix = f"[1:a]volume={settings.bgm_volume}[music];[0:a][music]amix=inputs=2:duration=first:normalize=0[a]"

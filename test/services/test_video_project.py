@@ -367,6 +367,15 @@ def test_settings_validation(settings):
         RenderSettings.parse(settings)
 
 
+def test_assembly_in_project_path_with_hash(native):
+    _, request, _, root = native
+    project = VideoProject(root / "take #2")
+    project.create_revision(request, relative_to=root)
+    output = project.render()["export"]["path"]
+    assert _pixel(output, 0.2)[0] > 200
+    assert _pixel(output, 0.9)[2] > 200
+
+
 def test_cli_presets_compare_and_path_validation(native, capsys):
     project, request, before, root = native
     manifest = root / "input.json"
