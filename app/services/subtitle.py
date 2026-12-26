@@ -432,13 +432,16 @@ def _cut_cues(subtitle_items, first, last, cut_at):
     if not rest:
         return end, index + 1
 
+    # SRT positioning fields follow the end timestamp and apply to both parts.
+    end_timestamp = end.split(maxsplit=1)[0]
+    settings = end[len(end_timestamp):]
     start_seconds = _srt_time_to_seconds(start)
     cut_seconds = start_seconds + (
-        _srt_time_to_seconds(end) - start_seconds
+        _srt_time_to_seconds(end_timestamp) - start_seconds
     ) * position / len(text)
     cut = utils.time_convert_seconds_to_hmsm(cut_seconds)
     subtitle_items[index] = (number, f"{cut} --> {end}", rest)
-    return cut, index
+    return cut + settings, index
 
 
 def similarity(a, b):
