@@ -28,7 +28,7 @@ from app.services.video_project import (
 HANGING_COMMAND = [sys.executable, "-c", "import time; time.sleep(60)"]
 
 
-def _media(arguments):
+def _media(arguments, *, cwd=None):
     subprocess.run(
         [
             "ffmpeg",
@@ -41,6 +41,7 @@ def _media(arguments):
             "1",
             *arguments,
         ],
+        cwd=cwd,
         check=True,
     )
 
@@ -701,11 +702,13 @@ def test_dash_external_segments_cannot_escape_source_snapshot(native):
                 "libx264",
                 "-f",
                 "dash",
-                str(dash),
-            ]
+                dash.name,
+            ],
+            cwd=root,
         )
 
     segments("red")
+    assert list(root.glob("*.m4s")), "expected DASH segments beside the manifest"
     text = dash.read_text()
     text = re.sub(
         r'(initialization|media)="([^"]+)"',
