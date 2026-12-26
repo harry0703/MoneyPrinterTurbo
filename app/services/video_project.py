@@ -950,10 +950,10 @@ def main(argv: list[str] | None = None) -> int:
         project = VideoProject(args.project)
         if args.command == "revise":
             manifest = Path(args.manifest).resolve()
-            with manifest.open(encoding="utf-8") as source:
+            with manifest.open(encoding="utf-8-sig") as source:
                 request = json.load(source)
             if args.preset:
-                with Path(args.preset).open(encoding="utf-8") as source:
+                with Path(args.preset).open(encoding="utf-8-sig") as source:
                     request["settings"] = asdict(
                         RenderSettings.parse(json.load(source))
                     )
