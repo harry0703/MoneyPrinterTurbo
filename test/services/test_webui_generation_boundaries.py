@@ -21,7 +21,7 @@ def settings(monkeypatch):
     for key in (
         "JALAPENO_VIDEO_API_KEY", "INFISTAR_VIDEO_API_KEY", "HIAPI_VIDEO_API_KEY", "HOTAPI_VIDEO_API_KEY",
         "MODELFLARE_VIDEO_API_KEY", "VOLCENGINE_ARK_API_KEY", "METASO_MINIMAX_API_KEY",
-        "MUAPI_API_KEY", "OFOX_API_KEY", "USEAPI_TOKEN",
+        "MUAPI_API_KEY", "OFOX_API_KEY", "USEAPI_TOKEN", "LOOPLING_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
     state = {}
@@ -59,6 +59,8 @@ def _reject(params, message, *args, **kwargs):
      "muapi_confirm_charge", "Confirm MuAPI Charge Required"),
     ("useapi", "useapi_api_token", "Please Enter the useapi.net API Token",
      "useapi_confirm_charge", "Confirm useapi.net Charge Required"),
+    ("loopling", "loopling_api_key", "loopling video generation requires an API key",
+     "loopling_confirm_charge", "Confirm loopling Charge Required"),
 ])
 def test_billable_video_requires_both_credentials_and_consent(
     settings, source, key, missing_key, consent_key, missing_consent,

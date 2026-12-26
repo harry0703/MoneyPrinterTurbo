@@ -8,7 +8,7 @@ from app.config import config
 from app.providers.material import wavespeed
 from app.services import clipcloud
 from app.providers.material.common import normalize_api_keys
-from app.services import metaso_minimax, muapi, ofox, useapi, volcengine_seedance
+from app.services import loopling_video, metaso_minimax, muapi, ofox, useapi, volcengine_seedance
 
 
 def coverage_reached(covered_seconds: float, required_seconds: float) -> bool:
@@ -42,7 +42,7 @@ def planned_source_duration(source, clip_duration, settings):
     elif source == "metaso_minimax":
         return metaso_minimax._normalize_duration(clip_duration)[1]
     else:
-        # 图片素材在本地按选择的片段时长渲染成视频。
+        # 图片素材在本地按选择的片段时长渲染成视频；loopling 的片段时长即所选模型的固定时长。
         return clip_duration
     minimum, maximum = bounds
     return min(max(clip_duration, minimum), maximum)
@@ -76,6 +76,7 @@ _CHARGE_SETTINGS = {
     )),
     "useapi_image": (useapi.get_api_key, ("useapi_image_model",)),
     "clipcloud_image": (clipcloud.get_api_key, ("clipcloud_style",)),
+    "loopling": (loopling_video.get_api_key, ("loopling_video_model",)),
 }
 
 

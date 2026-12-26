@@ -47,6 +47,7 @@ SUPPORTED_SOURCES = {
     "jalapeno",
     "yir",
     "imagineart",
+    "loopling",
     # Keep aligned with ``CLI_VIDEO_SOURCES`` in app.providers.material.registry. A source that
     # the CLI accepts must not be rejected here as unsupported.
     "openai_image",
@@ -79,6 +80,7 @@ HIAPI_DOCS_URL = "https://hiapi.ai/en/docs"
 HOTAPI_DOCS_URL = "https://hotapi.ai/en/docs/getting-started"
 YIR_API_KEY_URL = "https://yir.ai/console/api-keys"
 IMAGINEART_API_KEY_URL = "https://platform.imagine.art"
+LOOPLING_API_KEY_URL = "https://loopling.ai/developers/keys"
 JALAPENO_API_KEY_URL = "https://www.jalapeno-cloud.ai/MoneyPrinterTurbo"
 PEXELS_API_KEY_URL = "https://www.pexels.com/api/"
 PEXELS_VALIDATION_URL = "https://api.pexels.com/v1/collections?per_page=1"
@@ -317,6 +319,7 @@ def apply_environment_config(config_path: Path) -> None:
     jalapeno_video_key = os.environ.get("MPT_JALAPENO_VIDEO_API_KEY", "").strip()
     yir_key = os.environ.get("MPT_YIR_API_KEY", "").strip()
     imagineart_key = os.environ.get("MPT_IMAGINEART_API_KEY", "").strip()
+    loopling_key = os.environ.get("MPT_LOOPLING_API_KEY", "").strip()
     if not any(
         (
             provider,
@@ -337,6 +340,7 @@ def apply_environment_config(config_path: Path) -> None:
             jalapeno_video_key,
             yir_key,
             imagineart_key,
+            loopling_key,
         )
     ):
         return
@@ -403,6 +407,9 @@ def apply_environment_config(config_path: Path) -> None:
     if imagineart_key:
         text = _replace_config_value(text, "imagineart_api_key", imagineart_key)
         changes.append("imagineart_api_key")
+    if loopling_key:
+        text = _replace_config_value(text, "loopling_api_key", loopling_key)
+        changes.append("loopling_api_key")
     config_path.write_text(text, encoding="utf-8")
     log("updated configuration fields: " + ", ".join(changes))
 
@@ -722,6 +729,15 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("imagineart_api_key")
         if not has_cli_option(cli_args, "--confirm-imagineart-charge"):
             missing.append("confirm_imagineart_charge")
+    elif source == "loopling":
+        value = (
+            _plain_config_value(text, "loopling_api_key").strip()
+            or os.environ.get("LOOPLING_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("loopling_api_key")
+        if not has_cli_option(cli_args, "--confirm-loopling-charge"):
+            missing.append("confirm_loopling_charge")
     elif source == "codex_image":
         if not _has_configured_value(_plain_config_value(text, "codex_image_model_name")):
             missing.append("codex_image_model_name")
@@ -780,6 +796,7 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
             "jalapeno_video_api_key",
             "yir_api_key",
             "imagineart_api_key",
+            "loopling_api_key",
         }
         for field in missing
     ):
@@ -888,6 +905,11 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("IMAGINEART_API_KEY_ENV=MPT_IMAGINEART_API_KEY")
     if "confirm_imagineart_charge" in missing:
         print("IMAGINEART_CHARGE_CONFIRMATION_REQUIRED=--confirm-imagineart-charge")
+    if "loopling_api_key" in missing:
+        print(f"LOOPLING_API_KEY_URL={LOOPLING_API_KEY_URL}")
+        print("LOOPLING_API_KEY_ENV=MPT_LOOPLING_API_KEY")
+    if "confirm_loopling_charge" in missing:
+        print("LOOPLING_CHARGE_CONFIRMATION_REQUIRED=--confirm-loopling-charge")
     if "jalapeno_video_api_key" in missing or "jalapeno_api_key" in missing:
         print(f"JALAPENO_API_KEY_URL={JALAPENO_API_KEY_URL}")
     if "jalapeno_video_api_key" in missing:

@@ -321,7 +321,7 @@ def test_ai_video_settings_prioritize_sponsors_and_own_shengsuan_key():
         assert keys == [
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
             "modelflare", "hiapi", "jalapeno", "hotapi", "infistar", "wavespeed",
-            "muapi", "useapi", "yir", "pixelrouter", "martllm", "imagineart",
+            "muapi", "useapi", "yir", "pixelrouter", "martllm", "imagineart", "loopling",
         ]
         assert app.session_state["settings_material_providers"]["ai_video"] == "loomloom"
         assert any(

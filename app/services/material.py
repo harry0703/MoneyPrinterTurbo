@@ -37,6 +37,7 @@ from app.services import (
     hiapi_video,
     hotapi_video,
     jalapeno_video,
+    loopling_video,
     material_cache,
     material_upload,
     metaso_minimax,
@@ -1198,6 +1199,16 @@ def download_videos(
                 imagineart_video.generate_video, settings=imagineart_video.video_settings()
             ),
             error_type=imagineart_video.ImagineArtVideoError, label="ImagineArt",
+            clip_speed=clip_speed,
+        )
+    if source == "loopling":
+        # A prompt that fails the local check must fail before the first paid clip.
+        prompts = [loopling_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(loopling_video.generate_video, settings=loopling_video.video_settings()),
+            error_type=loopling_video.LooplingVideoError, label="loopling",
             clip_speed=clip_speed,
         )
     # These generators already share exactly the same task-level contract.

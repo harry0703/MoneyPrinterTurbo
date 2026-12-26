@@ -34,6 +34,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.delenv("PIXELROUTER_API_KEY", raising=False)
     monkeypatch.delenv("MARTLLM_API_KEY", raising=False)
     monkeypatch.delenv("IMAGINE_API_KEY", raising=False)
+    monkeypatch.delenv("LOOPLING_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
     monkeypatch.delenv("CLIPCLOUD_API_KEY", raising=False)
 
@@ -162,6 +163,7 @@ MATERIAL_VALUES = {
     "pixelrouter": {"pixelrouter_api_key": "synthetic-key"},
     "martllm": {"martllm_api_key": "synthetic-key"},
     "imagineart": {"imagineart_api_key": "synthetic-key"},
+    "loopling": {"loopling_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},

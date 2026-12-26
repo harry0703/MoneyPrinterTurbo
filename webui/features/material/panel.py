@@ -167,7 +167,7 @@ def render_video_settings(
                 selected_infistar_model = render_infistar_model_selector(tr=tr)
             if params.video_source == "modelflare":
                 modelflare_profile = render_modelflare_model_selector(tr=tr)
-            if params.video_source in {"hiapi", "hotapi"}:
+            if params.video_source in {"hiapi", "hotapi", "loopling"}:
                 video_profile = render_video_model_selector(params.video_source, tr=tr)
             if params.video_source == "yir":
                 yir_profile = render_yir_model_selector(tr=tr)
@@ -366,7 +366,7 @@ def render_video_settings(
             elif params.video_source == "modelflare":
                 default_profile = modelflare_video.MODELS[modelflare_video.DEFAULT_MODEL]
                 video_clip_durations = [(modelflare_profile or default_profile).seconds]
-            elif params.video_source in {"hiapi", "hotapi"}:
+            elif params.video_source in {"hiapi", "hotapi", "loopling"}:
                 video_clip_durations = [video_profile.seconds]
             elif params.video_source == "yir":
                 video_clip_durations = [yir_profile.seconds]

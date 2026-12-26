@@ -778,6 +778,8 @@ def render_material_provider_settings(provider, *, tr):
         _render_martllm_provider_settings(app_settings, tr=tr)
     elif provider == "imagineart":
         _render_imagineart_provider_settings(app_settings, tr=tr)
+    elif provider == "loopling":
+        _render_video_key(app_settings, "loopling_api_key", "loopling API Key", tr=tr)
     elif provider == "wavespeed":
         render_wavespeed_settings(tr=tr)
     elif provider == "useapi":

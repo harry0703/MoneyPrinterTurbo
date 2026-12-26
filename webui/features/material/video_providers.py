@@ -8,7 +8,7 @@ import streamlit as st
 from app.config import config
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
-    hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, material_billing,
+    hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loopling_video, material_billing,
     metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, useapi, voice, yir_video,
 )
 from app.utils import utils
@@ -31,6 +31,7 @@ MATERIAL_CHARGE_LABELS = {
     "useapi": "useapi.net",
     "useapi_image": "useapi.net",
     "clipcloud_image": "ClipCloud",
+    "loopling": "loopling",
 }
 
 
@@ -196,6 +197,7 @@ def render_video_model_selector(source, *, tr):
     service, label = {
         "hiapi": (hiapi_video, "HiAPI"),
         "hotapi": (hotapi_video, "HotAPI"),
+        "loopling": (loopling_video, "loopling"),
     }[source]
     config_key = f"{source}_video_model"
     configured = service.configured_model(config.snapshot_config_with_pending(config.app))
