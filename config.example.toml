@@ -832,6 +832,14 @@ beatapi_api_key = ""
 beatapi_base_url = ""
 beatapi_model_name = ""
 
+# DropRouter, a prepaid OpenAI-compatible API for models from several labs.
+# API key: https://droprouter.com/
+# Model list and prices: https://droprouter.com/models
+# Docs: https://droprouter.com/docs
+droprouter_api_key = ""
+droprouter_base_url = ""
+droprouter_model_name = ""
+
 # Sidehop, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, GLM, Qwen, MiniMax, Gemma, gpt-oss and uncensored models).
 # API key: https://sidehop.com/dashboard/keys/
 # Model list and prices: https://sidehop.com/models/

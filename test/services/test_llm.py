@@ -860,6 +860,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(beatapi.requires_api_key)
         self.assertEqual(beatapi.api_key_url, "https://beatapi.io/dashboard/apikeys")
         self.assertEqual(beatapi.model_docs_url, "https://docs.beatapi.io/text-api")
+        droprouter = get_llm_provider("droprouter")
+        self.assertEqual(droprouter.default_model, "gemini-3-5-flash-lite")
+        self.assertEqual(droprouter.default_base_url, "https://droprouter.com/v1")
+        self.assertEqual(droprouter.adapter, "openai_compatible")
+        self.assertTrue(droprouter.requires_api_key)
+        self.assertEqual(droprouter.api_key_url, "https://droprouter.com/")
+        self.assertEqual(droprouter.model_docs_url, "https://droprouter.com/models")
         sidehop = get_llm_provider("sidehop")
         self.assertEqual(sidehop.default_model, "glm-5.3")
         self.assertEqual(sidehop.default_base_url, "https://api.sidehop.com/v1")
@@ -1025,6 +1032,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "atlara",
                 "hopscotch",
                 "beatapi",
+                "droprouter",
                 "sidehop",
                 "gutsverse",
                 "aigrow",
