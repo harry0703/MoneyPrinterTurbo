@@ -105,7 +105,7 @@ python -m app.services.video_project --project storage/projects/product-episode 
 |---|---|
 | One scene's footage | That scene's render, assembly and final export |
 | One scene's narration/audio | That scene's audio normalization, timing and render; assembly and export |
-| BGM file or volume | Final mix/export only |
+| BGM file or volume | Final mix/export only. Reuse the unmixed export when both revisions have music muted or absent. |
 | Scene order | Assembly and export only |
 | Dimensions/frame rate | Scene renders, assembly and export |
 | Narration volume | Audio, timing, scenes, assembly and export |
