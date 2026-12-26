@@ -307,6 +307,7 @@ _THAI_OR_LAO_LETTER = (
 _THAI_OR_LAO_SENTENCE_SPACE = re.compile(
     rf"(?<={_THAI_OR_LAO_LETTER})\s+(?={_THAI_OR_LAO_LETTER})"
 )
+_ABBREVIATION_SPACE = re.compile(r"[ \t\u00a0\u202f]+")
 # Titles that stand before a name, as in "Mr. Smith", "Dr. Walker" and "Mt. Everest". "St." and
 # "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
 # The second row is Portuguese and Spanish, as in "a Dra. Ana", "la Srta. López" and "Sto. Antônio".
@@ -542,22 +543,22 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             continue
 
         # Scripts copied from formatted text can use non-breaking spaces.
-        spaced_period = char == "." and next_char in (" ", "\u00a0", "\u202f")
-        if spaced_period and _TITLE_BEFORE_NAME.search(txt):
+        spacing = _ABBREVIATION_SPACE.match(s, i + 1) if char == "." else None
+        if spacing and _TITLE_BEFORE_NAME.search(txt):
             # "Dr. Smith" and "Mt. Everest" stay in one line: the dot of a title before a name
             # ends no sentence, and a line break there showed "Dr" or "Mt" alone as a subtitle.
             txt += char
             continue
 
-        if spaced_period and _ABBREVIATION_INSIDE_SENTENCE.search(txt):
+        if spacing and _ABBREVIATION_INSIDE_SENTENCE.search(txt):
             # Edge TTS reads "vs.", "e.g." and "i.e." with no pause after them. A line break there
             # showed "e.g" alone as a subtitle for a fraction of a second.
             txt += char
             continue
 
         if (
-            spaced_period
-            and s[i + 2 : i + 3].isdigit()
+            spacing
+            and s[spacing.end() : spacing.end() + 1].isdigit()
             and _ABBREVIATION_BEFORE_NUMBER.search(txt)
         ):
             # "No. 1", "Fig. 3" and "Jan. 5" stay in one line: a line break
@@ -566,8 +567,8 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             continue
 
         if (
-            spaced_period
-            and s[i + 2 : i + 3].islower()
+            spacing
+            and s[spacing.end() : spacing.end() + 1].islower()
             and _ABBREVIATION_BEFORE_LOWERCASE.search(txt)
         ):
             # "The U.S. economy grew" and "9 a.m. sharp" stay in one line: a lowercase
