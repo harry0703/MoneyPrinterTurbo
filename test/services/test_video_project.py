@@ -1,5 +1,6 @@
 """Native FFmpeg scenarios plus deterministic storage/lifecycle checks."""
 
+from array import array
 import copy
 from collections import Counter
 import json
@@ -635,6 +636,36 @@ def test_short_narrated_scene_keeps_video_through_the_frame_boundary(native, sam
     export = streams(rendered["export"]["path"])["video"]
     assert float(export["duration"]) == pytest.approx(scene_duration + 0.6, abs=1e-6)
     assert int(export["nb_frames"]) == 2 + int(0.6 * fps)
+
+
+def test_narration_starts_with_its_scene_after_earlier_scenes(native):
+    project, request, _, root = native
+    request.pop("bgm")
+    narrated = request["scenes"][0]
+    request["scenes"] = [
+        {"id": f"silent-{index}", "footage": "blue.mp4", "duration": 0.6}
+        for index in range(5)
+    ] + [narrated]
+    project.create_revision(request, relative_to=root)
+    export = project.render()["export"]["path"]
+
+    video_start = float(
+        subprocess.check_output(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                "stream=start_time", "-of", "default=noprint_wrappers=1:nokey=1", export,
+            ],
+            text=True,
+        )
+    )
+    samples = array("h", _audio(export))
+    if sys.byteorder == "big":
+        samples.byteswap()
+    # The tone peaks near 4096. Half of that is far above the silence before it.
+    first_loud = next(i for i, sample in enumerate(samples) if abs(sample) > 2000)
+    assert first_loud / 48000 - video_start == pytest.approx(5 * 0.6, abs=0.01)
+    # Some decoders keep the padding of the last AAC frame, at most 1024 samples.
+    assert len(samples) / 48000 - video_start == pytest.approx(6 * 0.6, abs=0.03)
 
 
 def test_local_reference_playlist_rejected_as_prepared_footage(native):
