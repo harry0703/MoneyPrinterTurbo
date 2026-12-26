@@ -365,6 +365,75 @@ def build_script_prompt(
     return prompt
 
 
+# A note in brackets, such as "[Scene: beach]", "(about 4 euros)" or "（镜头切换）". Each
+# one ends at its own closing bracket, so the text between two notes stays, and may hold
+# another pair of the same kind. Without a match for that, the first closing bracket ends it.
+_BRACKETED_NOTE = re.compile(
+    "|".join(
+        rf"{opening}(?:[^{opening}{closing}\n]|{opening}[^{opening}{closing}\n]*{closing})*{closing}"
+        rf"|{opening}.*?{closing}"
+        for opening, closing in (
+            (r"\[", r"\]"),
+            (r"\(", r"\)"),
+            ("【", "】"),
+            ("（", "）"),
+        )
+    )
+)
+
+
+# Fullwidth brackets often hold narration, such as "（含税）" or "【人工智能】", so only a clear
+# stage direction goes: an exact cue ("（镜头切换）") or a label with its text ("【画面：海滩】").
+_FULLWIDTH_CUE = re.compile(
+    r"(?:镜头|画面|场景|字幕|旁白|画外音|音效|(?:背景)?音乐|BGM)\s*[一二三四五六七八九十\d]*\s*[:：].+"
+    r"|(?:镜头|画面|场景|音效|(?:背景)?音乐|BGM)"
+    r"(?:切换|切到|切至|切回|转到|转向|拉近|拉远|推近|淡入|淡出|渐入|渐出|渐暗|渐亮|渐弱|渐强|渐起|响起)"
+)
+# Short labels and numbered shots can also be part of the sentence.
+_FULLWIDTH_LABEL = re.compile(
+    r"开场白?|片头|片尾|转场|旁白|画外音|背景音乐|BGM|オープニング|エンディング|ナレーション"
+    r"|(?:镜头|画面|场景)\s*[一二三四五六七八九十\d]+"
+)
+_FULLWIDTH_NARRATION_CONTINUATION = re.compile(r"[ \t]*(?:是|的|指|叫)")
+
+# What follows a note and belongs to the word before it. A "." or "," can also start a value
+# such as ".99", which keeps its space.
+_CLOSES_GAP = re.compile(
+    r"\s|$|[,.](?!\w)|[;:!?…%)\]}»”’、。，；：！？）】」』]|[\"'](?=[\s,.;:!?)\]}]|$)"
+)
+
+
+def _is_stage_direction(note: str, before: str, after: str) -> bool:
+    if note[0] not in "【（" or utils.PAUSE_TAG_PATTERN.fullmatch(note):
+        return True
+    if _FULLWIDTH_CUE.fullmatch(note, 1, len(note) - 1):
+        return True
+    between_sentences = not before or before[-1] in "\n。！？!?….”」』】）"
+    return (
+        between_sentences
+        and not _FULLWIDTH_NARRATION_CONTINUATION.match(after)
+        and bool(_FULLWIDTH_LABEL.fullmatch(note, 1, len(note) - 1))
+    )
+
+
+def _remove_bracketed_notes(text: str, keep_pause_tags: bool = False) -> str:
+    """Remove notes in brackets together with the gap that each of them leaves."""
+    # The last note goes first, so the text behind a note is always final.
+    for note in reversed(list(_BRACKETED_NOTE.finditer(text))):
+        before, after = text[: note.start()].rstrip(" \t"), text[note.end() :]
+        if keep_pause_tags and utils.PAUSE_TAG_PATTERN.fullmatch(note.group()):
+            continue
+        if not _is_stage_direction(note.group(), before, after):
+            continue
+        if not before or before.endswith("\n"):
+            after = after.lstrip(" \t")
+        elif len(before) < note.start() and not _CLOSES_GAP.match(after):
+            # "Please [whisper]listen": the space before the note separates two words.
+            before += " "
+        text = before + after
+    return text
+
+
 def generate_script(
     video_subject: str,
     language: str = "",
@@ -400,12 +469,6 @@ def generate_script(
         f"{video_script_prompt}\n{custom_system_prompt}"
     )
 
-    def remove_bracket_group(match):
-        group = match.group()
-        if keep_pause_tags and utils.PAUSE_TAG_PATTERN.fullmatch(group):
-            return group
-        return ""
-
     def format_response(response):
         # Clean the script
         # Remove emphasis and heading markers without changing inline names
@@ -425,11 +488,8 @@ def generate_script(
             response,
         )
 
-        # Remove markdown syntax.  Use non-greedy .*? so each bracket/paren
-        # group is removed independently; the greedy form would eat all text
-        # between the first opener and the last closer on the same line.
-        response = re.sub(r"\[.*?\]", remove_bracket_group, response)
-        response = re.sub(r"\(.*?\)", remove_bracket_group, response)
+        # Remove stage directions and other notes in brackets.
+        response = _remove_bracketed_notes(response, keep_pause_tags)
 
         # Split the script into paragraphs
         paragraphs = response.split("\n\n")

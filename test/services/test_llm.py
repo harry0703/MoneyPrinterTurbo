@@ -259,6 +259,76 @@ class TestScriptPromptOptions(unittest.TestCase):
         self.assertIn("A beautiful day at the", result)
         self.assertIn("10% of your income", result)
 
+    def test_generate_script_removes_notes_without_leaving_gaps(self):
+        """The space next to a note goes with it, or it shows in the subtitles."""
+        cases = {
+            "In 1969 (Apollo 11), men walked on the Moon (for hours).": (
+                "In 1969, men walked on the Moon."
+            ),
+            "NASA (the space agency) launched it.": "NASA launched it.",
+            "First line.\n[Scene: a park] (quietly) Second line.": (
+                "First line.\nSecond line."
+            ),
+            "It opens [Scene: a park]\nThen it closes.": "It opens\nThen it closes.",
+            "Pick the file(s) you need.": "Pick the file you need.",
+            # The space before a note stays if it separates two words.
+            "Please [whisper]listen carefully.": "Please listen carefully.",
+            "Please [whisper] (slowly)listen carefully.": "Please listen carefully.",
+            'She said [softly]"Listen."': 'She said "Listen."',
+            'It "works (mostly)" for them.': 'It "works" for them.',
+            "The price is [softly]$.99 today.": "The price is $.99 today.",
+            "The forecast is [slowly]-5 degrees.": "The forecast is -5 degrees.",
+            "Ship it [softly].NET style, all of it [softly].": (
+                "Ship it .NET style, all of it."
+            ),
+            # A note inside a note belongs to the outer one.
+            "Tea (green (or black) tea) helps.": "Tea helps.",
+            # Without a closing bracket of its own, a note ends at the next one.
+            "Tea (green (or black) helps.": "Tea helps.",
+            "Tea (green helps.": "Tea (green helps.",
+        }
+        for response, expected in cases.items():
+            with (
+                self.subTest(response=response),
+                patch.object(llm, "_generate_response", return_value=response),
+            ):
+                self.assertEqual(llm.generate_script("Tea"), expected)
+
+    def test_generate_script_removes_directions_in_fullwidth_brackets(self):
+        """Chinese and Japanese stage directions are not narration either."""
+        cases = {
+            "【开场】大家好！（镜头切换）今天聊聊咖啡。": "大家好！今天聊聊咖啡。",
+            "【画面：海滩】海边很美（背景音乐渐弱）。": "海边很美。",
+            "【镜头1】（旁白）清晨的咖啡馆。\n【场景二】傍晚。": "清晨的咖啡馆。\n傍晚。",
+            "【オープニング】こんにちは。": "こんにちは。",
+        }
+        for response, expected in cases.items():
+            with (
+                self.subTest(response=response),
+                patch.object(llm, "_generate_response", return_value=response),
+            ):
+                self.assertEqual(llm.generate_script("咖啡"), expected)
+
+    def test_generate_script_keeps_narration_in_fullwidth_brackets(self):
+        """A topic, a remark or a second name in these brackets belongs to the sentence."""
+        for response in (
+            "今天聊聊【人工智能】。",
+            "本次票价为100元（含税）。",
+            "世界卫生组织（WHO）发布了报告。",
+            "咖啡（拿铁（热）或美式）很提神。",
+            "【音乐】让人放松。",
+            "晚会的第一个节目（开场）最难。",
+            "今天学习【镜头切换技巧】。",
+            "我们谈谈【镜头一】。",
+            "【旁白】是本书的名字。",
+            "【镜头一】是我最喜欢的一节。",
+        ):
+            with (
+                self.subTest(response=response),
+                patch.object(llm, "_generate_response", return_value=response),
+            ):
+                self.assertEqual(llm.generate_script("咖啡"), response)
+
     def test_generate_script_keeps_the_pause_tags_a_prompt_asks_for(self):
         """Edge TTS turns tags such as [pause: 2s] into silence, so they must survive."""
         response = "[Scene: Beach] Welcome. [pause: 2s] Let's begin (softly). (pause: 1s)"
@@ -278,7 +348,7 @@ class TestScriptPromptOptions(unittest.TestCase):
                 [
                     ("speech", "Welcome."),
                     ("pause", 2.0),
-                    ("speech", "Let's begin ."),
+                    ("speech", "Let's begin."),
                     ("pause", 1.0),
                 ],
             )
@@ -290,7 +360,17 @@ class TestScriptPromptOptions(unittest.TestCase):
         ):
             result = llm.generate_script("Tea", video_script_prompt="Keep it calm.")
 
-        self.assertEqual(result, "Welcome.  Let's begin.")
+        self.assertEqual(result, "Welcome. Let's begin.")
+
+    def test_generate_script_keeps_the_fullwidth_pause_tags_a_prompt_asks_for(self):
+        """Fullwidth brackets hold notes and pause tags, just like the others."""
+        response = "【开场】大家好！（停顿：2秒）今天聊聊咖啡（镜头切换）。"
+        with patch.object(llm, "_generate_response", return_value=response):
+            result = llm.generate_script(
+                "咖啡", video_script_prompt="问候之后加上（停顿：2秒）。"
+            )
+
+        self.assertEqual(result, "大家好！（停顿：2秒）今天聊聊咖啡。")
 
     def test_generate_terms_can_request_script_ordered_keywords(self):
         """
