@@ -933,7 +933,10 @@ def cut_at_word(text: str, max_length: int) -> str:
     if len(text) <= max_length:
         return text
     cut = text[:max_length]
-    if _SPLIT_WORD_END.match(text, max_length):
+    # A combining mark still belongs to the word even when followed by a space.
+    if _SPLIT_WORD_END.match(text, max_length) or (
+        cut and unicodedata.category(text[max_length]).startswith("M")
+    ):
         cut = _SPLIT_WORD_START.sub("", cut).rstrip() or cut
     return cut.rstrip()
 
