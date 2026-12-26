@@ -1224,6 +1224,15 @@ api_key = ""
 model_id = ""
 voice_id = "default"
 
+[aniwaffle]
+# Aniwaffle TTS: anime-style voices for English and Japanese.
+# API key: https://aniwaffle.com/app/keys
+# You can also set the ANIWAFFLE_API_KEY environment variable.
+api_key = ""
+# Available models: "waffle:0.1-flash-preview", "waffle:0.1-preview" (more expressive),
+# "waffle:0.1-stereo-preview" (position tags: https://aniwaffle.com/docs/stereo)
+model_id = "waffle:0.1-flash-preview"
+
 # =============================================================================
 # WebUI Preferences / WebUI 偏好
 # =============================================================================

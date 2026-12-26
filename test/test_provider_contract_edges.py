@@ -26,6 +26,7 @@ TTS_SETTINGS = {
     "elevenlabs": {"elevenlabs": {"api_key": "fixture"}},
     "fish_audio": {"fish_audio": {"api_key": "fixture"}},
     "voxcpm": {"voxcpm": {"api_key": "fixture", "model_id": "fixture-model"}},
+    "aniwaffle": {"aniwaffle": {"api_key": "fixture"}},
     "useapi-kling": {"app": {"useapi_api_token": "fixture"}},
     "useapi-vids": {"app": {"useapi_api_token": "fixture"}},
     "useapi-minimax": {"app": {"useapi_api_token": "fixture"}},
@@ -83,6 +84,7 @@ def test_minimax_credential_precedence_never_bypasses_malformed_value(
 @pytest.mark.parametrize("provider,section,env_key", [
     ("elevenlabs", "elevenlabs", "ELEVENLABS_API_KEY"),
     ("fish_audio", "fish_audio", "FISH_API_KEY"),
+    ("aniwaffle", "aniwaffle", "ANIWAFFLE_API_KEY"),
 ])
 def test_environment_credential_fallback_matches_readiness(provider, section, env_key):
     environ = {env_key: " env "}

@@ -494,6 +494,10 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Kling Voice Emotion Default",
         "Google Vids Speed Not Supported",
         "Mureka Speed Not Supported",
+        "Aniwaffle API Key",
+        "Aniwaffle Model",
+        "Aniwaffle Speed Not Supported",
+        "Aniwaffle Voices Unavailable",
         "useapi.net MiniMax Voices Unavailable",
         "useapi.net Mureka Voices Unavailable",
     }
