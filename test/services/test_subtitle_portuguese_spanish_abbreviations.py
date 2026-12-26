@@ -8,6 +8,35 @@ from app.services import llm, subtitle, voice
 from app.utils import utils
 
 
+@pytest.mark.parametrize("space", ["\u00a0", "\u202f"])
+def test_nonbreaking_spaces_in_portuguese_and_spanish_abbreviations(space):
+    for line in (
+        f"O Sr.{space}Silva chegou",
+        f"El Sr.{space}García llegó",
+        f"Use p.{space}ex. banana",
+        f"Usa p. ej.{space}manzana",
+        f"Usa p.{space}ej.{space}manzana",
+    ):
+        assert utils.split_string_by_punctuations(line + ".") == [line]
+    assert utils.split_string_by_punctuations(f"Ken Griffey Sr.{space}He smiled.") == [
+        "Ken Griffey Sr", "He smiled"
+    ]
+    assert utils.split_string_by_punctuations("O Sr.\nSilva chegou.") == ["O Sr", "Silva chegou"]
+
+
+def test_correct_keeps_spanish_title_with_name(tmp_path):
+    path = tmp_path / "title.srt"
+    path.write_text(
+        "1\n00:00:00,000 --> 00:00:00,500\nEl Sr\n\n"
+        "2\n00:00:00,500 --> 00:00:02,000\nGarcía llegó\n",
+        encoding="utf-8",
+    )
+    subtitle.correct(str(path), "El Sr.\u202fGarcía llegó.")
+    assert subtitle.file_to_subtitles(str(path)) == [
+        (1, "00:00:00,000 --> 00:00:02,000", "El Sr.\u202fGarcía llegó")
+    ]
+
+
 @pytest.mark.parametrize(
     "script,lines",
     [
