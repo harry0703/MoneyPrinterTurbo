@@ -617,17 +617,6 @@ def _render_imagineart_provider_settings(settings, *, tr):
     _set_runtime_config("app", config_key, key.strip())
 
 
-def _render_loopling_provider_settings(settings, *, tr):
-    config_key = "loopling_api_key"
-    widget_key = f"{config_key}_input"
-    key = st.text_input(
-        material_credential_label("loopling API Key", tr=tr), value=str(settings.get(config_key) or ""),
-        type="password", key=widget_key, on_change=save_setting_from_widget,
-        args=("app", config_key, widget_key, str.strip),
-    )
-    _set_runtime_config("app", config_key, key.strip())
-
-
 def _render_modelflare_provider_settings(*, tr):
     snapshot = config.snapshot_config_with_pending(config.app)
     for suffix, label, options in (
@@ -754,7 +743,7 @@ def render_material_provider_settings(provider, *, tr):
     elif provider == "imagineart":
         _render_imagineart_provider_settings(app_settings, tr=tr)
     elif provider == "loopling":
-        _render_loopling_provider_settings(app_settings, tr=tr)
+        _render_video_key(app_settings, "loopling_api_key", "loopling API Key", tr=tr)
     elif provider == "wavespeed":
         render_wavespeed_settings(tr=tr)
     elif provider == "useapi":

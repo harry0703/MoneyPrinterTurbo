@@ -181,6 +181,7 @@ def render_video_model_selector(source, *, tr):
     service, label = {
         "hiapi": (hiapi_video, "HiAPI"),
         "hotapi": (hotapi_video, "HotAPI"),
+        "loopling": (loopling_video, "loopling"),
     }[source]
     config_key = f"{source}_video_model"
     configured = service.configured_model(config.snapshot_config_with_pending(config.app))
@@ -433,27 +434,6 @@ def render_imagineart_charge_confirmation(params, *, tr):
         st.session_state["imagineart_charge_scope"] = scope
     st.warning(tr("ImagineArt Video Billing Notice"))
     st.checkbox(tr("Confirm ImagineArt Charge"), key="imagineart_confirm_charge")
-
-
-def render_loopling_model_selector(*, tr):
-    configured = loopling_video.configured_model(config.snapshot_config_with_pending(config.app))
-    options = list(loopling_video.MODELS)
-    if configured not in options:
-        options.append(configured)
-        st.error(tr("Unsupported loopling text-to-video model"))
-    key = "loopling_video_model_select"
-    model = stable_selectbox(
-        tr("loopling Video Model"), options=options, default_value=configured, key=key,
-        format_func=lambda value: loopling_video.MODELS[value].label if value in loopling_video.MODELS else value,
-        on_change=save_setting_from_widget,
-        args=("app", "loopling_video_model", localized_widget_key(key), str),
-    )
-    _set_runtime_config("app", "loopling_video_model", model)
-    profile = loopling_video.MODELS.get(model, loopling_video.MODELS[loopling_video.DEFAULT_MODEL])
-    st.caption(tr("loopling Video Specification").format(
-        seconds=profile.seconds, resolution=profile.resolution, models_url=loopling_video.MODELS_URL,
-    ))
-    return profile
 
 
 def render_modelflare_model_selector(*, tr):

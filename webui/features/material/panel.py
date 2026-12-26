@@ -23,7 +23,6 @@ from webui.features.material.video_providers import (
     render_modelflare_model_selector,
     render_imagineart_charge_confirmation,
     render_imagineart_model_selector,
-    render_loopling_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
     render_pixelrouter_model_selector,
@@ -168,7 +167,7 @@ def render_video_settings(
                 selected_infistar_model = render_infistar_model_selector(tr=tr)
             if params.video_source == "modelflare":
                 modelflare_profile = render_modelflare_model_selector(tr=tr)
-            if params.video_source in {"hiapi", "hotapi"}:
+            if params.video_source in {"hiapi", "hotapi", "loopling"}:
                 video_profile = render_video_model_selector(params.video_source, tr=tr)
             if params.video_source == "yir":
                 yir_profile = render_yir_model_selector(tr=tr)
@@ -178,8 +177,6 @@ def render_video_settings(
                 martllm_profile = render_martllm_model_selector(tr=tr)
             if params.video_source == "imagineart":
                 imagineart_profile = render_imagineart_model_selector(tr=tr)
-            if params.video_source == "loopling":
-                loopling_profile = render_loopling_model_selector(tr=tr)
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
                 video_model, _ = jalapeno_video.video_defaults(source_settings)
@@ -367,7 +364,7 @@ def render_video_settings(
             elif params.video_source == "modelflare":
                 default_profile = modelflare_video.MODELS[modelflare_video.DEFAULT_MODEL]
                 video_clip_durations = [(modelflare_profile or default_profile).seconds]
-            elif params.video_source in {"hiapi", "hotapi"}:
+            elif params.video_source in {"hiapi", "hotapi", "loopling"}:
                 video_clip_durations = [video_profile.seconds]
             elif params.video_source == "yir":
                 video_clip_durations = [yir_profile.seconds]
@@ -377,8 +374,6 @@ def render_video_settings(
                 video_clip_durations = [martllm_profile.seconds]
             elif params.video_source == "imagineart":
                 video_clip_durations = [imagineart_profile.seconds]
-            elif params.video_source == "loopling":
-                video_clip_durations = [loopling_profile.seconds]
             elif params.video_source == "metaso_minimax":
                 video_clip_durations = list(
                     range(
