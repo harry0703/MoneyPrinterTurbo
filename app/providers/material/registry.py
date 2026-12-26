@@ -49,6 +49,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     ),
     MaterialProviderSpec("codex_image", "ai_image", "OpenAI Codex Images", label_key="codex.image.label"),
     MaterialProviderSpec("useapi_image", "ai_image", "useapi.net AI Image", label_key="useapi.net AI Image"),
+    MaterialProviderSpec("clipcloud_image", "ai_image", "ClipCloud AI Images", label_key="ClipCloud AI Images"),
     MaterialProviderSpec("local", "local", "Local Files", label_key="Local file"),
 )
 

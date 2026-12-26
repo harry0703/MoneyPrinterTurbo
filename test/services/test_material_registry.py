@@ -25,10 +25,10 @@ def test_registry_preserves_existing_sources_and_ui_order():
             "modelflare", "hiapi", "jalapeno", "hotapi", "infistar", "wavespeed", "muapi", "useapi", "yir",
             "pixelrouter", "martllm", "imagineart",
         ),
-        "ai_image": ("openai_image", "codex_image", "useapi_image"),
+        "ai_image": ("openai_image", "codex_image", "useapi_image", "clipcloud_image"),
         "local": ("local",),
     }
-    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 24
+    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 25
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
     assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
     start = CLI_VIDEO_SOURCES.index("volcengine_seedance")
@@ -85,6 +85,7 @@ DOWNLOAD_HANDLERS = {
     "openai_image": "_download_videos_openai_image_on_demand",
     "codex_image": "_download_videos_openai_image_on_demand",
     "useapi_image": "_download_videos_openai_image_on_demand",
+    "clipcloud_image": "_download_videos_openai_image_on_demand",
 }
 
 
@@ -113,6 +114,7 @@ def test_registered_material_source_dispatches_only_to_its_handler(source):
         stack.enter_context(patch.object(material.pixelrouter_video, "video_settings", return_value=object()))
         stack.enter_context(patch.object(material.martllm_video, "video_settings", return_value=object()))
         stack.enter_context(patch.object(material.imagineart_video, "video_settings", return_value=object()))
+        stack.enter_context(patch.object(material.image, "log_clipcloud_price"))
         result = material.download_videos(
             "fixture", ["coffee"], source=source, audio_duration=5,
             video_aspect=VideoAspect.landscape, match_script_order=True,
@@ -127,10 +129,10 @@ def test_registered_material_source_dispatches_only_to_its_handler(source):
     assert handler.call_args.kwargs["search_terms"] == ["coffee"]
     if source in {"volcengine_seedance", "jalapeno"}:
         assert handler.call_args.kwargs["source"] == source
-    if source in {"codex_image", "useapi_image"}:
+    if source in {"codex_image", "useapi_image", "clipcloud_image"}:
         assert handler.call_args.kwargs["provider"] == source
         assert handler.call_args.kwargs["image_generator"] is getattr(
-            material.image, "generate_images_codex" if source == "codex_image" else "generate_images_useapi"
+            material.image, "generate_images_" + source.removesuffix("_image")
         )
     if source in {"infistar", "modelflare", "hiapi", "yir", "pixelrouter", "martllm", "imagineart"}:
         module = getattr(material, source + "_video")

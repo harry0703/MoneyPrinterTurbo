@@ -492,6 +492,17 @@ Batch manifests:
         ),
     )
 
+    material_group.add_argument(
+        "--confirm-clipcloud-charge",
+        action="store_true",
+        help=(
+            "confirm that ClipCloud images can be paid from your ClipCloud "
+            "balance; by default the balance is used before the key's daily "
+            "free images; required with "
+            "--video-source clipcloud_image for materials or video output"
+        ),
+    )
+
     video_group = parser.add_argument_group("video output")
     video_group.add_argument(
         "--video-count",
@@ -905,6 +916,16 @@ Batch manifests:
         parser.error(
             "--confirm-useapi-charge is required with --video-source "
             "useapi_image when useapi_image_model is a Kling model"
+        )
+    if (
+        not args.batch_file
+        and args.video_source == "clipcloud_image"
+        and stage_requires_materials
+        and not args.confirm_clipcloud_charge
+    ):
+        parser.error(
+            "--confirm-clipcloud-charge is required with --video-source "
+            "clipcloud_image"
         )
 
     if (not args.batch_file and args.video_source == "infistar"
@@ -1349,6 +1370,7 @@ def _validate_batch_task_params(
     hotapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
     useapi_charge_confirmed: bool = False,
+    clipcloud_charge_confirmed: bool = False,
     aigei_charge_confirmed: bool = False,
 ) -> None:
     if not params.video_subject.strip() and not params.video_script.strip():
@@ -1439,6 +1461,14 @@ def _validate_batch_task_params(
     ):
         raise ValueError(
             "--confirm-useapi-charge is required for useapi.net Kling images"
+        )
+    if (
+        params.video_source == "clipcloud_image"
+        and stop_at in {"materials", "video"}
+        and not clipcloud_charge_confirmed
+    ):
+        raise ValueError(
+            "--confirm-clipcloud-charge is required for ClipCloud images"
         )
     _require_useapi_audio_confirmation(
         params, stop_at=stop_at, confirmed=useapi_charge_confirmed
@@ -1609,6 +1639,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 hotapi_charge_confirmed=args.confirm_hotapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,
                 useapi_charge_confirmed=args.confirm_useapi_charge,
+                clipcloud_charge_confirmed=args.confirm_clipcloud_charge,
                 aigei_charge_confirmed=args.confirm_aigei_charge,
             )
         except (TypeError, ValueError) as exc:

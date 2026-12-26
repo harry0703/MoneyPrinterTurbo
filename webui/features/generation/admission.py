@@ -13,6 +13,7 @@ from app.services import (
 )
 from app.services import bgm as bgm_service, elevenlabs_music as elevenlabs_music_service, sonilo as sonilo_service
 from app.services import useapi_audio, useapi_audio_billing, useapi_music as useapi_music_service
+from app.services import clipcloud
 from webui.features.audio import VOICE_MODE_TTS, VOICE_MODE_UPLOAD
 from webui.features.audio.useapi_charge import (
     MUSIC_CHARGE_KEY, VOICE_CHARGE_KEY, charge_confirmed, music_charge_scope, voice_charge_scope,
@@ -22,6 +23,7 @@ from webui.features.audio.voxcpm_panel import (
     get_voxcpm_prompt_text, get_voxcpm_prompt_validation_error, get_voxcpm_reference_audio,
 )
 from webui.features.generation.loomloom_video import create_loomloom_video_backend, current_loomloom_video_quote_context
+from webui.features.material.clipcloud_price import clipcloud_price_got_worse
 from webui.features.material.video_providers import (
     MATERIAL_CHARGE_LABELS, hiapi_charge_scope, imagineart_charge_scope,
     infistar_charge_scope, jalapeno_charge_signature, material_charge_key, material_charge_scope,
@@ -247,12 +249,19 @@ def prepare_generation_inputs(
     ):
         raise GenerationAdmissionError(tr("Please Enter the useapi.net API Token"))
 
+    if params.video_source == "clipcloud_image" and not (
+        clipcloud.is_enabled(config.snapshot_config_with_pending(config.app))
+    ):
+        raise GenerationAdmissionError(tr("Please Enter a ClipCloud Key"))
+
     material_charge_signature = None
     if label := MATERIAL_CHARGE_LABELS.get(params.video_source):
         snapshot = config.snapshot_config_with_pending(config.app)
         # 免费图片同样绑定提交时的模型，排队期间切到付费模型不能沿用这次提交。
         material_charge_signature = material_billing.charge_signature(params.video_source, snapshot)
         if params.video_source != "useapi_image" or useapi.image_requires_confirmation(snapshot):
+            if params.video_source == "clipcloud_image" and clipcloud_price_got_worse():
+                raise GenerationAdmissionError(tr("ClipCloud Price Changed"))
             key = material_charge_key(params.video_source)
             scope = material_charge_scope(
                 material_charge_signature, params, voice_mode, uploaded_audio_id,

@@ -300,6 +300,7 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
 - [x] Supports generating clips with PixVerse, HappyWan and other text-to-video models through [MartLLM](https://martllm.com/models?type=video) with one API key. Each clip is priced before it starts and never billed above the per-clip limit you set.
 - [x] Supports generating images with [OpenAI-compatible text-to-image](https://platform.openai.com/docs/guides/image-generation) services, a custom image gateway, or the included [local SDXL image server](docs/local-image-server/README.md). Keep local and generated images still or apply a slow zoom.
 - [x] Supports generating images with [OpenAI - Codex image generation](docs/codex-provider.md) using your existing ChatGPT sign-in and a separately selected image model. The account and model must have image-generation access.
+- [x] Supports generating one AI image per script segment with [ClipCloud](https://clipcloud.cliplabs.top/) in 35 styles. Each key gets 25 free images a day; paid images start at $0.0005 each.
 - [x] Supports adjusting clip duration, playback speed, and transitions. Set footage to crop or letterbox, and arrange clips randomly or in sequence.
 - [x] Supports reranking footage search terms by video topic with [TwelveLabs](https://playground.twelvelabs.io/).
 

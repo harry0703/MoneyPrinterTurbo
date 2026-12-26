@@ -41,6 +41,7 @@ FIELDS = {
     "openai_image": ("ai_image", "openai_image_base_url_input"),
     "codex_image": ("ai_image", "codex_image_timeout_input"),
     "useapi_image": ("ai_image", "useapi_image_api_token_input"),
+    "clipcloud_image": ("ai_image", "clipcloud_api_key_input"),
 }
 
 

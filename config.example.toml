@@ -105,6 +105,7 @@ tls_verify = true
 # "openai_image" generates one image per script keyword through any
 # OpenAI-compatible /images/generations endpoint (local ComfyUI/SD gateways
 # or cloud relays) and renders it into a video clip.
+# "clipcloud_image" does the same with ClipCloud; see clipcloud_api_key below.
 video_source = "pexels"
 
 # API key lists support key rotation. Use straight ASCII double quotes and
@@ -389,6 +390,30 @@ openai_image_size = ""
 # placeholder to inject the keyword; leave empty to send terms as-is.
 # Example: "cinematic photo of {term}, photorealistic, high detail"
 openai_image_prompt_template = ""
+
+# ClipCloud ("clipcloud_image") is a text-to-image service by ClipLabs that runs
+# on its own servers. It makes one image per script segment and turns it into a
+# clip like the other image sources. Get a key (clip-...) at
+# https://clipcloud.cliplabs.top/panel/ or from the ClipCloud Telegram bot
+# (t.me/clipcloudbot). Each key gets 25 free images a day. By default the key's
+# paid balance is used first; you can change this in your ClipCloud account.
+# When the key is empty here, CLIPCLOUD_API_KEY is used. Images
+# blocked by the content filter are not charged; that segment is skipped. The
+# WebUI shows the price per image, and the WebUI, CLI and API require explicit
+# charge confirmation first.
+clipcloud_api_key = ""
+# Empty picks a style that matches the video: "FullHD-HQ-v" (1024x1536) for
+# 9:16, "FullHD-HQ-h" (1536x1024) for 16:9 and "HD-HQ" (1024x1024) for 1:1.
+# FullHD-HQ-v is 2:3, so a 9:16 frame crops its sides a little;
+# "HQ-1024-1920-v" fits 9:16 exactly but costs more.
+# Cheaper vertical styles: "HQ-640-1024-v", "HQ-512-768-v". Other looks:
+# "photorealistic-1", "anime", "aquarelle", "illustration", "pixel-art" and
+# more; the full list with prices is at https://clipcloud.cliplabs.top/pricing/
+clipcloud_style = ""
+clipcloud_negative_prompt = "text, letters, watermark, logo"
+# Images usually take 1-5 minutes, Full HD up to 15 minutes at busy times.
+clipcloud_poll_interval = 30
+clipcloud_run_timeout = 1800
 
 # Optional TwelveLabs integration for semantic material ranking and video QA.
 # Install the optional dependency with: uv sync --extra twelvelabs

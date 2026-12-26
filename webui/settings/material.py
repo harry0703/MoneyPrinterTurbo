@@ -64,6 +64,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
             "useapi.net Nano Banana Images Help",
             "useapi.net API Token Help",
         ),
+        "clipcloud_image": ("ClipCloud AI Images Help", "ClipCloud API Key Help"),
         "codex_image": ("codex.image.help",),
         "openai_image": (
             "OpenAI Image Configuration Example",
