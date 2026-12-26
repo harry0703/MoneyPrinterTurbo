@@ -4,6 +4,28 @@ from app.utils import utils
 
 
 class TestPauseTagUnits(unittest.TestCase):
+    def test_fullwidth_pause_arguments_preserve_surrounding_text(self):
+        for tag, seconds in (
+            ("（停顿：１．５秒）", 1.5),
+            ("【暂停：０．２５秒】", 0.25),
+            ("［pause：５００ｍｓ］", 0.5),
+            ("【ポーズ：２Ｓ】", 2.0),
+            ("（pausa：０，５ｓ）", 0.5),
+        ):
+            with self.subTest(tag=tag):
+                self.assertEqual(
+                    utils.parse_script_with_pauses(f"Ａ{tag}Ｂ"),
+                    [("speech", "Ａ"), ("pause", seconds), ("speech", "Ｂ")],
+                )
+
+    def test_fullwidth_pause_arguments_keep_numeric_validation(self):
+        for value in ("－２秒", "１，０００ｍｓ", "①秒", "２²秒"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    utils.parse_script_with_pauses(f"A【停顿：{value}】B"),
+                    [("speech", "A"), ("speech", "B")],
+                )
+
     def test_spelled_out_millisecond_units(self):
         for tag in ("[pause: 500 milliseconds]", "[pause: 500 millisecond]", "[pause: 500 millis]"):
             with self.subTest(tag=tag):
