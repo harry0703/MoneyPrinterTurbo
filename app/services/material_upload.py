@@ -69,7 +69,7 @@ _IMAGE_FORMATS_BY_EXTENSION = {
     ".jpeg": frozenset({"JPEG", "MPO"}),
     ".png": frozenset({"PNG"}),
     ".bmp": frozenset({"BMP"}),
-   ".webp": frozenset({"WEBP"}),
+    ".webp": frozenset({"WEBP"}),
 }
 
 
@@ -138,6 +138,7 @@ def sanitize_material_filename(filename: str) -> str:
 
 
 def _validate_image(file_path: str, extension: str) -> None:
+    normalized_ext = extension.lower()
     try:
         # Pillow protects against excessively large pixel dimensions. Treat its
         # warning threshold as an upload error too, rather than only rejecting at
@@ -146,11 +147,12 @@ def _validate_image(file_path: str, extension: str) -> None:
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(file_path) as image:
                 image_format = str(image.format or "").upper()
-                if image_format not in _IMAGE_FORMATS_BY_EXTENSION[extension]:
+                allowed_formats = _IMAGE_FORMATS_BY_EXTENSION.get(normalized_ext, frozenset())
+                if image_format not in allowed_formats:
                     raise MaterialUploadError(
                         "uploaded image content does not match its file extension: "
                         f"detected {image_format or 'unknown'} content "
-                        f"in a {extension} file"
+                        f"in a {normalized_ext} file"
                     )
                 image.verify()
             # verify() checks structure but may accept truncated JPEG pixel data.
