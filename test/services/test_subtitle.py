@@ -510,6 +510,32 @@ class TestSubtitleService(unittest.TestCase):
                 ],
             )
 
+    def test_correct_keeps_original_when_split_would_empty_one_cue(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            for script, text in (
+                ("Hello. World.", "Hello world"),
+                ("Good morning. Hi.", "Good morning Hi"),
+            ):
+                with self.subTest(script=script):
+                    original = f"1\n00:00:01,000 --> 00:00:01,001\n{text}\n\n"
+                    path.write_text(original, encoding="utf-8")
+                    subtitle.correct(str(path), script)
+                    self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_correct_can_split_a_two_millisecond_cue(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text("1\n00:00:01,000 --> 00:00:01,002\nHello world\n\n", encoding="utf-8")
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, "00:00:01,000 --> 00:00:01,001", "Hello"),
+                    (2, "00:00:01,001 --> 00:00:01,002", "World"),
+                ],
+            )
+
     def test_correct_preserves_position_fields_on_both_parts_of_a_split_cue(self):
         position = " X1:40 X2:240 Y1:20 Y2:60"
         with tempfile.TemporaryDirectory() as tmp_dir:
