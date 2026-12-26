@@ -16,6 +16,9 @@ from webui.core.settings import _set_runtime_config
 from webui.core.widgets import localized_widget_key, save_setting_from_widget, stable_selectbox
 from webui.features.audio import VOICE_MODE_NONE, VOICE_MODE_UPLOAD
 from webui.features.audio.duration import estimate_voiceover_duration_range
+from webui.features.material.clipcloud_price import (
+    clipcloud_price_got_worse, remember_clipcloud_price, render_clipcloud_price,
+)
 from webui.settings.material_video import useapi_model_label, useapi_selected_image_model, useapi_selected_model
 
 
@@ -27,6 +30,7 @@ MATERIAL_CHARGE_LABELS = {
     "muapi": "MuAPI",
     "useapi": "useapi.net",
     "useapi_image": "useapi.net",
+    "clipcloud_image": "ClipCloud",
     "loopling": "loopling",
 }
 
@@ -118,6 +122,8 @@ def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
             st.warning(tr("Material Billing Notice Uploaded Audio"))
     else:
         st.warning(tr(f"{label} Billing Notice Without Script").format(**values))
+    if source == "clipcloud_image":
+        render_clipcloud_price(params, settings, tr=tr)
 
     key = material_charge_key(source)
     scope_key = f"{key}_scope"
@@ -128,7 +134,17 @@ def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
     if st.session_state.get(scope_key) != scope:
         st.session_state[key] = False
         st.session_state[scope_key] = scope
-    st.checkbox(tr(f"Confirm {label} Charge"), key=key, help=tr(f"Confirm {label} Charge Help"))
+        if source == "clipcloud_image":
+            remember_clipcloud_price(key)
+    options = {}
+    if source == "clipcloud_image":
+        options = {"on_change": remember_clipcloud_price, "args": (key,)}
+        if clipcloud_price_got_worse():
+            st.session_state[key] = False
+            st.warning(tr("ClipCloud Price Changed"))
+    st.checkbox(
+        tr(f"Confirm {label} Charge"), key=key, help=tr(f"Confirm {label} Charge Help"), **options,
+    )
 
 
 def sync_jalapeno_charge_confirmation(params):

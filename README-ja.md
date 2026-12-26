@@ -301,6 +301,7 @@
 - [x] [loopling](https://loopling.ai/developers) を使い、1 つの API キーで Seedance、Kling、PixVerse などのテキスト動画モデルによる素材生成に対応しています。
 - [x] [OpenAI 互換の画像生成](https://platform.openai.com/docs/guides/image-generation) サービス、独自の画像ゲートウェイ、または同梱の [ローカル SDXL 画像サーバー](docs/local-image-server/README.md) で画像の生成に対応しています。ローカル画像と生成画像は、静止表示や緩やかなズームを選べます。
 - [x] [OpenAI - Codex の画像生成](docs/codex-provider.md) で ChatGPT のログインを再利用した画像生成に対応しています。画像生成用のモデルは個別に選べます。アカウントとモデルには画像生成の利用権限が必要です。
+- [x] [ClipCloud](https://clipcloud.cliplabs.top/) で台本のパートごとに AI 画像を 1 枚ずつ生成することに対応しています。スタイルは 35 種類で、キーごとに 1 日 25 枚の無料枠があり、有料の画像は 1 枚 $0.0005 からです。
 - [x] クリップの長さ、再生速度、トランジションの調整に対応しています。クロップと黒帯付き表示、ランダムと順番どおりの素材配置を選べます。
 - [x] [TwelveLabs](https://playground.twelvelabs.io/) で動画のテーマに合わせて素材検索キーワードの並べ替えに対応しています。
 

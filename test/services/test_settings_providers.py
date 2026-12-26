@@ -36,6 +36,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.delenv("IMAGINE_API_KEY", raising=False)
     monkeypatch.delenv("LOOPLING_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
+    monkeypatch.delenv("CLIPCLOUD_API_KEY", raising=False)
 
     def unexpected_network(*args, **kwargs):
         pytest.fail("Local configuration checks must not contact remote services")
@@ -174,6 +175,7 @@ MATERIAL_VALUES = {
     },
     "codex_image": {"codex_image_model_name": "image-model"},
     "useapi_image": {"useapi_api_token": "synthetic-key"},
+    "clipcloud_image": {"clipcloud_api_key": "synthetic-key"},
 }
 
 

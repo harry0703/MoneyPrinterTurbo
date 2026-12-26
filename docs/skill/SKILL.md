@@ -114,6 +114,7 @@ MPT_OFOX_API_KEY
 MPT_METASO_MINIMAX_API_KEY
 MPT_MUAPI_API_KEY
 MPT_USEAPI_TOKEN
+MPT_CLIPCLOUD_API_KEY
 MPT_INFISTAR_VIDEO_API_KEY
 MPT_MODELFLARE_VIDEO_API_KEY
 MPT_HIAPI_VIDEO_API_KEY
@@ -189,6 +190,12 @@ MiniMax Audio credits a song (a free MiniMax Audio account has some) and
 TemPolor uses tracks of the TemPolor plan, so mention that before choosing them for the user. A
 `--video-music-prompt` longer than the chosen service and model accepts (512 to
 2000 characters) is refused before anything is requested.
+
+When `CLIPCLOUD_CHARGE_CONFIRMATION_REQUIRED` is present, explain that
+`clipcloud_image` makes one ClipCloud image per segment, and that by default
+the key's paid balance is used before its 25 free images a day. Only after the
+user explicitly confirms, rerun with `--confirm-clipcloud-charge`; never add
+this flag silently.
 
 When `INFISTAR_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Infistar clip creates a paid task. Only after the user explicitly

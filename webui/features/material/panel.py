@@ -198,6 +198,8 @@ def render_video_settings(
                 st.caption(tr("useapi.net AI Video Help"))
             if params.video_source == "useapi_image":
                 st.caption(tr("useapi.net Nano Banana Images Help"))
+            if params.video_source == "clipcloud_image":
+                st.caption(tr("ClipCloud AI Images Help"))
             if params.video_source == "local":
                 uploaded_files = render_local_material_upload(tr=tr)
 
@@ -333,7 +335,7 @@ def render_video_settings(
             )
 
             if params.video_source in {
-                "local", "openai_image", "codex_image", "useapi_image"
+                "local", "openai_image", "codex_image", "useapi_image", "clipcloud_image"
             }:
                 image_motion_labels = {
                     ImageMotion.static.value: tr("Static Image"),

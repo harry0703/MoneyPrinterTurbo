@@ -53,6 +53,7 @@ SUPPORTED_SOURCES = {
     "openai_image",
     "codex_image",
     "useapi_image",
+    "clipcloud_image",
     "local",
 }
 VOLCENGINE_ARK_API_KEY_URL = (
@@ -72,6 +73,7 @@ USEAPI_BGM_TYPES = {"useapi"}
 # Kling text-to-speech and ACE-Step v1.5 XL spend no credits on any plan.
 USEAPI_FREE_VOICE_PREFIXES = ("useapi-kling:",)
 USEAPI_FREE_MUSIC_MODELS = {"acemusic:ace-step-1.5-xl"}
+CLIPCLOUD_API_KEY_URL = "https://clipcloud.cliplabs.top/panel/"
 INFISTAR_VIDEO_API_KEY_URL = "https://infistar.cc/keys"
 MODELFLARE_VIDEO_API_KEY_URL = "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo"
 HIAPI_DOCS_URL = "https://hiapi.ai/en/docs"
@@ -309,6 +311,7 @@ def apply_environment_config(config_path: Path) -> None:
     ).strip()
     muapi_key = os.environ.get("MPT_MUAPI_API_KEY", "").strip()
     useapi_token = os.environ.get("MPT_USEAPI_TOKEN", "").strip()
+    clipcloud_key = os.environ.get("MPT_CLIPCLOUD_API_KEY", "").strip()
     infistar_video_key = os.environ.get("MPT_INFISTAR_VIDEO_API_KEY", "").strip()
     modelflare_video_key = os.environ.get("MPT_MODELFLARE_VIDEO_API_KEY", "").strip()
     hiapi_video_key = os.environ.get("MPT_HIAPI_VIDEO_API_KEY", "").strip()
@@ -329,6 +332,7 @@ def apply_environment_config(config_path: Path) -> None:
             metaso_minimax_key,
             muapi_key,
             useapi_token,
+            clipcloud_key,
             infistar_video_key,
             modelflare_video_key,
             hiapi_video_key,
@@ -379,6 +383,9 @@ def apply_environment_config(config_path: Path) -> None:
     if useapi_token:
         text = _replace_config_value(text, "useapi_api_token", useapi_token)
         changes.append("useapi_api_token")
+    if clipcloud_key:
+        text = _replace_config_value(text, "clipcloud_api_key", clipcloud_key)
+        changes.append("clipcloud_api_key")
     if infistar_video_key:
         text = _replace_config_value(text, "infistar_video_api_key", infistar_video_key)
         changes.append("infistar_video_api_key")
@@ -643,6 +650,16 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             cli_args, "--confirm-useapi-charge"
         ):
             missing.append("confirm_useapi_charge")
+    elif source == "clipcloud_image":
+        # Same order as clipcloud.get_api_key: the config key, then CLIPCLOUD_API_KEY.
+        value = (
+            _plain_config_value(text, "clipcloud_api_key").strip()
+            or os.environ.get("CLIPCLOUD_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("clipcloud_api_key")
+        if not has_cli_option(cli_args, "--confirm-clipcloud-charge"):
+            missing.append("confirm_clipcloud_charge")
     elif source == "infistar":
         # 视频凭据独立于同品牌 LLM，预检必须与 infistar_video.get_api_key 一致。
         value = (
@@ -771,6 +788,7 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
             "ofox_api_key",
             "metaso_minimax_api_key",
             "muapi_api_key",
+            "clipcloud_api_key",
             "infistar_video_api_key",
             "modelflare_video_api_key",
             "hiapi_video_api_key",
@@ -852,6 +870,11 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("USEAPI_TOKEN_ENV=MPT_USEAPI_TOKEN")
     if "confirm_useapi_charge" in missing:
         print("USEAPI_CHARGE_CONFIRMATION_REQUIRED=--confirm-useapi-charge")
+    if "clipcloud_api_key" in missing:
+        print(f"CLIPCLOUD_API_KEY_URL={CLIPCLOUD_API_KEY_URL}")
+        print("CLIPCLOUD_API_KEY_ENV=MPT_CLIPCLOUD_API_KEY")
+    if "confirm_clipcloud_charge" in missing:
+        print("CLIPCLOUD_CHARGE_CONFIRMATION_REQUIRED=--confirm-clipcloud-charge")
     if "infistar_video_api_key" in missing:
         print(f"INFISTAR_VIDEO_API_KEY_URL={INFISTAR_VIDEO_API_KEY_URL}")
         print("INFISTAR_VIDEO_API_KEY_ENV=MPT_INFISTAR_VIDEO_API_KEY")
