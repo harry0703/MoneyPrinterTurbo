@@ -321,8 +321,8 @@ _TITLE_BEFORE_NAME = re.compile(
 _PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
     r"(?:^[^\S\n]*|[.!?…][^\S\n]+"
     r"|(?<!\w)(?:[a-zß-öø-ÿ]+|O|Ao|Do|El|Al|Del|Caro|Prezado|Estimado|Querido)[^\S\n]+)"
-    r"[\"'“‘«(¿¡]*(?P<sr>Sr\.)(?=[ ])"
-    r"|(?<![\w.])(?P<example>[Pp]\.[ ]?e[xj]\.)(?=[ ])",
+    r"[\"'“‘«(¿¡]*(?P<sr>Sr\.)(?=[ \u00a0\u202f])"
+    r"|(?<![\w.])(?P<example>[Pp]\.[ \u00a0\u202f]?e[xj]\.)(?=[ \u00a0\u202f])",
     re.MULTILINE,
 )
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
