@@ -8,7 +8,7 @@ from app.config import config
 from app.providers.material import wavespeed
 from app.services import clipcloud
 from app.providers.material.common import normalize_api_keys
-from app.services import metaso_minimax, muapi, ofox, useapi, volcengine_seedance
+from app.services import genmagic, metaso_minimax, muapi, ofox, useapi, volcengine_seedance
 
 
 def coverage_reached(covered_seconds: float, required_seconds: float) -> bool:
@@ -70,6 +70,9 @@ _CHARGE_SETTINGS = {
     "muapi": (muapi.get_api_key, (
         "muapi_base_url", "muapi_video_endpoint", "muapi_resolution",
         "muapi_min_duration", "muapi_max_duration",
+    )),
+    "genmagic": (genmagic.get_api_key, (
+        "genmagic_base_url", "genmagic_video_model", "genmagic_resolution",
     )),
     "useapi": (useapi.get_api_key, (
         "useapi_video_model", "useapi_resolution", "useapi_upscale",

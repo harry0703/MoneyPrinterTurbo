@@ -1120,6 +1120,22 @@
     "Open Storage Folder Short": "Open",
     "Storage Folder Invalid": "Enter an absolute path to a writable folder.",
     "Storage Folder Open Failed": "Could not open the folder.",
-    "Storage Folder Restart": "Restart the desktop app to use the new folder. Existing files stay in their original folder."
+    "Storage Folder Restart": "Restart the desktop app to use the new folder. Existing files stay in their original folder.",
+    "GenMagic AI Video": "GenMagic AI Video",
+    "GenMagic AI Video Help": "Generate AI video clips through GenMagic's asynchronous text-to-video API (many models behind one key), then reuse the existing narration, subtitle, and editing pipeline. Each completed clip is billed.",
+    "GenMagic API Key": "GenMagic API Key ([Get API Key](https://genmagic.co/get-api-key?utm_source=moneyprinterturbo&utm_medium=integration))",
+    "GenMagic API Key Help": "Create a GenMagic API key and keep it private. GenMagic bills a clip when it completes; a failed job is not billed.",
+    "GenMagic Video Model": "GenMagic Video Model",
+    "GenMagic Video Model Placeholder": "Default model",
+    "GenMagic Video Model Help": "Optional. Leave empty to use GenMagic's default model, or enter a text-to-video model id from the live catalog at https://genmagic.co/api/v1/models?category=video (prices at https://genmagic.co/models?category=video). With a model set, the clip length follows the Maximum Clip Duration setting, rounded up to a length that model accepts.",
+    "GenMagic Resolution": "GenMagic Resolution",
+    "GenMagic Resolution Placeholder": "Model default",
+    "GenMagic Resolution Help": "Optional. Leave empty for the model's default resolution, or enter one the model lists, for example 720p. Price scales with resolution.",
+    "Please Enter the GenMagic API Key": "Please enter the **GenMagic API Key**",
+    "GenMagic Billing Notice": "Each completed clip is billed by GenMagic at the chosen model's price. Based on the estimated voiceover duration and clip duration, roughly {min}-{max} clip(s) will be generated. Generation stops as soon as enough footage is collected.",
+    "GenMagic Billing Notice Without Script": "Each completed clip is billed by GenMagic at the chosen model's price. Enter or generate the video script to see an estimated clip count.",
+    "Confirm GenMagic Charge": "I understand GenMagic video generation is billed per clip",
+    "Confirm GenMagic Charge Help": "GenMagic clips are submitted one at a time and stop once they cover the voiceover duration. A failed job is not billed. An ambiguous submission is not retried because it may already have created a job that will be billed when it completes.",
+    "Confirm GenMagic Charge Required": "Please confirm the GenMagic charge before generating the video."
   }
 }

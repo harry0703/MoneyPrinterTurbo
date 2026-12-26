@@ -23,12 +23,12 @@ def test_registry_preserves_existing_sources_and_ui_order():
         "ai_video": (
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
             "modelflare", "hiapi", "jalapeno", "hotapi", "infistar", "wavespeed", "muapi", "useapi", "yir",
-            "pixelrouter", "martllm", "imagineart",
+            "pixelrouter", "martllm", "imagineart", "genmagic",
         ),
         "ai_image": ("openai_image", "codex_image", "useapi_image", "clipcloud_image"),
         "local": ("local",),
     }
-    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 25
+    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 26
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
     assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
     start = CLI_VIDEO_SOURCES.index("volcengine_seedance")
@@ -70,6 +70,7 @@ DOWNLOAD_HANDLERS = {
     "wavespeed": "_download_videos_wavespeed_on_demand",
     "ofox": "_download_videos_ofox_on_demand",
     "muapi": "_download_videos_muapi_on_demand",
+    "genmagic": "_download_videos_genmagic_on_demand",
     "useapi": "_download_videos_useapi_on_demand",
     "metaso_minimax": "_download_videos_metaso_minimax_on_demand",
     "volcengine_seedance": "_download_videos_seedance_on_demand",

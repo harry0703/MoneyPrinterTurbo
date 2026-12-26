@@ -194,6 +194,8 @@ def render_video_settings(
                 st.caption(tr("Metaso MiniMax H3 Help"))
             if params.video_source == "muapi":
                 st.caption(tr("MuAPI AI Video Help"))
+            if params.video_source == "genmagic":
+                st.caption(tr("GenMagic AI Video Help"))
             if params.video_source == "useapi":
                 st.caption(tr("useapi.net AI Video Help"))
             if params.video_source == "useapi_image":

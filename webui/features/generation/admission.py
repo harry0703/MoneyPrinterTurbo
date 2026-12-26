@@ -7,7 +7,7 @@ from app.providers.material import image
 from app.providers.material.common import normalize_api_keys
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
-    aigei, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom,
+    aigei, genmagic, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom,
     material_billing, metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, muapi, ofox, useapi,
     volcengine_seedance, voice, yir_video,
 )
@@ -243,6 +243,11 @@ def prepare_generation_inputs(
         muapi.is_enabled(config.snapshot_config_with_pending(config.app))
     ):
         raise GenerationAdmissionError(tr("Please Enter the MuAPI API Key"))
+
+    if params.video_source == "genmagic" and not (
+        genmagic.is_enabled(config.snapshot_config_with_pending(config.app))
+    ):
+        raise GenerationAdmissionError(tr("Please Enter the GenMagic API Key"))
 
     if params.video_source in {"useapi", "useapi_image"} and not (
         useapi.is_enabled(config.snapshot_config_with_pending(config.app))

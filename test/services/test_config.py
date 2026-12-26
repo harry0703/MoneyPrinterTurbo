@@ -47,6 +47,7 @@ class TestConfigPersistence:
             "ofox",
             "metaso_minimax",
             "muapi",
+            "genmagic",
             "loomloom",
             "local",
         }

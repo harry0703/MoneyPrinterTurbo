@@ -9,7 +9,7 @@ import pytest
 import requests
 
 from app.config import config
-from app.services import metaso_minimax, muapi, ofox, volcengine_seedance
+from app.services import genmagic, metaso_minimax, muapi, ofox, volcengine_seedance
 
 
 PROVIDERS = (
@@ -124,6 +124,7 @@ def test_paid_video_provider_rejects_redirect_without_replaying_request(
     (ofox, "ofox", ofox.OFoxUnconfirmedTaskError),
     (metaso_minimax, "metaso_minimax", metaso_minimax.MetasoMiniMaxUnconfirmedTaskError),
     (muapi, "muapi", muapi.MuAPIUnconfirmedTaskError),
+    (genmagic, "genmagic", genmagic.GenMagicUnconfirmedTaskError),
 ])
 def test_submission_http_408_is_unconfirmed(provider, prefix, error_type):
     from unittest.mock import Mock

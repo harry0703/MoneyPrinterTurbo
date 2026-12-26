@@ -57,6 +57,8 @@ def _reject(params, message, *args, **kwargs):
      "metaso_minimax_confirm_charge", "Confirm Metaso MiniMax Charge Required"),
     ("muapi", "muapi_api_key", "Please Enter the MuAPI API Key",
      "muapi_confirm_charge", "Confirm MuAPI Charge Required"),
+    ("genmagic", "genmagic_api_key", "Please Enter the GenMagic API Key",
+     "genmagic_confirm_charge", "Confirm GenMagic Charge Required"),
     ("useapi", "useapi_api_token", "Please Enter the useapi.net API Token",
      "useapi_confirm_charge", "Confirm useapi.net Charge Required"),
 ])
