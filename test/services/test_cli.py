@@ -2174,6 +2174,23 @@ class TestCli(unittest.TestCase):
         self.assertEqual(result.stderr, "")
 
 
+class TestCliSubtitleFont(unittest.TestCase):
+    def test_otf_font_offered_by_webui_is_accepted(self):
+        with tempfile.TemporaryDirectory() as font_dir:
+            font_path = os.path.join(font_dir, "Custom.OTF")
+            with open(font_path, "wb") as font_file:
+                font_file.write(b"font")
+            args = cli.parse_args(
+                ["--video-subject", "test", "--font-name", "Custom.OTF"]
+            )
+            params = cli.build_video_params(args)
+
+            with patch("app.utils.utils.font_dir", return_value=font_dir):
+                cli._validate_cli_files(params, "video")
+
+        self.assertEqual(params.font_name, "Custom.OTF")
+
+
 class TestCliUiDefaults(unittest.TestCase):
     """
     CLI 默认值应跟随 WebUI：显式命令行参数优先，其次是 config.toml 的 [ui]
