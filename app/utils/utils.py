@@ -658,6 +658,9 @@ _LOCAL_SECOND_UNITS = (
     r"segundos?|segons?|second[oi]|secondes?|sek|sekunden?|сек|секунд[аыу]?|с|초"
 )
 
+# Fold only fullwidth ASCII in the argument. NFKC would also turn ① and ² into digits.
+_PAUSE_ARGUMENT_WIDTH = {code: code - 0xFEE0 for code in range(0xFF01, 0xFF5F)}
+
 # 停顿时长安全阈值（单位：秒）：
 # 最小有效停顿为 0.1 秒（100ms），小于此值的请求会被校验并修正为 0.1s；
 # 小于等于 0 秒或非法非数字的停顿标签会被判定为无效标签并直接移除，不朗读也不生成静音；
@@ -743,7 +746,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
                 # A decimal comma, as in "0,5s", has one or two digits after it: "1,000 ms" is no decimal.
                 r"^([+-]?\d+(?:\.\d+|,\d{1,2})?)"
                 rf"\s*(s|sec|secs|second|seconds|ms|msec|msecs|millis|millisecond|milliseconds|秒|毫秒|{_LOCAL_SECOND_UNITS})?$",
-                raw_arg_str,
+                raw_arg_str.translate(_PAUSE_ARGUMENT_WIDTH),
                 re.IGNORECASE,
             )
             if not num_match:
