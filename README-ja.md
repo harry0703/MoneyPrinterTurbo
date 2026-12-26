@@ -215,7 +215,7 @@
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/hotapi-logo-dark.svg"><img src="docs/sponsors/hotapi-logo-light.svg" alt="HotAPI" width="120"></picture></a>
+      <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja"><img src="docs/sponsors/hotapi-sponsor-badge.png" alt="HotAPI" width="120"></a>
     </td>
     <td align="left">
       <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_ja">HotAPI</a> のご支援に感謝します！クリエイター向けの<strong>低制限・Uncensored（Spicy）マルチモーダル AI API</strong>：1つのAPIキーで <strong>Seedance 2.6・Wan 3.0 / 2.7・HappyWan・MiniMax H3（&#36;0.02/秒〜）・Seedream 5.5（&#36;0.035/枚〜）</strong> および OpenAI 互換テキストモデルを月額固定費なし（&#36;10〜）で利用可能。誤検知による生成失敗を抑え、USDT・カード決済対応、<strong>失敗タスクは100%自動返金</strong>です。<br>

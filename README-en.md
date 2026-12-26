@@ -215,7 +215,7 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/hotapi-logo-dark.svg"><img src="docs/sponsors/hotapi-logo-light.svg" alt="HotAPI" width="120"></picture></a>
+      <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en"><img src="docs/sponsors/hotapi-sponsor-badge.png" alt="HotAPI" width="120"></a>
     </td>
     <td align="left">
       Thanks to <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_en">HotAPI</a> for sponsoring this project! A <strong>less-restricted / uncensored (Spicy) multimodal AI API</strong> built for global video creators: access <strong>Seedance 2.6, Wan 3.0 / 2.7, HappyWan, MiniMax H3 (from &#36;0.02/s), Seedream 5.5 (from &#36;0.035/img)</strong>, and OpenAI-compatible chat models through one pay-as-you-go API key—fewer false-positive refusals, no subscriptions (&#36;10 minimum), global USDT &amp; card top-ups, and <strong>100% automatic refunds on failed tasks</strong>.<br>

@@ -214,7 +214,7 @@
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/sponsors/hotapi-logo-dark.svg"><img src="docs/sponsors/hotapi-logo-light.svg" alt="HotAPI" width="120"></picture></a>
+      <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh"><img src="docs/sponsors/hotapi-sponsor-badge.png" alt="HotAPI" width="120"></a>
     </td>
     <td align="left">
       感谢 <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh">HotAPI</a> 赞助本项目！面向出海创作者的<strong>低风控限制 / Uncensored（Spicy）多模态 AI API</strong>：一个 API Key 统一调用 <strong>Seedance 2.6、Wan 3.0 / 2.7、HappyWan、MiniMax H3（低至 &#36;0.02/秒）、Seedream 5.5（低至 &#36;0.035/张）</strong> 及 OpenAI 兼容文本模型，创意视频与短剧素材更少误杀黑屏。免国内实名，支持全球 USDT 与银行卡按量直充（&#36;10 起无月租），<strong>失败任务 100% 自动退款</strong>。<br>
