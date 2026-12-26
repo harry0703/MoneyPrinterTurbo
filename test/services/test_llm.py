@@ -67,6 +67,13 @@ class TestScriptPromptOptions(unittest.TestCase):
 
         self.assertEqual(result, "测试成功")
 
+    def test_normalize_text_response_preserves_text_around_spaced_think_close(self):
+        result = _normalize_text_response(
+            "First paragraph.\n\n<think>draft</think >Second paragraph.",
+            "ollama",
+        )
+        self.assertEqual(result, "First paragraph.\n\nSecond paragraph.")
+
     def test_normalize_text_response_rejects_think_only_response(self):
         """
         如果模型只返回思考块而没有最终答案，应视为空内容，触发重试或明确错误。
