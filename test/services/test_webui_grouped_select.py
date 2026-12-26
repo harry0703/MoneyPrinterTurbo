@@ -292,6 +292,7 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
             "modelflare",
             "hiapi",
             "jalapeno",
+            "hotapi",
             "infistar",
             "wavespeed",
             "muapi",
@@ -395,6 +396,7 @@ def test_material_source_status_refreshes_without_changing_selection_or_order():
         assert options()["useapi_image"][0] == "useapi.net AI Image"
         assert options()["useapi"][0] == "useapi.net AI Video"
         assert options()["hiapi"][0] == "HiAPI"
+        assert options()["hotapi"][0] == "HotAPI"
         assert options()["ofox"][0] == "OfoxAI"
         assert options()["openai_image"][0] == "OpenAI-compatible Image API"
         assert options()["codex_image"][0] == "OpenAI Codex Images"

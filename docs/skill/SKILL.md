@@ -117,6 +117,7 @@ MPT_USEAPI_TOKEN
 MPT_INFISTAR_VIDEO_API_KEY
 MPT_MODELFLARE_VIDEO_API_KEY
 MPT_HIAPI_VIDEO_API_KEY
+MPT_HOTAPI_VIDEO_API_KEY
 MPT_JALAPENO_VIDEO_API_KEY
 MPT_YIR_API_KEY
 MPT_IMAGINEART_API_KEY
@@ -200,6 +201,10 @@ user confirms. A media-capable video key takes priority over the Modelflare LLM 
 For `--video-source hiapi`, use `--confirm-hiapi-charge` once the user confirms
 the generation charges. The video key falls back to `HIAPI_VIDEO_API_KEY` and
 then to the configured HiAPI LLM key. [HiAPI video models](https://hiapi.ai/en/models?type=video)
+
+For `--video-source hotapi`, use `--confirm-hotapi-charge` once the user confirms
+the generation charges. The video key falls back to `HOTAPI_VIDEO_API_KEY` and
+then to the configured HotAPI LLM key. [HotAPI video models](https://hotapi.ai/en/pricing)
 
 When `YIR_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each Yir clip
 creates a paid job. Use `--confirm-yir-charge` after the user confirms. The key

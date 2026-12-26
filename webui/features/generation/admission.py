@@ -7,7 +7,7 @@ from app.providers.material import image
 from app.providers.material.common import normalize_api_keys
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
-    aigei, hiapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom,
+    aigei, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom,
     material_billing, metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, muapi, ofox, useapi,
     volcengine_seedance, voice, yir_video,
 )
@@ -147,6 +147,21 @@ def prepare_generation_inputs(
                     != hiapi_charge_scope(hiapi_video_settings, params)):
                 raise hiapi_video.HiAPIVideoError("Confirm HiAPI Charge Required")
         except hiapi_video.HiAPIVideoError as exc:
+            raise GenerationAdmissionError(tr(str(exc)))
+
+    hotapi_video_settings = None
+    if params.video_source == "hotapi":
+        try:
+            snapshot = config.snapshot_config_with_pending(config.app)
+            hotapi_video_settings = hotapi_video.video_settings(snapshot)
+            hotapi_video.validate_aspect(params.video_aspect)
+            scope = material_charge_scope(
+                hotapi_video_settings.charge_signature(), params, voice_mode, uploaded_audio_id,
+            )
+            if (not st.session_state.get("hotapi_confirm_charge", False)
+                    or st.session_state.get("hotapi_charge_scope") != scope):
+                raise hotapi_video.HotAPIVideoError("Confirm HotAPI Charge Required")
+        except hotapi_video.HotAPIVideoError as exc:
             raise GenerationAdmissionError(tr(str(exc)))
 
     yir_charge_signature = None
@@ -385,6 +400,8 @@ def prepare_generation_inputs(
            if modelflare_charge_signature is not None else {}),
         **({"hiapi_video_settings": hiapi_video_settings}
            if hiapi_video_settings is not None else {}),
+        **({"hotapi_video_settings": hotapi_video_settings}
+           if hotapi_video_settings is not None else {}),
         **({"yir_charge_signature": yir_charge_signature}
            if yir_charge_signature is not None else {}),
         **({"pixelrouter_charge_signature": pixelrouter_charge_signature}

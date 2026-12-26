@@ -35,6 +35,7 @@ from app.services import (
     generation_progress,
     infistar_video,
     hiapi_video,
+    hotapi_video,
     jalapeno_video,
     material_cache,
     material_upload,
@@ -1044,6 +1045,7 @@ def download_videos(
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context=None,
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    hotapi_video_settings: hotapi_video.VideoSettings | None = None,
 ) -> List[str]:
     """
     搜索并下载覆盖配音时长所需的素材，返回本地文件路径。
@@ -1112,6 +1114,23 @@ def download_videos(
             generate_video=infistar_video.generate_video,
             error_type=infistar_video.InfistarVideoError, label="Infistar",
             clip_speed=clip_speed,
+        )
+    if source == "hotapi":
+        settings = hotapi_video_settings or hotapi_video.video_settings()
+        prompts = [hotapi_video.prepare_prompt(settings.model, term) for term in search_terms]
+        # 同一任务重跑时复用每段的幂等键，重复出现的关键词也能分别生成。
+        clip_indices = iter(range(len(prompts)))
+
+        def generate_hotapi_clip(**kwargs):
+            return hotapi_video.generate_video(
+                settings=settings, request_id=f"{task_id}:{next(clip_indices)}", **kwargs,
+            )
+
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=generate_hotapi_clip, error_type=hotapi_video.HotAPIVideoError,
+            label="HotAPI", clip_speed=clip_speed,
         )
     if source == "hiapi":
         settings = hiapi_video_settings or hiapi_video.video_settings()

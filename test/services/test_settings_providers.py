@@ -29,6 +29,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.delenv("INFISTAR_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("JALAPENO_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("HIAPI_VIDEO_API_KEY", raising=False)
+    monkeypatch.delenv("HOTAPI_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("YIR_API_KEY", raising=False)
     monkeypatch.delenv("PIXELROUTER_API_KEY", raising=False)
     monkeypatch.delenv("MARTLLM_API_KEY", raising=False)
@@ -155,6 +156,7 @@ MATERIAL_VALUES = {
     "infistar": {"infistar_video_api_key": "synthetic-key"},
     "modelflare": {"modelflare_video_api_key": "synthetic-key"},
     "hiapi": {"hiapi_video_api_key": "synthetic-key"},
+    "hotapi": {"hotapi_video_api_key": "synthetic-key"},
     "yir": {"yir_api_key": "synthetic-key"},
     "pixelrouter": {"pixelrouter_api_key": "synthetic-key"},
     "martllm": {"martllm_api_key": "synthetic-key"},
@@ -201,7 +203,7 @@ def test_readiness_fixtures_cover_every_registered_remote_material_provider():
     assert set(MATERIAL_VALUES) == {provider for ids in GROUPS.values() for provider in ids}
 
 
-@pytest.mark.parametrize("provider_id", ["jalapeno", "hiapi"])
+@pytest.mark.parametrize("provider_id", ["jalapeno", "hiapi", "hotapi"])
 def test_video_readiness_accepts_existing_shared_llm_credentials(provider_id):
     result = settings_providers.configured_material_providers(
         {f"{provider_id}_api_key": "shared-synthetic-key"}, GROUPS

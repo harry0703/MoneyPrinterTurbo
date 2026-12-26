@@ -10,6 +10,7 @@ from urllib.parse import urljoin, urlsplit
 import requests
 from loguru import logger
 
+from app.providers.material.common import _matches_video_aspect
 from app.services import generation_progress, material_upload
 
 MAX_DOWNLOAD_BYTES = 512 * 1024 * 1024
@@ -18,13 +19,17 @@ RETRY_BASE_SECONDS = 1.0
 _TRANSIENT_STATUSES = {408, 429, 500, 502, 503, 504}
 
 
-def download_content(request, *, provider, task_id, url, headers, output_dir):
+class VideoAspectMismatch(ValueError):
+    """已生成的视频方向与所请求的方向不一致。"""
+
+
+def download_content(request, *, provider, task_id, url, headers, output_dir, expected_aspect=None):
     """下载已付费生成的视频。网络抖动时只重试下载，不重新下单。"""
     for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
         try:
             return _download_once(
                 request, provider=provider, task_id=task_id,
-                url=url, headers=headers, output_dir=output_dir,
+                url=url, headers=headers, output_dir=output_dir, expected_aspect=expected_aspect,
             )
         except requests.RequestException as exc:
             if attempt == DOWNLOAD_ATTEMPTS:
@@ -37,7 +42,7 @@ def download_content(request, *, provider, task_id, url, headers, output_dir):
             time.sleep(RETRY_BASE_SECONDS * attempt)
 
 
-def _download_once(request, *, provider, task_id, url, headers, output_dir):
+def _download_once(request, *, provider, task_id, url, headers, output_dir, expected_aspect):
     """仅向原始 content 端点发送 Key；重定向到对象存储后不携带凭据。"""
     generation_progress.downloading()
     response = None
@@ -96,6 +101,9 @@ def _download_once(request, *, provider, task_id, url, headers, output_dir):
             width, height = clip.size
             if not math.isfinite(duration) or duration < 1:
                 raise ValueError("Generated video is shorter than one second")
+            # 编码对齐会使实际宽高比略有偏差，仅按横屏、竖屏和方形判断。
+            if expected_aspect is not None and not _matches_video_aspect(width, height, expected_aspect):
+                raise VideoAspectMismatch("Generated video has an unexpected aspect")
         staged.replace(destination)
         return destination, duration, width, height
     finally:

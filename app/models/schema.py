@@ -322,6 +322,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         exclude=True,
         description="Allow HiAPI to create paid video generation tasks for this request.",
     )
+    confirm_hotapi_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow HotAPI to create paid video generation tasks for this request.",
+    )
     confirm_yir_charge: StrictBool = Field(
         default=False,
         exclude=True,

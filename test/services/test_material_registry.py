@@ -22,18 +22,18 @@ def test_registry_preserves_existing_sources_and_ui_order():
         "stock_video": ("pexels", "pixabay", "coverr", "aigei"),
         "ai_video": (
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
-            "modelflare", "hiapi", "jalapeno", "infistar", "wavespeed", "muapi", "useapi", "yir",
+            "modelflare", "hiapi", "jalapeno", "hotapi", "infistar", "wavespeed", "muapi", "useapi", "yir",
             "pixelrouter", "martllm", "imagineart",
         ),
         "ai_image": ("openai_image", "codex_image", "useapi_image"),
         "local": ("local",),
     }
-    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 23
+    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 24
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
     assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
     start = CLI_VIDEO_SOURCES.index("volcengine_seedance")
-    assert CLI_VIDEO_SOURCES[start:start + 6] == (
-        "volcengine_seedance", "infistar", "modelflare", "hiapi", "jalapeno", "wavespeed",
+    assert CLI_VIDEO_SOURCES[start:start + 7] == (
+        "volcengine_seedance", "infistar", "modelflare", "hiapi", "jalapeno", "hotapi", "wavespeed",
     )
     assert MATERIAL_DOWNLOAD_SOURCES == SUPPORTED_VIDEO_SOURCES - {"local", "loomloom"}
     labels = material_provider_labels(lambda _: "")
@@ -77,6 +77,7 @@ DOWNLOAD_HANDLERS = {
     "infistar": "_download_paid_content_on_demand",
     "modelflare": "_download_paid_content_on_demand",
     "hiapi": "_download_paid_content_on_demand",
+    "hotapi": "_download_paid_content_on_demand",
     "yir": "_download_paid_content_on_demand",
     "pixelrouter": "_download_paid_content_on_demand",
     "martllm": "_download_paid_content_on_demand",
@@ -103,7 +104,7 @@ def test_registered_material_source_dispatches_only_to_its_handler(source):
             for name in set(DOWNLOAD_HANDLERS.values())
         }
         stack.enter_context(patch.dict(material.config.app, {
-            "material_directory": "", "aigei_api_key": "fixture-key",
+            "material_directory": "", "aigei_api_key": "fixture-key", "hotapi_video_api_key": "fixture-key",
         }))
         stack.enter_context(patch.object(material.hiapi_video, "video_settings", return_value=SimpleNamespace(model="fixture")))
         stack.enter_context(patch.object(material.hiapi_video, "prepare_prompt", side_effect=lambda model, term: term))

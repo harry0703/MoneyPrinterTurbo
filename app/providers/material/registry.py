@@ -33,6 +33,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("modelflare", "ai_video", "Modelflare", featured=True),
     MaterialProviderSpec("hiapi", "ai_video", "HiAPI", featured=True),
     MaterialProviderSpec("jalapeno", "ai_video", "Jalapeno Cloud", featured=True),
+    MaterialProviderSpec("hotapi", "ai_video", "HotAPI", featured=True),
     MaterialProviderSpec("wavespeed", "ai_video", "WaveSpeed", "wavespeed_api_keys"),
     MaterialProviderSpec("muapi", "ai_video", "MuAPI"),
     MaterialProviderSpec("useapi", "ai_video", "useapi.net AI Video", label_key="useapi.net AI Video"),

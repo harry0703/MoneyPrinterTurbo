@@ -43,6 +43,7 @@ SUPPORTED_SOURCES = {
     "infistar",
     "modelflare",
     "hiapi",
+    "hotapi",
     "jalapeno",
     "yir",
     "imagineart",
@@ -73,6 +74,7 @@ USEAPI_FREE_MUSIC_MODELS = {"acemusic:ace-step-1.5-xl"}
 INFISTAR_VIDEO_API_KEY_URL = "https://infistar.cc/keys"
 MODELFLARE_VIDEO_API_KEY_URL = "https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo"
 HIAPI_DOCS_URL = "https://hiapi.ai/en/docs"
+HOTAPI_DOCS_URL = "https://hotapi.ai/en/docs/getting-started"
 YIR_API_KEY_URL = "https://yir.ai/console/api-keys"
 IMAGINEART_API_KEY_URL = "https://platform.imagine.art"
 JALAPENO_API_KEY_URL = "https://www.jalapeno-cloud.ai/MoneyPrinterTurbo"
@@ -94,6 +96,7 @@ RECOMMENDED_LLM_PROVIDERS = {
     "gemini": ("Google Gemini", "https://aistudio.google.com/app/apikey"),
     "deepseek": ("DeepSeek", "https://platform.deepseek.com/api_keys"),
     "hiapi": ("HiAPI", HIAPI_DOCS_URL),
+    "hotapi": ("HotAPI", HOTAPI_DOCS_URL),
     "volcengine": (
         "ByteDance VolcEngine Ark / Doubao",
         "https://www.volcengine.com/activity/ai618?utm_source=MoneyPrinterTurbo",
@@ -307,6 +310,7 @@ def apply_environment_config(config_path: Path) -> None:
     infistar_video_key = os.environ.get("MPT_INFISTAR_VIDEO_API_KEY", "").strip()
     modelflare_video_key = os.environ.get("MPT_MODELFLARE_VIDEO_API_KEY", "").strip()
     hiapi_video_key = os.environ.get("MPT_HIAPI_VIDEO_API_KEY", "").strip()
+    hotapi_video_key = os.environ.get("MPT_HOTAPI_VIDEO_API_KEY", "").strip()
     jalapeno_video_key = os.environ.get("MPT_JALAPENO_VIDEO_API_KEY", "").strip()
     yir_key = os.environ.get("MPT_YIR_API_KEY", "").strip()
     imagineart_key = os.environ.get("MPT_IMAGINEART_API_KEY", "").strip()
@@ -325,6 +329,7 @@ def apply_environment_config(config_path: Path) -> None:
             infistar_video_key,
             modelflare_video_key,
             hiapi_video_key,
+            hotapi_video_key,
             jalapeno_video_key,
             yir_key,
             imagineart_key,
@@ -379,6 +384,9 @@ def apply_environment_config(config_path: Path) -> None:
     if hiapi_video_key:
         text = _replace_config_value(text, "hiapi_video_api_key", hiapi_video_key)
         changes.append("hiapi_video_api_key")
+    if hotapi_video_key:
+        text = _replace_config_value(text, "hotapi_video_api_key", hotapi_video_key)
+        changes.append("hotapi_video_api_key")
     if jalapeno_video_key:
         text = _replace_config_value(text, "jalapeno_video_api_key", jalapeno_video_key)
         changes.append("jalapeno_video_api_key")
@@ -669,6 +677,16 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("hiapi_video_api_key")
         if not has_cli_option(cli_args, "--confirm-hiapi-charge"):
             missing.append("confirm_hiapi_charge")
+    elif source == "hotapi":
+        value = (
+            _plain_config_value(text, "hotapi_video_api_key").strip()
+            or os.environ.get("HOTAPI_VIDEO_API_KEY", "").strip()
+            or _plain_config_value(text, "hotapi_api_key").strip()
+        )
+        if not _has_configured_value(value) and "hotapi_api_key" not in missing:
+            missing.append("hotapi_video_api_key")
+        if not has_cli_option(cli_args, "--confirm-hotapi-charge"):
+            missing.append("confirm_hotapi_charge")
     elif source == "yir":
         value = (
             _plain_config_value(text, "yir_api_key").strip()
@@ -740,6 +758,7 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
             "infistar_video_api_key",
             "modelflare_video_api_key",
             "hiapi_video_api_key",
+            "hotapi_video_api_key",
             "jalapeno_video_api_key",
             "yir_api_key",
             "imagineart_api_key",
@@ -831,6 +850,11 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("HIAPI_VIDEO_API_KEY_ENV=MPT_HIAPI_VIDEO_API_KEY")
     if "confirm_hiapi_charge" in missing:
         print("HIAPI_CHARGE_CONFIRMATION_REQUIRED=--confirm-hiapi-charge")
+    if "hotapi_video_api_key" in missing:
+        print(f"HOTAPI_VIDEO_API_KEY_URL={HOTAPI_DOCS_URL}")
+        print("HOTAPI_VIDEO_API_KEY_ENV=MPT_HOTAPI_VIDEO_API_KEY")
+    if "confirm_hotapi_charge" in missing:
+        print("HOTAPI_CHARGE_CONFIRMATION_REQUIRED=--confirm-hotapi-charge")
     if "yir_api_key" in missing:
         print(f"YIR_API_KEY_URL={YIR_API_KEY_URL}")
         print("YIR_API_KEY_ENV=MPT_YIR_API_KEY")

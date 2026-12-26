@@ -16,7 +16,7 @@ from webui.features.loomloom import effective_loomloom_api_token
 from webui.features.material.video_providers import (
     MATERIAL_CHARGE_LABELS,
     render_hiapi_charge_confirmation,
-    render_hiapi_model_selector,
+    render_video_model_selector,
     render_infistar_charge_confirmation,
     render_infistar_model_selector,
     render_modelflare_charge_confirmation,
@@ -167,8 +167,8 @@ def render_video_settings(
                 selected_infistar_model = render_infistar_model_selector(tr=tr)
             if params.video_source == "modelflare":
                 modelflare_profile = render_modelflare_model_selector(tr=tr)
-            if params.video_source == "hiapi":
-                hiapi_profile = render_hiapi_model_selector(tr=tr)
+            if params.video_source in {"hiapi", "hotapi"}:
+                video_profile = render_video_model_selector(params.video_source, tr=tr)
             if params.video_source == "yir":
                 yir_profile = render_yir_model_selector(tr=tr)
             if params.video_source == "pixelrouter":
@@ -274,7 +274,7 @@ def render_video_settings(
                 (tr("Portrait"), VideoAspect.portrait.value),
                 (tr("Landscape"), VideoAspect.landscape.value),
             ]
-            if params.video_source == "hiapi" and hiapi_profile.supports_square:
+            if params.video_source == "hotapi" or (params.video_source == "hiapi" and video_profile.supports_square):
                 video_aspect_ratios.append((tr("Square"), VideoAspect.square.value))
             if loomloom_video_capability is not None:
                 ratio_labels = {value: label for label, value in video_aspect_ratios}
@@ -364,8 +364,8 @@ def render_video_settings(
             elif params.video_source == "modelflare":
                 default_profile = modelflare_video.MODELS[modelflare_video.DEFAULT_MODEL]
                 video_clip_durations = [(modelflare_profile or default_profile).seconds]
-            elif params.video_source == "hiapi":
-                video_clip_durations = [hiapi_profile.seconds]
+            elif params.video_source in {"hiapi", "hotapi"}:
+                video_clip_durations = [video_profile.seconds]
             elif params.video_source == "yir":
                 video_clip_durations = [yir_profile.seconds]
             elif params.video_source == "pixelrouter":
@@ -533,7 +533,7 @@ def render_video_settings(
                 render_hiapi_charge_confirmation(params, tr=tr)
             if params.video_source == "yir":
                 render_yir_charge_confirmation(params, tr=tr)
-            if params.video_source == "pixelrouter":
+            if params.video_source in {"hotapi", "pixelrouter"}:
                 charge_panel = st.container()
             if params.video_source == "martllm":
                 charge_panel = st.container()

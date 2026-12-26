@@ -965,6 +965,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "modelflare",
                 "jalapeno",
                 "hiapi",
+                "hotapi",
                 "88api",
                 "a6api",
                 "muse_spark",

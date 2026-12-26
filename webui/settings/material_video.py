@@ -562,11 +562,10 @@ def _render_jalapeno_provider_settings(*, tr):
     _set_runtime_config("app", "jalapeno_video_resolution", resolution)
 
 
-def _render_hiapi_provider_settings(settings, *, tr):
-    config_key = "hiapi_video_api_key"
+def _render_video_key(settings, config_key, label, *, tr):
     widget_key = f"{config_key}_input"
     key = st.text_input(
-        material_credential_label("HiAPI Video API Key", tr=tr), value=str(settings.get(config_key) or ""),
+        material_credential_label(label, tr=tr), value=str(settings.get(config_key) or ""),
         type="password", key=widget_key, on_change=save_setting_from_widget,
         args=("app", config_key, widget_key, str.strip),
     )
@@ -732,7 +731,9 @@ def render_material_provider_settings(provider, *, tr):
     elif provider == "modelflare":
         _render_modelflare_provider_settings(tr=tr)
     elif provider == "hiapi":
-        _render_hiapi_provider_settings(app_settings, tr=tr)
+        _render_video_key(app_settings, "hiapi_video_api_key", "HiAPI Video API Key", tr=tr)
+    elif provider == "hotapi":
+        _render_video_key(app_settings, "hotapi_video_api_key", "HotAPI Video API Key", tr=tr)
     elif provider == "yir":
         _render_yir_provider_settings(app_settings, tr=tr)
     elif provider == "pixelrouter":

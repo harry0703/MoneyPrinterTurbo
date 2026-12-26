@@ -28,6 +28,7 @@ FIELDS = {
     "volcengine_seedance": ("ai_video", "volcengine_seedance_api_key_input"),
     "modelflare": ("ai_video", "modelflare_video_api_key_input"),
     "hiapi": ("ai_video", "hiapi_video_api_key_input"),
+    "hotapi": ("ai_video", "hotapi_video_api_key_input"),
     "jalapeno": ("ai_video", "jalapeno_video_api_key_input"),
     "infistar": ("ai_video", "infistar_video_api_key_input"),
     "wavespeed": ("ai_video", "wavespeed_api_keys_input"),

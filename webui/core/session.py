@@ -125,6 +125,7 @@ def initialize_creation_session(locales, *, recover_cross_posts):
         "infistar_confirm_charge": False,
         "modelflare_confirm_charge": False,
         "hiapi_confirm_charge": False,
+        "hotapi_confirm_charge": False,
         "jalapeno_confirm_charge": False,
         "ofox_confirm_charge": False,
         "metaso_minimax_confirm_charge": False,

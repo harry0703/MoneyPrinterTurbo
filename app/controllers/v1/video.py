@@ -264,6 +264,13 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "hotapi"
+            and not body.confirm_hotapi_charge
+        ):
+            raise ValueError("confirm_hotapi_charge must be true with video_source=hotapi")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.video_source == "yir"
             and not body.confirm_yir_charge
         ):

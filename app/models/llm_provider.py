@@ -20,6 +20,7 @@ from app.providers.llm.definitions import (
     minimax,
     mimo,
     hiapi,
+    hotapi,
     a6api,
     apixo,
     apinebula,
@@ -93,6 +94,7 @@ _FEATURED_GATEWAYS = (
     modelflare.PROVIDER,
     jalapeno.PROVIDER,
     hiapi.PROVIDER,
+    hotapi.PROVIDER,
     api88.PROVIDER,
     a6api.PROVIDER,
 )
