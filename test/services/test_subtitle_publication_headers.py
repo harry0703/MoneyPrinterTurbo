@@ -30,6 +30,31 @@ def test_timing_without_caption_preserves_existing_subtitles(tmp_path, ending):
     assert destination.read_text(encoding="utf-8") == original
 
 
+@pytest.mark.parametrize("timing", [
+    "00:00:01,000 --> 00:00:01,000",
+    "00:00:01,001 --> 00:00:01,000",
+    "100:00:00,000 --> 99:59:59,999",
+    "01:00:00,000 --> 001:00:00,000",
+])
+def test_nonpositive_duration_preserves_existing_subtitles(tmp_path, timing):
+    destination = tmp_path / "captions.srt"
+    original = "1\n00:00:00,000 --> 00:00:01,000\nExisting caption\n"
+    destination.write_text(original, encoding="utf-8")
+    assert write_subtitle_file(str(destination), f"1\n{timing}\nReplacement\n") is False
+    assert destination.read_text(encoding="utf-8") == original
+    assert list(tmp_path.iterdir()) == [destination]
+
+
+def test_later_positive_duration_can_cross_the_hundred_hour_mark(tmp_path):
+    destination = tmp_path / "captions.srt"
+    content = (
+        "1\n00:00:00,000 --> 00:00:00,000\nEmpty interval\n\n"
+        "2\n99:59:59,999\t-->\t100:00:00,000 X1:10 X2:20 Y1:30 Y2:40\nHello"
+    )
+    assert write_subtitle_file(str(destination), content) is True
+    assert destination.read_text(encoding="utf-8") == content
+
+
 def test_later_caption_can_publish_without_final_newline(tmp_path):
     destination = tmp_path / "captions.srt"
     content = "1\n00:00:00,000 --> 00:00:01,000\n\n2\n00:00:01,000 --> 00:00:02,000\nHello"
