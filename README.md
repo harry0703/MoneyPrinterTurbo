@@ -97,18 +97,6 @@
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://infistar.cc/register?aff=6T4EYXP2&amp;ref_source=link&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_logo"><img src="docs/sponsors/infistar-logo.svg" alt="Infistar.cc 无限星河" height="56"></a><br>
-      <a href="https://infistar.cc/register?aff=6T4EYXP2&amp;ref_source=link&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_brand"><strong>Infistar.cc 无限星河</strong></a>
-    </td>
-    <td align="left">
-      感谢 <a href="https://infistar.cc/register?aff=6T4EYXP2&amp;ref_source=link&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_thanks">Infistar.cc 无限星河</a> 赞助本项目！Infistar.cc 提供高性价比的大模型 API 服务：大模型低至<strong>官方 0.1 折</strong>，AI 生图低至 <strong>¥0.06/张</strong>。<br>
-      <strong>一个 API Key，覆盖文案、图片与视频创作</strong>，支持 GPT、Claude、Gemini、DeepSeek、通义千问、可灵等主流模型，无需分组。<br>
-      <strong>全模型支持验真</strong>，价格透明，正规备案，人民币实时计费，<strong>支持对公发票</strong>。<br>
-      🎁 MPT 专属福利：通过<a href="https://infistar.cc/register?aff=6T4EYXP2&amp;ref_source=link&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_cta">专属链接注册</a>即送 <strong>&#36;5 体验额度</strong>，并享首充特惠。
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="120">
       <a href="https://ofox.ai/?utm_source=github&amp;utm_medium=sponsorship&amp;utm_content=moneyprinterturbo&amp;utm_campaign=moneyprinterturbo"><img src="docs/sponsors/ofox-logo.svg" alt="OfoxAI" width="120"></a>
     </td>
     <td align="left">
@@ -143,18 +131,32 @@
   </tr>
   <tr>
     <td align="center" width="120">
-      <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_logo"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
-      <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_brand">RunningHub API</a>
+      <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_logo"><img src="docs/sponsors/runninghub-logo.png" alt="RunningHub" width="56"></a><br>
+      <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_brand">RunningHub API</a>
     </td>
     <td align="left">
-      感谢 <a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_thanks">RunningHub API</a> 赞助本项目！<br>
-      • Seedance 满血版 API 接入<strong>全网骨折价</strong>，在线工具低至 <strong>0.15元/秒</strong>，节省 <strong>60%-80%成本</strong>！<br>
-      • 超稳定高并发高<strong>折扣</strong>，随用随充按需弹性付费，不捆绑不排队不抽卡<br>
-      • 无限画布、ComfyUI、Agent 等在线工具从剧本到成片全链路制作<br>
-      • 一站式接入LLM API、多模态API、工作流API、Al应用<br>
-      • 400+ 主流模型（<strong>支持国际版权限</strong>）8000+版本<strong>任选</strong><br>
-      • 数千家企业信赖，<strong>500万C端月活</strong>验证<br>
-      折扣与免费测试可联系 <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>，或<a href="https://www.runninghub.ai/call-api?source=github&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_cta">查看模型与接口</a>。
+      感谢 <a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_thanks">RunningHub API</a> 赞助！<a href="https://www.runninghub.ai/call-api/llm/models?source=github&amp;inviteCode=n26ynmv0&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh_cta"><strong>免费测试 API</strong></a>【咨询折扣请联系 <a href="mailto:zhenyuedong@haima.me">zhenyuedong@haima.me</a>】<br>
+      🎬 <strong>Seedance 2.6 Flash</strong> 在线生成 720p 视频低至 <strong>0.05&nbsp;元/秒</strong>。<br>
+      🎁 <strong>指定会员优惠</strong>｜Seedance 2.6 720p <strong>0.15&nbsp;元/秒</strong>起，HappyWan <strong>0.09&nbsp;元/秒</strong>起，Kling 4.5 <strong>0.12&nbsp;元/秒</strong>起，PixVerse V7 <strong>0.14&nbsp;元/秒</strong>起。限时加赠指定模型免费生成次数和积分。<br>
+      一个接口调用 <strong>400+ 主流模型、8,000+ 版本</strong>，支持高并发。可接入大模型、多模态和工作流 API，也可用无限画布、ComfyUI 和 Agent 在线制作视频。<br>
+      服务数千家企业，<strong>月活用户达 700 万</strong>。随用随充，按需弹性付费。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://www.jalapeno-cloud.ai/MoneyPrinterTurbo"><img src="docs/sponsors/jalapeno-logo.png" alt="Jalapeno Cloud" width="56"></a><br>
+      <a href="https://www.jalapeno-cloud.ai/MoneyPrinterTurbo"><strong>Jalapeno Cloud</strong></a>
+    </td>
+    <td align="left">
+      🎄 <strong>圣诞特别福利｜感谢 <a href="https://www.jalapeno-cloud.ai/MoneyPrinterTurbo">Jalapeno Cloud</a> 赞助本项目！</strong><br>
+      MoneyPrinterTurbo 已集成 Jalapeno Cloud 多模型 AI 能力，配置 API Key 即可使用。<br>
+      🎬 <strong>视频生成：</strong> Seedance 2.5、HappyWand、MiniMax H3<br>
+      🖼️ <strong>图像生成：</strong> Nano-Banana-3-Pro、GPT-Image-2.6<br>
+      ✍️ <strong>脚本创作：</strong> GPT、Claude、Gemini、DeepSeek<br>
+      <strong>一个 Key，文本、图像、视频共用余额！</strong> 提供 OpenAI 兼容接口及 Anthropic、Gemini 原生接口，按量付费、价格透明、官方渠道接入。<br>
+      🎁 <strong>圣诞渠道专属折扣：</strong><br>
+      MiniMax H3 <strong>5.8 折</strong> ｜ HappyWan <strong>8.5 折</strong> ｜ DeepSeek-V4.1-Flash-1214 <strong>7 折</strong><br>
+      🎄 <a href="https://www.jalapeno-cloud.ai/models">查看模型与价格</a> ｜ <a href="https://www.jalapeno-cloud.ai/MoneyPrinterTurbo">领取圣诞福利</a> ｜ 祝大家圣诞快乐，创作不停！
     </td>
   </tr>
   <tr>
@@ -197,6 +199,26 @@
       感谢 <a href="https://88api.net/sign-up?aff=M69i">88API Token聚合平台</a> 赞助本项目！88API 是由香港企业运营的一站式多模型 API 平台。开发者、创作者和 AI 应用用户可通过<strong>统一接口接入文本、图片、语音和视频模型</strong>，覆盖 AI 编程、智能翻译、内容创作、配音、图像生成和视频生成等常见工作流。<br>
       用户可在平台上自由添加和切换服务商（Provider）。<br>
       88API 支持主流国际支付方式，<strong>可开具发票</strong>，并提供<strong>稳定的企业级服务</strong>。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://a6api.ai/?auth=register&amp;aff=EgM2"><img src="docs/sponsors/a6api-logo.webp" alt="A6API"></a>
+    </td>
+    <td align="left">
+      感谢 <a href="https://a6api.ai/?auth=register&amp;aff=EgM2">A6API｜AI Token 交易平台 · Token 界的「拼多多」</a> 赞助本项目！<br>
+      🎁 <strong>每天免费用 1000 万 Token</strong>，额度每日自动刷新。每邀请 1 位好友注册，再送 <strong>1000 万 Token</strong>，邀请奖励永不过期！<br>
+      🛒 <strong>万家竞价，一站比价</strong>。GPT 倍率低至 <strong>0.01</strong>。一个 API Key 调用全网模型，智能路由自动挑选又快又省的渠道。<br>
+      🛡️ <strong>保真渠道，假一赔十</strong>。严查模型掺水、假冒模型和 Token 用量虚报，低价也有品质保障。
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="120">
+      <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh"><img src="docs/sponsors/hotapi-sponsor-badge.png" alt="HotAPI" width="120"></a>
+    </td>
+    <td align="left">
+      感谢 <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh">HotAPI</a> 赞助本项目！面向出海创作者的<strong>低风控限制 / Uncensored（Spicy）多模态 AI API</strong>：一个 API Key 统一调用 <strong>Seedance 2.6、Wan 3.0 / 2.7、HappyWan、MiniMax H3（低至 &#36;0.02/秒）、Seedream 5.5（低至 &#36;0.035/张）</strong> 及 OpenAI 兼容文本模型，创意视频与短剧素材更少误杀黑屏。免国内实名，支持全球 USDT 与银行卡按量直充（&#36;10 起无月租），<strong>失败任务 100% 自动退款</strong>。<br>
+      🎁 通过 <a href="https://hotapi.ai/en?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh">MoneyPrinterTurbo 专属链接</a> 注册，<strong>首充满 &#36;20 自动加赠 +&#36;3 额度</strong> 👉 <a href="https://hotapi.ai/en/pricing?ref=MPT&amp;utm_source=github&amp;utm_medium=sponsorship&amp;utm_campaign=moneyprinterturbo&amp;utm_content=readme_zh">查看模型与价格</a>
     </td>
   </tr>
   <tr>
@@ -255,7 +277,7 @@
 
 - [x] 支持 AI 自动生成或改写 **多语言视频脚本**，也可以直接使用自定义脚本
 - [x] 支持 [Kimi / Moonshot AI](https://platform.kimi.com?track_id=track-6eec1e56a4494e52adcaebbcbbefce59&aff=moneyprinterturbo&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)、[OpenAI](https://platform.openai.com/api-keys)、[Anthropic Claude](https://platform.claude.com/settings/keys)、[Google Gemini](https://aistudio.google.com/app/apikey)、[DeepSeek](https://platform.deepseek.com/api_keys)、[阿里云通义千问](https://dashscope.console.aliyun.com/apiKey)、[Microsoft Azure OpenAI](https://portal.azure.com/#view/Microsoft_Azure_ProjectOxford/CognitiveServicesHub/~/OpenAI)、[火山引擎方舟](https://www.volcengine.com/activity/ai618?utm_campaign=hw&utm_content=hw&utm_medium=devrel_tool_web&utm_source=OWO&utm_term=MoneyPrinterTurbo)、[xAI Grok](https://console.x.ai/)、[MiniMax](https://platform.minimaxi.com/)、[Muse Spark](https://dev.meta.ai/docs/authentication) 和 [小米 MiMo](https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call) 等主流模型服务
-- [x] 兼容 [APIXO AI](https://apixo.ai/dashboard/api-keys)、[APINEBULA](https://apinebula.ai/)、[88API](https://88api.net/sign-up?aff=M69i)、[HiAPI](https://hiapi.ai/invite/mpt?utm_source=github&utm_medium=sponsor&utm_campaign=moneyprinterturbo&utm_content=readme_zh)、[Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme_zh_features)、[ModelGo](https://modelgo.ai/?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme&utm_campaign=moneyprinterturbo)、[无限星河 AI（Infistar）](https://infistar.cc/keys?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)、[Fluxion AI](https://fluxionai.space/register?source=github&campaign=moneyprinterturbo&promo=MONEYPRINTERTURBO)、[Cheaper Inference](https://cheaperinference.com/signup)、[Requesty](https://app.requesty.ai/api-keys)、[FutureInfra](https://futureinfra.ai/console/?screen=ai-router)、[Opper](https://platform.opper.ai)、[onomeo](https://onomeo.com/dashboard)、[EmpirioLabs AI](https://platform.empiriolabs.ai/dashboard/api-keys)、[Runcrate](https://www.runcrate.ai/dashboard/api-keys?utm_source=MoneyPrinterTurbo&utm_medium=directory&utm_campaign=gpu_pricing)、[CloudGPU](https://cloudgpu.app)、[cheapaimodel](https://console.cheapaimodel.ai/keys)、[胜算云](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)、[APIMart](https://go.apimart.ai/gh-moneyprinterturbo?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)、[Cloudflare AI Gateway](https://dash.cloudflare.com/)、[魔搭 ModelScope](https://modelscope.cn/docs/model-service/API-Inference/intro)、[AIHubMix](https://aihubmix.com/)、[AIML API](https://aimlapi.com/app/keys)、[EvoLink](https://evolink.ai/dashboard/keys)、[OpenRouter](https://openrouter.ai/settings/keys)、[API Route](https://www.api-route.com/)、[Kimi Code](https://www.kimi.com/code?aff=moneyprinterturbo&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)、[OpenAI - Codex](docs/codex-provider.md)、[ChatGPT Native OAuth](docs/chatgpt-provider.md)、[Ollama](https://ollama.com/)、[Claude Code 订阅](https://code.claude.com/docs)、[OneAPI](https://github.com/songquanpeng/one-api)、[LiteLLM](https://docs.litellm.ai/docs/providers)、[Groq](https://console.groq.com/keys) 和 [Pollinations AI](https://enter.pollinations.ai/) 等统一网关、聚合平台和本地运行环境
+- [x] 兼容 [APIXO AI](https://apixo.ai/dashboard/api-keys)、[APINEBULA](https://apinebula.ai/)、[Jalapeno Cloud](https://www.jalapeno-cloud.ai/MoneyPrinterTurbo)、[88API](https://88api.net/sign-up?aff=M69i)、[HiAPI](https://hiapi.ai/invite/mpt?utm_source=github&utm_medium=sponsor&utm_campaign=moneyprinterturbo&utm_content=readme_zh)、[HotAPI](https://hotapi.ai/en?ref=MPT&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh)、[Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme_zh_features)、[ModelGo](https://modelgo.ai/?utm_source=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme&campaign_id=moneyprinterturbo&ad_group_id=readme&utm_campaign=moneyprinterturbo)、无限星河 AI（Infistar）、[Fluxion AI](https://fluxionai.space/register?source=github&campaign=moneyprinterturbo&promo=MONEYPRINTERTURBO)、[Cheaper Inference](https://cheaperinference.com/signup)、[Requesty](https://app.requesty.ai/api-keys)、[FutureInfra](https://futureinfra.ai/console/?screen=ai-router)、[Opper](https://platform.opper.ai)、[onomeo](https://onomeo.com/dashboard)、[EmpirioLabs AI](https://platform.empiriolabs.ai/dashboard/api-keys)、[Runcrate](https://www.runcrate.ai/dashboard/api-keys?utm_source=MoneyPrinterTurbo&utm_medium=directory&utm_campaign=gpu_pricing)、[CloudGPU](https://cloudgpu.app)、[cheapaimodel](https://console.cheapaimodel.ai/keys)、[胜算云](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)、[APIMart](https://go.apimart.ai/gh-moneyprinterturbo?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)、[Cloudflare AI Gateway](https://dash.cloudflare.com/)、[魔搭 ModelScope](https://modelscope.cn/docs/model-service/API-Inference/intro)、[AIHubMix](https://aihubmix.com/)、[AIML API](https://aimlapi.com/app/keys)、[EvoLink](https://evolink.ai/dashboard/keys)、[OpenRouter](https://openrouter.ai/settings/keys)、[API Route](https://www.api-route.com/)、[Kimi Code](https://www.kimi.com/code?aff=moneyprinterturbo&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)、[OpenAI - Codex](docs/codex-provider.md)、[ChatGPT Native OAuth](docs/chatgpt-provider.md)、[Ollama](https://ollama.com/)、[Claude Code 订阅](https://code.claude.com/docs)、[OneAPI](https://github.com/songquanpeng/one-api)、[LiteLLM](https://docs.litellm.ai/docs/providers)、[Groq](https://console.groq.com/keys)、[星渡（Xindu）](https://xindu.xyz) 和 [Pollinations AI](https://enter.pollinations.ai/) 等统一网关、聚合平台和本地运行环境
 
 ### 视频与图片素材
 
@@ -263,26 +285,29 @@
 - [x] 支持从 [爱给网开放平台](https://www.aigei.com/open?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_open_platform) 搜索和下载视频素材。下载前需要配置 API Key 并确认费用。
 - [x] 支持通过 [秘塔 MiniMax H3](https://metaso.cn/minimax-h3/?s=MPT&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features) 从文本生成 4～15 秒的视频素材，分辨率为 `768P` 或 `2K`，画幅为 `9:16`、`16:9` 或 `1:1`。
 - [x] 支持通过 [胜算云 LoomLoom AI 视频](https://www.shengsuanyun.com/?from=CH_XUQ4OTSK&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features) 获取报价并确认费用后生成多段视频素材，再通过项目的配音、字幕和剪辑流程合成成片。
-- [x] 支持通过 [无限星河 AI（Infistar）](https://infistar.cc/keys?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features) 和 Jalapeno Cloud 生成 AI 视频素材。
+- [x] 支持通过无限星河 AI（Infistar）和 [Jalapeno Cloud](https://www.jalapeno-cloud.ai/MoneyPrinterTurbo) 生成 AI 视频素材。
 - [x] 支持原生接入 [火山引擎方舟 Seedance](https://console.volcengine.com/ark/region:ark+cn-beijing/apikey?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features)，根据脚本片段生成连贯的视频画面。
 - [x] 支持通过 [WaveSpeed AI](https://wavespeed.ai) 根据脚本关键词生成原创视频素材。
 - [x] 支持通过 [OFox](https://ofox.ai?utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh_features) 调用 Seedance、Wan 等文生视频模型，一个 API Key 即可使用。
 - [x] 支持通过 [Modelflare](https://modelflare.dev/sign-up?utm_source=github&utm_campaign=moneyprinterturbo&utm_medium=sponsorship&utm_content=readme_zh_features) 的 Seedance、Wan、Kling、MiniMax H3 或 HappyHorse 模型生成视频素材。
 - [x] 支持通过 [HiAPI AI 视频](https://hiapi.ai/en/models?type=video&utm_source=github&utm_medium=sponsor&utm_campaign=moneyprinterturbo&utm_content=readme_zh) 根据提示词生成每段 4 秒的素材。默认模型为 Seedance 2.0 Mini，其他模型包括 Seedance 2.0 Fast、Seedance 2.0、Seedance 2.5 和 LTX 2.5 Fast。
+- [x] 支持通过 [HotAPI AI 视频](https://hotapi.ai/en?ref=MPT&utm_source=github&utm_medium=sponsorship&utm_campaign=moneyprinterturbo&utm_content=readme_zh) 根据提示词生成视频素材。默认使用 MiniMax H3 生成 5 秒片段，也可选择 Seedance 2.0 Mini、Seedance 2.6 Flash、Seedance 2.6、Wan 3.0、HappyWan 或 Berry 1.0 生成 4 秒片段。
 - [x] 支持通过 [MuAPI](https://muapi.ai) 的异步文生视频接口生成 3～12 秒的素材，可配置 Endpoint、画幅、分辨率和轮询参数。
 - [x] 支持通过 [useapi.net](https://useapi.net/docs/api-google-flow-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 连接自己的账号生成视频和图片。使用 Google AI 订阅，通过 Google Flow 或 [Google Vids](https://useapi.net/docs/api-google-vids-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 生成 Veo 3.1 和 Gemini Omni Flash 视频，并在 Google Flow 生成 Nano Banana 图片。Google AI 付费套餐可将 10 秒以内的片段免费放大到 1080p。也可用自己的 [Kling](https://useapi.net/docs/api-kling-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 账号生成 Kling 视频和图片，或用 [Dreamina](https://useapi.net/docs/api-dreamina-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 账号生成 Seedance 视频。
 - [x] 支持通过 [Yir](https://yir.ai/models) 用一个 API Key 调用 Seedance、Wan、Kling、MiniMax H3 等文生视频模型。Yir 按实际执行渠道的公开价计费，某个渠道失败时可在其他渠道重试同一任务。
 - [x] 支持通过 [ImagineArt](https://platform.imagine.art/docs) 用一个 API Key 调用 Seedance、Kling、MiniMax H3 Turbo、Happy Wan 等文生视频模型。
+- [x] 支持通过 [MartLLM](https://martllm.com/models?type=video) 用一个 API Key 调用 PixVerse、HappyWan 等文生视频模型。每段生成前先询价，扣费不超过你设置的单段上限。
 - [x] 支持 [GenMagic](https://genmagic.co) 多模型文生视频，一个 API Key 即可调用多家文生视频模型，按完成的片段计费，并在生成前要求确认费用。
 - [x] 支持通过 [OpenAI 兼容文生图](https://platform.openai.com/docs/guides/image-generation) 接入云端服务、自定义图片网关或配套的 [本地 SDXL 图片服务](docs/local-image-server/README.md)。本地及生成图片均可保持静止或添加缓慢缩放效果。
 - [x] 支持通过 [OpenAI - Codex 生图](docs/codex-provider.md) 生成图片，可复用 ChatGPT 登录并单独选择生图模型。账号及所选模型需具备生图权限。
+- [x] 支持通过 [ClipCloud](https://clipcloud.cliplabs.top/) 为每个脚本片段生成一张 AI 图片，提供 35 种风格。每个 Key 每天有 25 张免费图片，付费图片每张 $0.0005 起。
 - [x] 支持调整片段时长、播放速度和转场，选择裁剪填满或留边适配，以及随机或顺序匹配素材。
 - [x] 支持通过 [TwelveLabs](https://playground.twelvelabs.io/) 按视频主题重排素材搜索词。
 
 ### 配音、字幕与配乐
 
 - [x] 支持自动配音、上传配音和无配音三种方式，并提供音色试听与完整配音预览
-- [x] 集成 **Edge TTS（免费、无需 API Key）**、Azure Speech、SiliconFlow、Google Gemini、小米 MiMo、MiniMax、ElevenLabs、Chatterbox、Kokoro、Fish Audio 和 ModelBest VoxCPM 等配音服务
+- [x] 集成 **Edge TTS（免费、无需 API Key）**、Azure Speech、SiliconFlow、Google Gemini、小米 MiMo、MiniMax、ElevenLabs、Chatterbox、Kokoro、Fish Audio、ModelBest VoxCPM 和 Aniwaffle 等配音服务
 - [x] 支持 ModelBest VoxCPM 参考音频声音克隆；Edge TTS 支持用 `[pause: 2s]` 等标签控制口播停顿
 - [x] 支持通过 [useapi.net](https://useapi.net/docs/api-kling-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration) 配音（Kling 文字转语音，所有 Kling 套餐均免费；Google Vids 音色；你自己的 Hailuo/MiniMax 账号上的 MiniMax 音色；Mureka 音色）和 AI 背景音乐（[Google Flow Music](https://useapi.net/docs/api-flowmusic-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration)，Lyria，每次请求 1 到 2 首歌（使用第一首），消耗 Google Flow Music 套餐的额度，Google AI 套餐已包含；[ACE Music](https://useapi.net/docs/api-acemusic-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration)，其中 ACE-Step 歌曲不消耗 ACE Music 积分；[Mureka](https://useapi.net/docs/api-mureka-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration)；[MiniMax](https://useapi.net/docs/api-minimax-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration)；[TemPolor](https://useapi.net/docs/api-tempolor-v1?utm_source=moneyprinterturbo&utm_medium=referral&utm_campaign=mpt-integration)）
 - [x] 支持使用 TTS 时间戳或本地 Whisper 自动生成字幕，提供整句、逐词显示及弹簧弹出动画，并可调整字体、位置、颜色、大小、描边和背景样式
@@ -588,7 +613,7 @@ JSON 汇总。清单中的相对自定义音频与本地素材路径以清单目
 
 ### 语音合成
 
-WebUI 中的 **Azure TTS V1** 基于 **Edge TTS**，免费且无需 API Key。项目同时支持 **Azure TTS V2**、**SiliconFlow TTS**、**Google Gemini TTS**、**小米 MiMo TTS**、**MiniMax TTS**、**ElevenLabs TTS**、自托管 **Chatterbox TTS**、自托管 **Kokoro TTS**、**Fish Audio TTS**、[ModelBest VoxCPM TTS](https://platform.modelbest.cn/console/docs/api/audio)，以及无配音模式。
+WebUI 中的 **Azure TTS V1** 基于 **Edge TTS**，免费且无需 API Key。项目同时支持 **Azure TTS V2**、**SiliconFlow TTS**、**Google Gemini TTS**、**小米 MiMo TTS**、**MiniMax TTS**、**ElevenLabs TTS**、自托管 **Chatterbox TTS**、自托管 **Kokoro TTS**、**Fish Audio TTS**、[ModelBest VoxCPM TTS](https://platform.modelbest.cn/console/docs/api/audio)、[Aniwaffle TTS](https://aniwaffle.com/docs)，以及无配音模式。
 
 可直接在 WebUI 中选择 Provider 和音色，并按照界面提示填写所需凭据。Edge TTS 不需要 API Key；[Azure TTS V2](https://portal.azure.com/) 及其他云端服务需要对应平台的凭据。Edge TTS 音色可查看：[音色列表](./docs/voice-list.txt)。
 

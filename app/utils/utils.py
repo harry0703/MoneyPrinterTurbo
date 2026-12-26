@@ -309,7 +309,59 @@ _THAI_OR_LAO_SENTENCE_SPACE = re.compile(
 )
 # Titles that stand before a name, as in "Mr. Smith", "Dr. Walker" and "Mt. Everest". "St." and
 # "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
-_TITLE_BEFORE_NAME = re.compile(r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt)$")
+# The second row is Portuguese and Spanish, as in "a Dra. Ana", "la Srta. López" and "Sto. Antônio".
+_TITLE_BEFORE_NAME = re.compile(
+    r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt"
+    r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña)$"
+)
+# "Sr." is a title before a name in Portuguese and Spanish, as in "O Sr. Silva" and "El Sr.
+# García", but in English it stands after one and can end a sentence: "He met Ken Griffey Sr. He
+# smiled." It counts as a title at the start of a sentence, and after a lowercase word or an article
+# or greeting that starts a sentence. "p. ex." and "p. ej." are "e.g.", and have more after them.
+_PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
+    r"(?:^[^\S\n]*|[.!?…][^\S\n]+"
+    r"|(?<!\w)(?:[a-zß-öø-ÿ]+|O|Ao|Do|El|Al|Del|Caro|Prezado|Estimado|Querido)[^\S\n]+)"
+    r"[\"'“‘«(¿¡]*(?P<sr>Sr\.)(?=[ ])"
+    r"|(?<![\w.])(?P<example>[Pp]\.[ ]?e[xj]\.)(?=[ ])",
+    re.MULTILINE,
+)
+# Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
+# "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
+# "U.S." are left out: they can end a sentence.
+_ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IGNORECASE)
+# Abbreviations that can end a sentence, as in "She moved to the U.S. He stayed." and
+# "We open at 9 a.m. Come early." Before a lowercase word they cannot end one:
+# "The U.S. economy grew", "9 a.m. sharp" and "pens, etc. and notebooks" are one sentence.
+# So are "A.I. is here" and "a Ph.D. in physics": letters with dots between them are
+# always an abbreviation.
+_ABBREVIATION_BEFORE_LOWERCASE = re.compile(
+    r"(?<![\w.])(?:(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}|etc|approx|Inc|Ltd|Corp|Co|Jr|Sr)$",
+    re.IGNORECASE,
+)
+# Abbreviations that stand before a number, as in "the No. 1 seller", "Fig. 3",
+# "Vol. 2", "pp. 10" and the date "Jan. 5, 2026". They only count before a
+# digit, and apart from "pp." only capitalised, so a sentence can still end
+# with "He said no. 5 people had already left." or "It happened in Jan. Snow fell."
+_ABBREVIATION_BEFORE_NUMBER = re.compile(
+    r"(?<!\w)(?:No|Fig|Vol|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp)$"
+)
+# Two or more initials before a name, as in "J. K. Rowling" and "George R. R. Martin". One
+# initial counts only at the start of a line, as in "J. Robert Oppenheimer": elsewhere a letter
+# can end a sentence, as in "This is plan B. We go now."
+_INITIALS_BEFORE_NAME = re.compile(
+    r"(?:^[^\S\n]*(?:[^\W\d_]\.[^\S\n])+|(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,})(?=[^\W\d_])",
+    re.MULTILINE,
+)
+# The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
+# "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
+_LIST_ITEM_NUMBER = re.compile(
+    r"^[^\S\n]*\d{1,2}(?:\.(?!\d)|、)(?=[^\S\n]*(?!\d{1,2}[.、]\D)\S)", re.MULTILINE
+)
+# The dot of a decimal without a leading zero, as in ".5 kg", "$.99" and "(-.75 percent)". In
+# "Sales rose 50%.2025 was better" the dot ends the sentence.
+_LEADING_DECIMAL_DOT = re.compile(
+    r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥])\.(?=\d)"
+)
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -322,6 +374,27 @@ _BOTH_WAYS_QUOTE_MARKS = "«»“‘"
 _TRACKED_QUOTE_MARKS = frozenset(_QUOTE_OPENERS) | frozenset(_QUOTE_OPENERS.values())
 _SPACES_BEFORE_GUILLEMET = " \u00a0\u202f"
 _SINGLE_CHARACTER_PUNCTUATIONS = frozenset(p for p in const.PUNCTUATIONS if len(p) == 1)
+
+
+def _find_initial_dots(s):
+    """Return the positions of the dots after initials that stand before a name."""
+    return {
+        index
+        for match in _INITIALS_BEFORE_NAME.finditer(s)
+        if all(c.isupper() for c in match.group() + s[match.end()] if c.isalpha())
+        for index in range(match.start(), match.end())
+        if s[index] == "."
+    }
+
+
+def _find_portuguese_or_spanish_dots(s):
+    """Return the positions of the dots in "Sr." before a name and in "p. ex." and "p. ej."."""
+    return {
+        index
+        for match in _PORTUGUESE_OR_SPANISH_ABBREVIATION.finditer(s)
+        for index in range(*match.span("sr" if match["sr"] else "example"))
+        if s[index] == "."
+    }
 
 
 def _is_word_character(char):
@@ -397,6 +470,10 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     # The quotations still open, so that a quote mark closes the quotation that a comma or a
     # stop split into several lines. A line break ends them.
     open_quotes = {}
+    list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
+    initial_dots = _find_initial_dots(s)
+    portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
+    leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
             continue
@@ -440,9 +517,62 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             txt += char
             continue
 
+        if i in list_number_marks:
+            # "1. Drink water" stays in one line: a line break there showed "1" alone as a
+            # subtitle for a fraction of a second.
+            txt += char
+            continue
+
+        if i in initial_dots:
+            # "J. K. Rowling" stays in one line: a line break after each initial showed "J" and
+            # "K" alone as subtitles for a fraction of a second.
+            txt += char
+            continue
+
+        if i in portuguese_or_spanish_dots:
+            # "O Sr. Silva" and "p. ex. banana" stay in one line: a line break at the dot showed
+            # "O Sr", "p" and "ex" alone as subtitles for a fraction of a second.
+            txt += char
+            continue
+
+        if i in leading_decimal_dots:
+            # Edge TTS reads ".5" and "$.99" as one word each. A line break at the dot showed
+            # "It weighs .5 kg" as "It weighs" and "5 kg".
+            txt += char
+            continue
+
         if char == "." and next_char == " " and _TITLE_BEFORE_NAME.search(txt):
             # "Dr. Smith" and "Mt. Everest" stay in one line: the dot of a title before a name
             # ends no sentence, and a line break there showed "Dr" or "Mt" alone as a subtitle.
+            txt += char
+            continue
+
+        if char == "." and next_char == " " and _ABBREVIATION_INSIDE_SENTENCE.search(txt):
+            # Edge TTS reads "vs.", "e.g." and "i.e." with no pause after them. A line break there
+            # showed "e.g" alone as a subtitle for a fraction of a second.
+            txt += char
+            continue
+
+        if (
+            char == "."
+            and next_char == " "
+           and s[i + 2 : i + 3].isdigit()
+            and _ABBREVIATION_BEFORE_NUMBER.search(txt)
+        ):
+            # "No. 1", "Fig. 3" and "Jan. 5" stay in one line: a line break
+            # there showed "No", "Fig" or "Jan" alone as a subtitle.
+            txt += char
+            continue
+
+        if (
+             char == "."
+             and next_char == " "
+             and s[i + 2 : i + 3].islower()
+            and _ABBREVIATION_BEFORE_LOWERCASE.search(txt)
+        ):
+            # "The U.S. economy grew" and "9 a.m. sharp" stay in one line: a lowercase
+            # word after the abbreviation means the sentence has not ended, and a line
+            # break there showed "The U.S" alone as a subtitle.
             txt += char
             continue
 
@@ -522,6 +652,12 @@ PAUSE_TAG_PATTERN = re.compile(
     re.IGNORECASE,
 )
 
+# The word for seconds in the other languages that have a pause keyword above: Spanish and
+# Portuguese, Catalan, Italian, French, German, Russian and Korean.
+_LOCAL_SECOND_UNITS = (
+    r"segundos?|segons?|second[oi]|secondes?|sek|sekunden?|сек|секунд[аыу]?|с|초"
+)
+
 # 停顿时长安全阈值（单位：秒）：
 # 最小有效停顿为 0.1 秒（100ms），小于此值的请求会被校验并修正为 0.1s；
 # 小于等于 0 秒或非法非数字的停顿标签会被判定为无效标签并直接移除，不朗读也不生成静音；
@@ -552,6 +688,28 @@ def remove_pause_tags(text: str) -> str:
     return cleaned.strip()
 
 
+# Marks that Edge TTS returns no audio for when they are the whole request, checked with
+# an English and a Chinese voice. It does speak others: "&" is read as "and" / "和".
+_SILENT_MARKS = frozenset(
+    ".,!?;:\"'()[]{}-~|"
+    "。，！？；：、…·•–—"
+    "“”‘’«»（）【】《》「」『』"
+)
+
+
+def _append_speech_segment(segments: list[tuple[str, Any]], text: str) -> None:
+    """
+    Add the text between two pause tags, unless it only has marks TTS is silent for.
+
+    Such text is left over next to a tag, as in "Thanks [pause: 2s]." or
+    "\"Go home [pause: 1s]\"", or is a separator line such as "---". A request for
+    it alone returns no audio, which fails the whole narration.
+    """
+    text = text.strip()
+    if any(char not in _SILENT_MARKS and not char.isspace() for char in text):
+        segments.append(("speech", text))
+
+
 def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
     """
     解析脚本中的文本与停顿标签。
@@ -573,9 +731,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
     for match in PAUSE_TAG_PATTERN.finditer(text):
         start, end = match.span()
         if start > last_idx:
-            speech_text = text[last_idx:start].strip()
-            if speech_text:
-                segments.append(("speech", speech_text))
+            _append_speech_segment(segments, text[last_idx:start])
 
         raw_arg = match.group(1)
         if raw_arg is None or not raw_arg.strip():
@@ -584,7 +740,9 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
         else:
             raw_arg_str = raw_arg.strip()
             num_match = re.match(
-                r"^([+-]?\d+(?:\.\d+)?)\s*(s|sec|secs|second|seconds|ms|msec|msecs|秒|毫秒)?$",
+                # A decimal comma, as in "0,5s", has one or two digits after it: "1,000 ms" is no decimal.
+                r"^([+-]?\d+(?:\.\d+|,\d{1,2})?)"
+                rf"\s*(s|sec|secs|second|seconds|ms|msec|msecs|millis|millisecond|milliseconds|秒|毫秒|{_LOCAL_SECOND_UNITS})?$",
                 raw_arg_str,
                 re.IGNORECASE,
             )
@@ -595,9 +753,9 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
                 last_idx = end
                 continue
 
-            val = float(num_match.group(1))
+            val = float(num_match.group(1).replace(",", "."))
             unit = (num_match.group(2) or "s").lower()
-            duration = val / 1000.0 if ("ms" in unit or "毫秒" in unit) else val
+            duration = val / 1000.0 if (unit.startswith("m") or "毫秒" in unit) else val
 
         if duration <= 0:
             logger.warning(
@@ -632,9 +790,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
         last_idx = end
 
     if last_idx < len(text):
-        speech_text = text[last_idx:].strip()
-        if speech_text:
-            segments.append(("speech", speech_text))
+        _append_speech_segment(segments, text[last_idx:])
 
     return segments
 
@@ -760,6 +916,26 @@ def remove_emoji(text: str) -> str:
     text = _EMOJI_KEYCAP_PATTERN.sub(_replace_keycap, text)
     opening_quotes = _find_opening_quotes(text)
     return _EMOJI_PATTERN.sub(lambda match: _replace_emoji(match, opening_quotes), text)
+
+
+# The word that a cut splits: "Tokyo" in "Tok|yo", "don't" in "don|'t" and "$1,000"
+# in "$1|,000". Chinese and Japanese text can be cut after any character. A longer
+# run without spaces is not a word: Thai, for example, puts none between words.
+_LETTER = rf"(?:(?!{_CHINESE_OR_JAPANESE.pattern})\S)"
+_SPLIT_WORD_START = re.compile(
+    rf"(?:^|(?<=\s)|(?<={_CHINESE_OR_JAPANESE.pattern})){_LETTER}{{1,30}}$"
+)
+_SPLIT_WORD_END = re.compile(rf"[^\w\s]?(?!{_CHINESE_OR_JAPANESE.pattern})\w")
+
+
+def cut_at_word(text: str, max_length: int) -> str:
+    """Cut text to max_length characters, leaving out a word that the cut would split."""
+    if len(text) <= max_length:
+        return text
+    cut = text[:max_length]
+    if _SPLIT_WORD_END.match(text, max_length):
+        cut = _SPLIT_WORD_START.sub("", cut).rstrip() or cut
+    return cut.rstrip()
 
 
 def normalize_script_for_subtitle_matching(video_script: str) -> str:

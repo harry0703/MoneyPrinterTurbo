@@ -4,7 +4,7 @@ Stable IDs remain owned by the existing registries. Unknown/new LLM providers
 remain discoverable without requiring a second registry entry.
 """
 
-from app.models.llm_provider import LLM_PROVIDER_CATEGORIES
+from app.models.llm_provider import FEATURED_LLM_GATEWAY_IDS, LLM_PROVIDER_CATEGORIES
 
 
 _LLM_SECTION_LABELS = {
@@ -43,6 +43,8 @@ def provider_sections(
             section = None
         elif provider in configured:
             section = "Provider Configured"
+        elif provider in FEATURED_LLM_GATEWAY_IDS:
+            section = _LLM_SECTION_LABELS["official"]
         else:
             section = _LLM_SECTION_LABELS[LLM_PROVIDER_CATEGORIES.get(provider, "gateway")]
         sections.setdefault(section, []).append(provider)
@@ -54,10 +56,10 @@ def provider_sections(
         "Provider Configured", "Provider Official", "Provider Account",
         "Provider Gateway", "Provider Local",
     )
-    result = [
-        (section, sorted(sections[section], key=lambda item: item != active))
-        for section in order if section in sections
-    ]
+    # 仅在已配置分组内置顶使用中的服务，未填密钥时保持与主下拉框相同的顺序。
+    if "Provider Configured" in sections:
+        sections["Provider Configured"].sort(key=lambda item: item != active)
+    result = [(section, sections[section]) for section in order if section in sections]
     if configured_only:
         ids = [provider for _, providers in result for provider in providers]
         return [(None, ids)] if ids else []

@@ -91,6 +91,25 @@ def test_social_metadata_api_missing_key_uses_first_sentence(script, expected):
     assert response.json()["data"]["caption"] == script
 
 
+@pytest.mark.parametrize(
+    "script,title,caption",
+    [
+        (
+            "[pause: 1s] Welcome back. [pause: 2s] Today we talk about coffee.",
+            "Welcome back.",
+            "Welcome back. Today we talk about coffee.",
+        ),
+        ("大家好。（停顿：2秒）今天聊聊咖啡。", "大家好。", "大家好。 今天聊聊咖啡。"),
+    ],
+)
+def test_social_metadata_leaves_out_pause_tags(script, title, caption):
+    with patch.object(llm, "_generate_response", return_value="not JSON") as generate:
+        result = llm.generate_social_metadata("", script)
+    assert result["title"] == title
+    assert result["caption"] == caption
+    assert caption in generate.call_args.args[0]
+
+
 def test_social_metadata_success_preserves_model_title():
     metadata = {"title": "信用卡。实用指南", "caption": "收藏这些技巧。", "hashtags": ["#生活"]}
     with patch.object(llm, "_generate_response", return_value=json.dumps(metadata)):

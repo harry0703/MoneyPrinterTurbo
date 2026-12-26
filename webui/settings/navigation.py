@@ -9,6 +9,7 @@ from app.config import config
 from app.models.llm_provider import get_llm_provider
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS, material_provider_labels
 from app.providers.tts.registry import TTS_PROVIDER_LABELS, configured_tts_providers
+from app.services import jalapeno_video
 from webui.core.settings import _save_runtime_config, _set_runtime_config
 from webui.core.widgets import localized_widget_key
 from webui.settings.tts import tts_config_snapshots
@@ -93,8 +94,19 @@ def initialize_material_navigation(target, settings):
     st.session_state["settings_material_providers"] = remembered
 
 
-def current_material_provider_labels(*, tr_optional):
-    return material_provider_labels(lambda key: tr_optional(key, fallback_language="en"))
+def current_material_provider_labels(*, tr_optional, settings=None):
+    labels = material_provider_labels(lambda key: tr_optional(key, fallback_language="en"))
+    # 仅选择器和配置页有对应的模型快照，任务进度不能套用当前配置。
+    if settings is not None:
+        model, _ = jalapeno_video.video_defaults(settings)
+        name = {
+            jalapeno_video.DEFAULT_MODEL: "MiniMax H3",
+            jalapeno_video.HAPPYWAN_MODEL: "HappyWan",
+            jalapeno_video.SEEDANCE_MODEL: "Seedance 2.5",
+        }.get(model)
+        if name:
+            labels["jalapeno"] += f" · {name}"
+    return labels
 
 
 def claude_settings_status(settings):

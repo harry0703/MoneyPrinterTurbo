@@ -8,14 +8,17 @@ import streamlit as st
 from app.config import config
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
-    hiapi_video, imagineart_video, infistar_video, jalapeno_video, material_billing,
-    metaso_minimax, modelflare_video, useapi, voice, yir_video,
+    hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, material_billing,
+    metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, useapi, voice, yir_video,
 )
 from app.utils import utils
 from webui.core.settings import _set_runtime_config
 from webui.core.widgets import localized_widget_key, save_setting_from_widget, stable_selectbox
 from webui.features.audio import VOICE_MODE_NONE, VOICE_MODE_UPLOAD
 from webui.features.audio.duration import estimate_voiceover_duration_range
+from webui.features.material.clipcloud_price import (
+    clipcloud_price_got_worse, remember_clipcloud_price, render_clipcloud_price,
+)
 from webui.settings.material_video import useapi_model_label, useapi_selected_image_model, useapi_selected_model
 
 
@@ -28,6 +31,7 @@ MATERIAL_CHARGE_LABELS = {
     "genmagic": "GenMagic",
     "useapi": "useapi.net",
     "useapi_image": "useapi.net",
+    "clipcloud_image": "ClipCloud",
 }
 
 
@@ -41,7 +45,7 @@ def material_charge_scope(signature, params, voice_mode, uploaded_audio_id):
         signature, params.video_aspect, params.video_clip_duration, params.video_count,
         utils.normalize_clip_speed(params.video_clip_speed), params.video_subject,
         params.video_script, str(params.video_terms), voice_mode, params.voice_name,
-        params.voice_rate, uploaded_audio_id,
+        params.voice_rate, uploaded_audio_id, params.match_materials_to_script,
     )
 
 
@@ -73,13 +77,27 @@ def estimate_paid_material_count(params, voice_mode, settings):
         source_duration, clip_duration, utils.normalize_clip_speed(params.video_clip_speed),
     )
     low, high = duration_range
-    return (
+    counts = (
         material_billing.required_clip_count(low * params.video_count, covered),
         material_billing.required_clip_count(high * params.video_count, covered),
     )
+    if params.video_source == "hotapi" and params.video_terms:
+        # 整个批次共享一组素材，每条手填提示词最多下单一次，剩余时长复用素材。
+        terms = params.video_terms
+        if isinstance(terms, str):
+            terms = utils.split_comma_separated_terms(terms)
+        limit = sum(1 for term in terms if term.strip())
+        return min(counts[0], limit), min(counts[1], limit)
+    return counts
 
 
 def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
+    if params.video_source == "hotapi":
+        return render_hotapi_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
+    if params.video_source == "pixelrouter":
+        return render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
+    if params.video_source == "martllm":
+        return render_martllm_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     source = params.video_source
     settings = config.snapshot_config_with_pending(config.app)
     label = MATERIAL_CHARGE_LABELS[source]
@@ -104,6 +122,8 @@ def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
             st.warning(tr("Material Billing Notice Uploaded Audio"))
     else:
         st.warning(tr(f"{label} Billing Notice Without Script").format(**values))
+    if source == "clipcloud_image":
+        render_clipcloud_price(params, settings, tr=tr)
 
     key = material_charge_key(source)
     scope_key = f"{key}_scope"
@@ -114,7 +134,17 @@ def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
     if st.session_state.get(scope_key) != scope:
         st.session_state[key] = False
         st.session_state[scope_key] = scope
-    st.checkbox(tr(f"Confirm {label} Charge"), key=key, help=tr(f"Confirm {label} Charge Help"))
+        if source == "clipcloud_image":
+            remember_clipcloud_price(key)
+    options = {}
+    if source == "clipcloud_image":
+        options = {"on_change": remember_clipcloud_price, "args": (key,)}
+        if clipcloud_price_got_worse():
+            st.session_state[key] = False
+            st.warning(tr("ClipCloud Price Changed"))
+    st.checkbox(
+        tr(f"Confirm {label} Charge"), key=key, help=tr(f"Confirm {label} Charge Help"), **options,
+    )
 
 
 def sync_jalapeno_charge_confirmation(params):
@@ -163,23 +193,28 @@ def render_infistar_model_selector(*, tr):
     return model
 
 
-def render_hiapi_model_selector(*, tr):
-    configured = hiapi_video.configured_model(config.snapshot_config_with_pending(config.app))
-    options = list(hiapi_video.MODELS)
+def render_video_model_selector(source, *, tr):
+    service, label = {
+        "hiapi": (hiapi_video, "HiAPI"),
+        "hotapi": (hotapi_video, "HotAPI"),
+    }[source]
+    config_key = f"{source}_video_model"
+    configured = service.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(service.MODELS)
     if configured not in options:
         options.append(configured)
-        st.error(tr("Unsupported HiAPI text-to-video model"))
-    key = "hiapi_video_model_select"
+        st.error(tr(f"Unsupported {label} text-to-video model"))
+    key = f"{config_key}_select"
     model = stable_selectbox(
-        tr("HiAPI Video Model"), options=options, default_value=configured, key=key,
-        format_func=lambda value: hiapi_video.MODELS[value].label if value in hiapi_video.MODELS else value,
+        tr(f"{label} Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: service.MODELS[value].label if value in service.MODELS else value,
         on_change=save_setting_from_widget,
-        args=("app", "hiapi_video_model", localized_widget_key(key), str),
+        args=("app", config_key, localized_widget_key(key), str),
     )
-    _set_runtime_config("app", "hiapi_video_model", model)
-    profile = hiapi_video.MODELS.get(model, hiapi_video.MODELS[hiapi_video.DEFAULT_MODEL])
-    st.caption(tr("HiAPI Video Specification").format(
-        seconds=profile.seconds, resolution=profile.resolution, models_url=hiapi_video.MODELS_URL,
+    _set_runtime_config("app", config_key, model)
+    profile = service.MODELS.get(model, service.MODELS[service.DEFAULT_MODEL])
+    st.caption(tr(f"{label} Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, models_url=service.MODELS_URL,
     ))
     return profile
 
@@ -267,6 +302,55 @@ def render_yir_charge_confirmation(params, *, tr):
     st.checkbox(tr("Confirm Yir Charge"), key="yir_confirm_charge")
 
 
+def render_pixelrouter_model_selector(*, tr):
+    configured = pixelrouter_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(pixelrouter_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported Pixel Router text-to-video model"))
+    key = "pixelrouter_video_model_select"
+    model = stable_selectbox(
+        tr("Pixel Router Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: pixelrouter_video.MODELS[value].label if value in pixelrouter_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "pixelrouter_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "pixelrouter_video_model", model)
+    profile = pixelrouter_video.MODELS.get(model, pixelrouter_video.MODELS[pixelrouter_video.DEFAULT_MODEL])
+    st.caption(tr("Pixel Router Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, models_url=pixelrouter_video.MODELS_URL,
+    ))
+    return profile
+
+
+def render_martllm_model_selector(*, tr):
+    settings = config.snapshot_config_with_pending(config.app)
+    configured = martllm_video.configured_model(settings)
+    options = list(martllm_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported MartLLM text-to-video model"))
+    key = "martllm_video_model_select"
+    model = stable_selectbox(
+        tr("MartLLM Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: martllm_video.MODELS[value].label if value in martllm_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "martllm_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "martllm_video_model", model)
+    profile = martllm_video.MODELS.get(model, martllm_video.MODELS[martllm_video.DEFAULT_MODEL])
+    try:
+        max_usd = martllm_video.configured_max_usd(settings)
+    except martllm_video.MartLLMVideoError as exc:
+        st.error(tr(str(exc)))
+        max_usd = martllm_video.DEFAULT_MAX_USD
+    st.caption(tr("MartLLM Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution, max_usd=f"{max_usd:g}",
+        models_url=martllm_video.MODELS_URL,
+    ))
+    return profile
+
+
 def render_imagineart_model_selector(*, tr):
     configured = imagineart_video.configured_model(config.snapshot_config_with_pending(config.app))
     options = list(imagineart_video.MODELS)
@@ -292,6 +376,64 @@ def render_imagineart_model_selector(*, tr):
 def imagineart_charge_scope(settings, params):
     return (settings.charge_signature(), params.video_aspect, params.video_clip_duration,
             params.video_count, params.video_clip_speed)
+
+
+def render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
+    try:
+        settings = pixelrouter_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except pixelrouter_video.PixelRouterVideoError as exc:
+        st.session_state["pixelrouter_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get("pixelrouter_charge_scope") != scope:
+        st.session_state["pixelrouter_confirm_charge"] = False
+        st.session_state["pixelrouter_charge_scope"] = scope
+    st.warning(tr("Pixel Router Video Billing Notice"))
+    st.checkbox(tr("Confirm Pixel Router Charge"), key="pixelrouter_confirm_charge")
+
+
+def render_hotapi_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
+    snapshot = config.snapshot_config_with_pending(config.app)
+    try:
+        settings = hotapi_video.video_settings(snapshot)
+    except hotapi_video.HotAPIVideoError as exc:
+        st.session_state["hotapi_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get("hotapi_charge_scope") != scope:
+        st.session_state["hotapi_confirm_charge"] = False
+        st.session_state["hotapi_charge_scope"] = scope
+    counts = estimate_paid_material_count(params, voice_mode, snapshot)
+    if counts:
+        st.warning(tr("HotAPI Video Billing Estimate").format(min=counts[0], max=counts[1]))
+    elif voice_mode == VOICE_MODE_UPLOAD:
+        st.warning(tr("Material Billing Notice Uploaded Audio"))
+    else:
+        st.warning(tr("HotAPI Video Billing Notice"))
+    st.checkbox(tr("Confirm HotAPI Charge"), key="hotapi_confirm_charge")
+
+
+def render_martllm_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
+    try:
+        settings = martllm_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except martllm_video.MartLLMVideoError as exc:
+        st.session_state["martllm_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get("martllm_charge_scope") != scope:
+        st.session_state["martllm_confirm_charge"] = False
+        st.session_state["martllm_charge_scope"] = scope
+    st.warning(tr("MartLLM Video Billing Notice").format(max_usd=f"{settings.max_usd:g}"))
+    st.checkbox(tr("Confirm MartLLM Charge"), key="martllm_confirm_charge")
 
 
 def render_imagineart_charge_confirmation(params, *, tr):

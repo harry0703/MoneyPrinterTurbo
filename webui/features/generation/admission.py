@@ -7,12 +7,13 @@ from app.providers.material import image
 from app.providers.material.common import normalize_api_keys
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
-    aigei, genmagic, hiapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom,
-    material_billing, metaso_minimax, modelflare_video, muapi, ofox, useapi,
+    aigei, genmagic, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom,
+    material_billing, metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, muapi, ofox, useapi,
     volcengine_seedance, voice, yir_video,
 )
 from app.services import bgm as bgm_service, elevenlabs_music as elevenlabs_music_service, sonilo as sonilo_service
 from app.services import useapi_audio, useapi_audio_billing, useapi_music as useapi_music_service
+from app.services import clipcloud
 from webui.features.audio import VOICE_MODE_TTS, VOICE_MODE_UPLOAD
 from webui.features.audio.useapi_charge import (
     MUSIC_CHARGE_KEY, VOICE_CHARGE_KEY, charge_confirmed, music_charge_scope, voice_charge_scope,
@@ -22,6 +23,7 @@ from webui.features.audio.voxcpm_panel import (
     get_voxcpm_prompt_text, get_voxcpm_prompt_validation_error, get_voxcpm_reference_audio,
 )
 from webui.features.generation.loomloom_video import create_loomloom_video_backend, current_loomloom_video_quote_context
+from webui.features.material.clipcloud_price import clipcloud_price_got_worse
 from webui.features.material.video_providers import (
     MATERIAL_CHARGE_LABELS, hiapi_charge_scope, imagineart_charge_scope,
     infistar_charge_scope, jalapeno_charge_signature, material_charge_key, material_charge_scope,
@@ -149,6 +151,21 @@ def prepare_generation_inputs(
         except hiapi_video.HiAPIVideoError as exc:
             raise GenerationAdmissionError(tr(str(exc)))
 
+    hotapi_video_settings = None
+    if params.video_source == "hotapi":
+        try:
+            snapshot = config.snapshot_config_with_pending(config.app)
+            hotapi_video_settings = hotapi_video.video_settings(snapshot)
+            hotapi_video.validate_aspect(params.video_aspect)
+            scope = material_charge_scope(
+                hotapi_video_settings.charge_signature(), params, voice_mode, uploaded_audio_id,
+            )
+            if (not st.session_state.get("hotapi_confirm_charge", False)
+                    or st.session_state.get("hotapi_charge_scope") != scope):
+                raise hotapi_video.HotAPIVideoError("Confirm HotAPI Charge Required")
+        except hotapi_video.HotAPIVideoError as exc:
+            raise GenerationAdmissionError(tr(str(exc)))
+
     yir_charge_signature = None
     if params.video_source == "yir":
         try:
@@ -159,6 +176,28 @@ def prepare_generation_inputs(
                 raise yir_video.YirVideoError("Confirm Yir Charge Required")
             yir_charge_signature = settings.charge_signature()
         except yir_video.YirVideoError as exc:
+            raise GenerationAdmissionError(tr(str(exc)))
+    pixelrouter_charge_signature = None
+    if params.video_source == "pixelrouter":
+        try:
+            settings = pixelrouter_video.video_settings(config.snapshot_config_with_pending(config.app))
+            if (not st.session_state.get("pixelrouter_confirm_charge", False)
+                    or st.session_state.get("pixelrouter_charge_scope")
+                    != material_charge_scope(settings.charge_signature(), params, voice_mode, uploaded_audio_id)):
+                raise pixelrouter_video.PixelRouterVideoError("Confirm Pixel Router Charge Required")
+            pixelrouter_charge_signature = settings.charge_signature()
+        except pixelrouter_video.PixelRouterVideoError as exc:
+            raise GenerationAdmissionError(tr(str(exc)))
+    martllm_charge_signature = None
+    if params.video_source == "martllm":
+        try:
+            settings = martllm_video.video_settings(config.snapshot_config_with_pending(config.app))
+            if (not st.session_state.get("martllm_confirm_charge", False)
+                    or st.session_state.get("martllm_charge_scope")
+                    != material_charge_scope(settings.charge_signature(), params, voice_mode, uploaded_audio_id)):
+                raise martllm_video.MartLLMVideoError("Confirm MartLLM Charge Required")
+            martllm_charge_signature = settings.charge_signature()
+        except martllm_video.MartLLMVideoError as exc:
             raise GenerationAdmissionError(tr(str(exc)))
 
     imagineart_charge_signature = None
@@ -215,12 +254,19 @@ def prepare_generation_inputs(
     ):
         raise GenerationAdmissionError(tr("Please Enter the useapi.net API Token"))
 
+    if params.video_source == "clipcloud_image" and not (
+        clipcloud.is_enabled(config.snapshot_config_with_pending(config.app))
+    ):
+        raise GenerationAdmissionError(tr("Please Enter a ClipCloud Key"))
+
     material_charge_signature = None
     if label := MATERIAL_CHARGE_LABELS.get(params.video_source):
         snapshot = config.snapshot_config_with_pending(config.app)
         # 免费图片同样绑定提交时的模型，排队期间切到付费模型不能沿用这次提交。
         material_charge_signature = material_billing.charge_signature(params.video_source, snapshot)
         if params.video_source != "useapi_image" or useapi.image_requires_confirmation(snapshot):
+            if params.video_source == "clipcloud_image" and clipcloud_price_got_worse():
+                raise GenerationAdmissionError(tr("ClipCloud Price Changed"))
             key = material_charge_key(params.video_source)
             scope = material_charge_scope(
                 material_charge_signature, params, voice_mode, uploaded_audio_id,
@@ -368,8 +414,14 @@ def prepare_generation_inputs(
            if modelflare_charge_signature is not None else {}),
         **({"hiapi_video_settings": hiapi_video_settings}
            if hiapi_video_settings is not None else {}),
+        **({"hotapi_video_settings": hotapi_video_settings}
+           if hotapi_video_settings is not None else {}),
         **({"yir_charge_signature": yir_charge_signature}
            if yir_charge_signature is not None else {}),
+        **({"pixelrouter_charge_signature": pixelrouter_charge_signature}
+           if pixelrouter_charge_signature is not None else {}),
+        **({"martllm_charge_signature": martllm_charge_signature}
+           if martllm_charge_signature is not None else {}),
         **({"imagineart_charge_signature": imagineart_charge_signature}
            if imagineart_charge_signature is not None else {}),
     }

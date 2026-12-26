@@ -19,6 +19,13 @@ def test_provider_sections_prioritize_configured_and_active_without_duplicates()
     ]
 
 
+def test_unconfigured_active_llm_keeps_its_position_in_settings():
+    providers = ["moonshot", "gemini", "shengsuanyun", "modelflare", "jalapeno", "hiapi"]
+    assert provider_sections(providers, {}, (), "jalapeno", llm_groups=True) == [
+        ("Provider Official", providers)
+    ]
+
+
 def test_provider_search_matches_label_and_id_with_configured_filter():
     labels = {"openai": "OpenAI", "moonshot": "Kimi", "new": "New"}
     assert provider_sections(

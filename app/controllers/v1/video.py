@@ -250,6 +250,15 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "clipcloud_image"
+            and not body.confirm_clipcloud_charge
+        ):
+            raise ValueError(
+                "confirm_clipcloud_charge must be true with video_source=clipcloud_image"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.video_source == "modelflare"
             and not body.confirm_modelflare_charge
         ):
@@ -264,10 +273,31 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "hotapi"
+            and not body.confirm_hotapi_charge
+        ):
+            raise ValueError("confirm_hotapi_charge must be true with video_source=hotapi")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.video_source == "yir"
             and not body.confirm_yir_charge
         ):
             raise ValueError("confirm_yir_charge must be true with video_source=yir")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "pixelrouter"
+            and not body.confirm_pixelrouter_charge
+        ):
+            raise ValueError("confirm_pixelrouter_charge must be true with video_source=pixelrouter")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "martllm"
+            and not body.confirm_martllm_charge
+        ):
+            raise ValueError("confirm_martllm_charge must be true with video_source=martllm")
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)

@@ -6,6 +6,7 @@ import math
 
 from app.config import config
 from app.providers.material import wavespeed
+from app.services import clipcloud
 from app.providers.material.common import normalize_api_keys
 from app.services import genmagic, metaso_minimax, muapi, ofox, useapi, volcengine_seedance
 
@@ -77,6 +78,7 @@ _CHARGE_SETTINGS = {
         "useapi_video_model", "useapi_resolution", "useapi_upscale",
     )),
     "useapi_image": (useapi.get_api_key, ("useapi_image_model",)),
+    "clipcloud_image": (clipcloud.get_api_key, ("clipcloud_style",)),
 }
 
 

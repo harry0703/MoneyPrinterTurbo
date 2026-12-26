@@ -42,6 +42,7 @@ from app.models.schema import (
     VideoTransitionMode,
 )
 from app.services import bgm as bgm_service
+from app.services import voice
 from app.services.utils import subtitle_shaping, video_effects
 from app.utils import file_security, logging_utils, utils
 from app.utils.subtitle_reader import moviepy_subtitles
@@ -767,15 +768,23 @@ def _open_image_clip_with_fallback(image_path: str):
     # CMYK JPEG channels must become RGB; LA must become RGBA so MoviePy
     # creates a proper opacity mask rather than treating alpha as a color band.
     # Bilevel pixels must become byte-range RGB rather than bool values0/1.
+    # PNGs without an alpha channel can mark colors as transparent, as pngquant
+    # output does. MoviePy would show the color stored under those pixels.
     # Ordinary RGB inputs retain the direct path.
     try:
         with Image.open(image_path) as image:
             orientation = image.getexif().get(274, 1)
             image_mode = image.mode
+            has_transparent_colors = "transparency" in image.info
     except Exception:
         orientation = 1
         image_mode = None
-    if orientation in range(2, 9) or image_mode in {"CMYK", "LA", "1", "I;16", "I;16B", "I;16L"}:
+        has_transparent_colors = False
+    if (
+        orientation in range(2, 9)
+        or image_mode in {"CMYK", "LA", "1", "I;16", "I;16B", "I;16L"}
+        or has_transparent_colors
+    ):
         sanitized_path = _sanitize_image_file(image_path)
         return ImageClip(sanitized_path), sanitized_path
 
@@ -788,6 +797,38 @@ def _open_image_clip_with_fallback(image_path: str):
         )
         sanitized_path = _sanitize_image_file(image_path)
         return ImageClip(sanitized_path), sanitized_path
+
+
+def _use_decoded_frame_rate(clip, video_path: str) -> None:
+    """
+    Read variable frame rate footage at the rate FFmpeg decodes it.
+
+    MoviePy finds a frame by its number, counted at the average rate of the
+    file. FFmpeg sends it a constant rate instead, repeating frames where the
+    footage has few. A screen recording with 24.5 fps on average can arrive at
+    60 fps, so it played 2.5 times slower and its end was never shown. PyAV
+    applies FFmpeg's own rule for that rate. It is not always the "tbr" value
+    MoviePy can read, which is 90000 for some files with uneven timestamps.
+    """
+    try:
+        # Imported here like faster-whisper, which installs PyAV: without it,
+        # or for a file it cannot read, the rate MoviePy found is kept.
+        import av
+
+        with av.open(video_path) as container:
+            rate = float(container.streams.best("video").guessed_rate)
+    except Exception as exc:
+        logger.debug(f"keep the average frame rate of {video_path}: {exc}")
+        return
+    reader = getattr(clip, "reader", None)
+    if reader is None or rate <= 0 or rate == reader.fps:
+        return
+    logger.debug(
+        f"variable frame rate video: path={video_path}, "
+        f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
+    )
+    reader.fps = clip.fps = rate
+    reader.n_frames = int(reader.duration * rate)
 
 
 _moviepy_reader_open_lock = threading.Lock()
@@ -824,6 +865,7 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
             f"{video_path}, chars: {len(moviepy_stdout)}"
         )
 
+    _use_decoded_frame_rate(clip, video_path)
     return clip
 
 
@@ -1427,20 +1469,75 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
                 units.append(char)
         return units
 
-    def split_long_token(token):
+    line_start_punctuation = "，。！？；：、,.!?;:)]}）】》」』”’"
+    line_end_punctuation = "([{（【《「『“‘"
+
+    def is_wide(unit):
+        return unicodedata.east_asian_width(unit[0]) in {"W", "F"}
+
+    def unbroken_text_units(line, keep_words=True):
+        # Chinese and Japanese put no spaces around an English word or a number,
+        # as in "去Starbucks买咖啡" and "卖出1,250,000杯". A line may end between any
+        # two of their characters, but not inside the word or the number, before a
+        # closing mark or after an opening mark: "《Starbucks》" is one unit.
+        units = []
+        previous = " "
+        in_word = False
+        for unit in attached_text_units(line):
+            closes = unit[0] in line_start_punctuation
+            is_word = not unit.isspace() and not is_wide(unit)
+            if (
+                not unit.isspace()
+                and not previous.isspace()
+                and (
+                    closes
+                    or previous[0] in line_end_punctuation
+                    or (keep_words and is_word and in_word)
+                )
+            ):
+                units[-1] += unit
+            else:
+                units.append(unit)
+            # The comma in "真好,Starbucks" belongs to the Chinese text before it,
+            # so the word after it is a unit of its own.
+            in_word = is_word and (in_word or not closes)
+            previous = unit
+        return units
+
+    def fitting_text_units(token):
+        # Only a unit that is wider than a whole line is split by character, and
+        # then a mark still stays with the character next to it if they fit.
+        if not any(is_wide(unit) for unit in attached_text_units(token)):
+            return attached_text_units(token)
+        units = []
+        for unit in unbroken_text_units(token):
+            if get_text_size(unit)[0] <= max_width:
+                units.append(unit)
+                continue
+            for part in unbroken_text_units(unit, keep_words=False):
+                if get_text_size(part)[0] <= max_width:
+                    units.append(part)
+                else:
+                    units.extend(attached_text_units(part))
+        return units
+
+    def split_long_token(token, line=""):
         # 当一个 token 本身就超宽时（常见于中文无空格长句，或英文超长单词），
         # 退化为字符级拆分。关键点是：检测到 candidate 超宽时，先提交上一个
         # 仍然合法的 current，再把当前字符放入下一行，不能把超宽字符塞回上一行。
+        # `line` is the text before the token, which its first units can still join.
         lines = []
-        current = ""
-        for char in attached_text_units(token):
-            candidate = f"{current}{char}"
+        current = line
+        separator = " " if line else ""
+        for unit in fitting_text_units(token):
+            candidate = f"{current}{separator}{unit}"
+            separator = ""
             candidate_width, _ = get_text_size(candidate)
             if candidate_width <= max_width or not current:
                 current = candidate
                 continue
             lines.append(current)
-            current = char
+            current = unit
         if current:
             lines.append(current)
         return lines
@@ -1455,25 +1552,30 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
             current = candidate
             continue
 
-        if current:
-            lines.append(current)
-
         word_width, _ = get_text_size(word)
+        # Chinese or Japanese text that is split anyway starts on the current
+        # line: "AI 正在改变…" must not leave "AI" alone on a line.
+        fills_line = word_width > max_width and any(is_wide(char) for char in word)
+        if current and not fills_line:
+            lines.append(current)
+            current = ""
+
         if word_width <= max_width:
             current = word
         else:
             # 最后一段仍未占满整行，后续单词应继续尝试接在它后面，
             # 否则每个超长词之后都会多出一行。
-            pieces = split_long_token(word)
+            pieces = split_long_token(word, current)
             lines.extend(pieces[:-1])
             current = pieces[-1] if pieces else ""
 
     if current:
         lines.append(current)
 
-    line_start_punctuation = "，。！？；：、,.!?;:)]}）】》」』”’"
-    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整。
-    for index in range(1, 1 if shaped else len(lines)):
+    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整；泰文字母互不
+    # 连写，仍需调整。
+    keep_words = shaped and not subtitle_shaping.is_thai(text)
+    for index in range(1, 1 if keep_words else len(lines)):
         # 中文长句按字符拆分时，最后一个句号、逗号等闭合标点可能被单独
         # 放到下一行，导致字幕背景被异常撑高，视觉上像一个小点掉在正文
         # 下方。这里在不重新设计换行算法的前提下，把上一行最后一个字
@@ -1484,6 +1586,9 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
             continue
 
         previous_units = attached_text_units(lines[index - 1])
+        if any(is_wide(unit) for unit in previous_units):
+            # 中文或日文行末的英文单词、数字要整体移动，不能只移走最后一个字母。
+            previous_units = unbroken_text_units(lines[index - 1])
         if len(previous_units) <= 1:
             continue
         last_unit = previous_units[-1]
@@ -1764,6 +1869,14 @@ def generate_video(
             + (interline * line_count)
             + stroke_padding
         )
+        # MoviePy sizes a canvas without a height by the visible ink, but draws the
+        # baseline a full font ascent below the top. In a line without tall letters
+        # ("we", "more") the ink then ends below the canvas and is cut off. Give the
+        # text its full line height, from the top. The background is centered on the
+        # visible ink, so the extra room does not move the text. khatt already sizes
+        # its canvas to the ink it draws.
+        background_canvas_height = None if shaped else clip_h
+        background_margin_y = text_clip_margin_y if shaped else 0
 
         if rounded_bg_enabled:
             # 圆角背景需要贴合文字宽度，而不是沿用 90% 视频宽度。这里先用
@@ -1802,9 +1915,10 @@ def generate_video(
                 stroke_color=params.stroke_color,
                 stroke_width=params.stroke_width,
                 interline=interline,
-                size=(box_w, None),
+                size=(box_w, background_canvas_height),
                 text_align="center",
-                margin=(0, text_clip_margin_y),
+                vertical_align="top",
+                margin=(0, background_margin_y),
             )
             clip_h = max(clip_h, text_clip.h)
             bg_clip = _rounded_subtitle_background_clip(
@@ -1835,9 +1949,10 @@ def generate_video(
                 stroke_color=params.stroke_color,
                 stroke_width=params.stroke_width,
                 interline=interline,
-                size=(int(max_width), None),
+                size=(int(max_width), background_canvas_height),
                 text_align="center",
-                margin=(0, text_clip_margin_y),
+                vertical_align="top",
+                margin=(0, background_margin_y),
             )
             size = (size[0], max(size[1], text_clip.h))
             bg_clip = _rounded_subtitle_background_clip(
@@ -1859,7 +1974,8 @@ def generate_video(
             )
             if shaped:
                 # khatt 让画布容纳全部墨迹（例如高出字体上沿的古兰经停顿符号），
-                # 按上面的公式固定高度可能把它们裁掉，所以先量出自然高度。
+                # 按上面的公式固定高度可能把它们裁掉，所以先量出自然尺寸。逐字换行的
+                # 泰文常常正好占满一行，加上描边会比画布略宽，宽度也按自然尺寸放宽。
                 with subtitle_shaping.text_clip(
                     TextClip,
                     shaped_font=shaped_font,
@@ -1868,10 +1984,10 @@ def generate_video(
                     font_size=params.font_size,
                     stroke_width=params.stroke_width,
                     interline=interline,
-                    size=(size[0], None),
+                    size=(None, None),
                     text_align="center",
                 ) as natural:
-                    size = (size[0], max(size[1], natural.h))
+                    size = (max(size[0], natural.w), max(size[1], natural.h))
             _clip = subtitle_shaping.text_clip(
                 TextClip,
                 shaped_font=shaped_font,
@@ -1992,15 +2108,31 @@ def generate_video(
         bgm_mix_succeeded = True
         if bgm_file:
             try:
+                bgm_source_file = bgm_file
                 bgm_effects = [afx.MultiplyVolume(params.bgm_volume)]
                 # 服务内解析的随机/自定义音乐可能比成片短，需要循环铺满；任务层
                 # 通过 override 传入的文件表示提供商已经完成时长适配。这里依据
                 # 文件来源决定是否循环，避免今后每增加一个提供商都修改名称白名单。
                 if bgm_file_override is None:
+                    # AudioLoop repeats the music by its length, so an estimated
+                    # length leaves gaps. The stack removes the folder after it
+                    # has closed the clip, which Windows needs.
+                    bgm_temp_dir = clip_stack.enter_context(
+                        tempfile.TemporaryDirectory(
+                            prefix=".bgm-decoded-",
+                            dir=_get_temp_audio_dir(output_dir),
+                            ignore_cleanup_errors=True,
+                        )
+                    )
+                    bgm_source_file = voice.ensure_stored_duration(
+                        bgm_file, os.path.join(bgm_temp_dir, "bgm.wav")
+                    )
                     bgm_effects.append(afx.AudioLoop(duration=video_clip.duration))
                 # Fade the complete playback timeline, not each source loop.
                 bgm_effects.append(afx.AudioFadeOut(3))
-                bgm_source_clip = clip_stack.enter_context(AudioFileClip(bgm_file))
+                bgm_source_clip = clip_stack.enter_context(
+                    AudioFileClip(bgm_source_file)
+                )
                 bgm_clip = bgm_source_clip.with_effects(bgm_effects)
                 audio_clip = CompositeAudioClip([audio_clip, bgm_clip])
             except Exception:
@@ -2086,8 +2218,71 @@ def _smooth_zoom_clip(clip, zoom_amount: float):
     return zoomed.with_position("center")
 
 
+def _image_size_in_video(
+    image_size: tuple[int, int], video_aspect: VideoAspect, video_fit_mode: VideoFitMode
+) -> tuple[int, int] | None:
+    """
+    Return the size at which the video shows an image that is larger than the video.
+
+    combine_videos() scales and crops every clip to the video. Frames with more pixels
+    than that only take longer to draw, encode and decode: a photo from a phone has 12
+    megapixels, a 1080x1920 video has 2. Returns None for an image that fits into the
+    video, which is rendered at its own size.
+    """
+    width, height = image_size
+    canvas_width, canvas_height = VideoAspect(video_aspect).to_resolution()
+    if width <= canvas_width and height <= canvas_height:
+        return None
+    if VideoFitMode(video_fit_mode) == VideoFitMode.cover:
+        return canvas_width, canvas_height
+    scale = min(canvas_width / width, canvas_height / height)
+    # Even sides, so that the clip can be encoded as yuv420p.
+    return 2 * round(width * scale / 2), 2 * round(height * scale / 2)
+
+
+def _image_clip_at_size(clip, size: tuple[int, int], zoom_amount: float):
+    """
+    Return a clip of the given size, filled with the image from its center outwards.
+
+    Each frame is resized once, straight from the image, with the filter that MoviePy
+    uses to scale clips. The affine transform of _smooth_zoom_clip() has no such filter
+    and would alias when it scales down. The box of resize() may start and end between
+    two pixels, so the zoom is as smooth as there.
+    """
+    image = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
+    if clip.mask is not None:
+        # The clip is shown on black. Scaling the colors and the mask separately would
+        # mix the colors stored under transparent pixels into the edges.
+        mask = Image.fromarray((clip.mask.get_frame(0) * 255).astype("uint8"))
+        opaque = Image.new("RGB", image.size)
+        opaque.paste(image, mask=mask)
+        image = opaque
+    width, height = image.size
+    shown_width = min(width, height * size[0] / size[1])
+    shown_height = min(height, width * size[1] / size[0])
+    duration = clip.duration or 1.0
+
+    def draw(t):
+        progress = min(max(t, 0.0), duration) / duration
+        scale = 1.0 + zoom_amount * progress
+        left = (width - shown_width / scale) / 2
+        top = (height - shown_height / scale) / 2
+        box = (left, top, width - left, height - top)
+        return np.asarray(image.resize(size, Image.LANCZOS, box=box))
+
+    if zoom_amount:
+        sized = VideoClip(draw, duration=clip.duration)
+    else:
+        sized = ImageClip(draw(0), duration=clip.duration)
+    return sized.with_position("center")
+
+
 def render_image_zoom_video(
-    image_path: str, clip_duration: int = 5, image_motion: ImageMotion = ImageMotion.zoom
+    image_path: str,
+    clip_duration: int = 5,
+    image_motion: ImageMotion = ImageMotion.zoom,
+    video_aspect: VideoAspect | None = None,
+    video_fit_mode: VideoFitMode = VideoFitMode.cover,
 ) -> str:
     """
     将单张图片渲染为静止或缓慢放大的 mp4 片段，返回输出文件路径。
@@ -2095,26 +2290,34 @@ def render_image_zoom_video(
     local 素材预处理和 OpenAI 兼容文生图素材共用这段"图片 → 片段"渲染
     逻辑：默认保留每秒约 3% 的动态放大，静止模式只固定播放时长。
     此设置与片段转场独立。渲染异常由调用方按各自素材源的失败约定处理。
+
+    传入 video_aspect 时，比成片大的图片按它在成片中的尺寸渲染；不传时始终按
+    图片原始尺寸渲染。
     """
     motion = ImageMotion(image_motion)
+    zoom_amount = clip_duration * 0.03 if motion == ImageMotion.zoom else 0.0
     clip, _ = _open_image_clip_with_fallback(image_path)
     clip = clip.with_duration(clip_duration).with_position("center")
+    size = None
+    if video_aspect is not None:
+        size = _image_size_in_video(clip.size, video_aspect, video_fit_mode)
     temp_path = ""
     try:
         # 放大模式以亚像素精度逐帧放大，静止模式保留原始构图及透明背景处理。
-        image_clip = (
-            _smooth_zoom_clip(clip, clip_duration * 0.03)
-            if motion == ImageMotion.zoom
-            else clip
-        )
+        if size:
+            image_clip = _image_clip_at_size(clip, size, zoom_amount)
+        elif motion == ImageMotion.zoom:
+            image_clip = _smooth_zoom_clip(clip, zoom_amount)
+        else:
+            image_clip = clip
 
         # Optionally, create a composite video clip containing the zoomed clip.
         # This is useful if you want to add other elements to the video.
         final_clip = CompositeVideoClip([image_clip], bg_color=(0, 0, 0))
         try:
-            # The duration changes the rendered content, so it must be part of
-            # the output identity. Different tasks may render the same image
-            # concurrently; only publish a complete MP4 after MoviePy closes it.
+            # The duration and the size change the rendered content, so they must
+            # be part of the output identity. Different tasks may render the same
+            # image concurrently; only publish a complete MP4 after MoviePy closes it.
             source_digest = hashlib.sha256(os.fsencode(os.path.abspath(image_path)))
             source_frame = clip.get_frame(0)
             source_digest.update(str(source_frame.shape).encode())
@@ -2124,9 +2327,10 @@ def render_image_zoom_video(
             source_identity = source_digest.hexdigest()
             duration_identity = hashlib.sha256(str(clip_duration).encode()).hexdigest()[:16]
             motion_tag = _ZOOM_CACHE_TAG if motion == ImageMotion.zoom else ""
+            size_tag = f"-{size[0]}x{size[1]}" if size else ""
             video_file = os.path.join(
                 os.path.dirname(image_path),
-                f"{source_identity}.{motion.value}{motion_tag}-{duration_identity}.mp4",
+                f"{source_identity}.{motion.value}{motion_tag}{size_tag}-{duration_identity}.mp4",
             )
             descriptor, temp_path = tempfile.mkstemp(
                 prefix=".image-zoom-",
@@ -2134,8 +2338,13 @@ def render_image_zoom_video(
                 dir=os.path.dirname(os.path.abspath(video_file)),
             )
             os.close(descriptor)
+            ffmpeg_params = [*_BT709_FFMPEG_PARAMS]
+            if size:
+                # combine_videos() encodes these frames once more. They are not scaled
+                # down any further, which would hide the losses of this first pass.
+                ffmpeg_params += ["-crf", "18"]
             final_clip.write_videofile(
-                temp_path, fps=30, logger=None, ffmpeg_params=_BT709_FFMPEG_PARAMS
+                temp_path, fps=30, logger=None, ffmpeg_params=ffmpeg_params
             )
         finally:
             close_clip(final_clip)
@@ -2149,7 +2358,11 @@ def render_image_zoom_video(
 
 
 def preprocess_video(
-    materials: List[MaterialInfo], clip_duration=4, image_motion: ImageMotion = ImageMotion.zoom
+    materials: List[MaterialInfo],
+    clip_duration=4,
+    image_motion: ImageMotion = ImageMotion.zoom,
+    video_aspect: VideoAspect | None = None,
+    video_fit_mode: VideoFitMode = VideoFitMode.cover,
 ):
     # WebUI 在某些二次生成场景下可能传入空素材列表，这里直接返回空结果，避免抛出 NoneType 异常。
     if not materials:
@@ -2220,7 +2433,11 @@ def preprocess_video(
                 # 用于导出的图片片段。
                 close_clip(clip)
                 video_file = render_image_zoom_video(
-                    material_source_path, clip_duration, image_motion=image_motion
+                    material_source_path,
+                    clip_duration,
+                    image_motion=image_motion,
+                    video_aspect=video_aspect,
+                    video_fit_mode=video_fit_mode,
                 )
                 material.url = video_file
                 logger.success(f"image processed: {video_file}")

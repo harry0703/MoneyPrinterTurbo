@@ -125,6 +125,7 @@ def initialize_creation_session(locales, *, recover_cross_posts):
         "infistar_confirm_charge": False,
         "modelflare_confirm_charge": False,
         "hiapi_confirm_charge": False,
+        "hotapi_confirm_charge": False,
         "jalapeno_confirm_charge": False,
         "ofox_confirm_charge": False,
         "metaso_minimax_confirm_charge": False,
@@ -133,6 +134,8 @@ def initialize_creation_session(locales, *, recover_cross_posts):
         "useapi_voice_confirm_charge": False,
         "useapi_music_confirm_charge": False,
         "yir_confirm_charge": False,
+        "pixelrouter_confirm_charge": False,
+        "martllm_confirm_charge": False,
         "imagineart_confirm_charge": False,
         "genmagic_confirm_charge": False,
         # AI 视频按素材段计费，默认只生成一段，用户确认效果后再主动增加数量。

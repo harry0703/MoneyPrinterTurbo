@@ -217,6 +217,15 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.fluence",
         "llm_provider_label.atlara",
         "llm_provider_label.hopscotch",
+        "llm_provider_label.beatapi",
+        "llm_provider_label.sidehop",
+        "llm_provider_label.gutsverse",
+        "llm_provider_label.aigrow",
+        "llm_provider_label.bullmodel",
+        "llm_provider_label.scenepond",
+        "llm_provider_label.haryai",
+        "llm_provider_label.rapid_mlx",
+        "llm_provider_label.xindu",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",
@@ -224,7 +233,9 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.jalapeno",
         "llm_provider_label.modelflare",
         "llm_provider_label.hiapi",
+        "llm_provider_label.hotapi",
         "llm_provider_label.88api",
+        "llm_provider_label.a6api",
         "HiAPI AI Video",
         "HiAPI Video API Key",
         "HiAPI Video Key Help",
@@ -234,16 +245,47 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Confirm HiAPI Charge Required",
         "HiAPI video generation requires an API key",
         "Unsupported HiAPI text-to-video model",
+        "HotAPI Video API Key",
+        "HotAPI Video Key Help",
+        "HotAPI Video Model",
+        "HotAPI Video Specification",
+        "HotAPI Video Billing Notice",
+        "HotAPI Video Billing Estimate",
+        "Confirm HotAPI Charge",
+        "Confirm HotAPI Charge Required",
+        "HotAPI video generation requires an API key",
+        "Unsupported HotAPI text-to-video model",
         "Yir AI Video",
+        "Pixel Router AI Video",
+        "MartLLM AI Video",
         "Yir API Key",
+        "Pixel Router API Key",
+        "MartLLM API Key",
         "Yir API Key Help",
+        "Pixel Router API Key Help",
+        "MartLLM API Key Help",
         "Yir Video Model",
+        "Pixel Router Video Model",
+        "MartLLM Video Model",
         "Yir Video Specification",
+        "Pixel Router Video Specification",
+        "MartLLM Video Specification",
         "Yir Video Billing Notice",
+        "Pixel Router Video Billing Notice",
+        "MartLLM Video Billing Notice",
         "Confirm Yir Charge",
+        "Confirm Pixel Router Charge",
+        "Confirm MartLLM Charge",
         "Confirm Yir Charge Required",
+        "Confirm Pixel Router Charge Required",
+        "Confirm MartLLM Charge Required",
         "Yir video generation requires an API key",
+        "Pixel Router video generation requires an API key",
+        "MartLLM video generation requires an API key",
         "Unsupported Yir text-to-video model",
+        "Unsupported Pixel Router text-to-video model",
+        "Unsupported MartLLM text-to-video model",
+        "MartLLM per-clip limit must be a positive number of USD",
         "ImagineArt AI Video",
         "ImagineArt API Key",
         "ImagineArt API Key Help",
@@ -264,9 +306,11 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Jalapeno Cloud Video Model",
         "Jalapeno Cloud Video Base URL",
         "Jalapeno Cloud Video Base URL Help",
+        "Jalapeno Cloud Video Invalid Base URL",
         "Jalapeno Cloud Video Resolution",
         "Jalapeno Cloud Video Specification",
         "Jalapeno Cloud Video Billing Notice",
+        "Jalapeno Cloud Minimum Clip Duration",
         "Confirm Jalapeno Cloud Charge",
         "Confirm Jalapeno Cloud Charge Required",
         "llm_provider_label.muse_spark",
@@ -353,6 +397,25 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "useapi.net Nano Banana Images Help",
         "useapi.net Image Model",
         "useapi.net Image Model Help",
+        "ClipCloud AI Images",
+        "ClipCloud AI Images Help",
+        "ClipCloud API Key",
+        "ClipCloud API Key Help",
+        "ClipCloud Style",
+        "ClipCloud Style Help",
+        "ClipCloud Style Auto",
+        "Unsupported ClipCloud Style",
+        "ClipCloud Paid Balance",
+        "ClipCloud Price",
+        "ClipCloud Price Changed",
+        "ClipCloud Price Unknown",
+        "ClipCloud Free Images Left",
+        "ClipCloud Billing Notice",
+        "ClipCloud Billing Notice Without Script",
+        "Confirm ClipCloud Charge",
+        "Confirm ClipCloud Charge Help",
+        "Confirm ClipCloud Charge Required",
+        "Please Enter a ClipCloud Key",
         "useapi_model_label.veo-3.1-lite-low-priority",
         "useapi_model_label.veo-3.1-fast",
         "useapi_model_label.veo-3.1-quality",
@@ -467,6 +530,10 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Kling Voice Emotion Default",
         "Google Vids Speed Not Supported",
         "Mureka Speed Not Supported",
+        "Aniwaffle API Key",
+        "Aniwaffle Model",
+        "Aniwaffle Speed Not Supported",
+        "Aniwaffle Voices Unavailable",
         "useapi.net MiniMax Voices Unavailable",
         "useapi.net Mureka Voices Unavailable",
     }
@@ -767,6 +834,21 @@ class TestWebuiI18n(unittest.TestCase):
             item["name"] for item in voices if item["name"].startswith("id-ID-")
         }
         self.assertGreaterEqual(len(indonesian_voices), 2)
+
+    def test_script_language_options_include_ukrainian_with_builtin_voices(self):
+        support_locales = _support_locales()
+        self.assertIsNotNone(support_locales)
+        self.assertIn("uk-UA", support_locales)
+
+        voices = json.loads(
+            (ROOT_DIR / "app" / "providers" / "tts" / "azure_voices.json").read_text(
+                encoding="utf-8"
+            )
+        )
+        ukrainian_voices = {
+            item["name"] for item in voices if item["name"].startswith("uk-UA-")
+        }
+        self.assertGreaterEqual(len(ukrainian_voices), 2)
 
     def test_locale_files_do_not_redefine_a_translation_key(self):
         """

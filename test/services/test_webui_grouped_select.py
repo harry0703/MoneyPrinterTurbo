@@ -289,19 +289,20 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
             "ofox",
             "loomloom",
             "volcengine_seedance",
-            "infistar",
             "modelflare",
             "hiapi",
             "jalapeno",
+            "hotapi",
+            "infistar",
             "wavespeed",
             "muapi",
             "useapi",
             "yir",
-            "imagineart",
-            "genmagic",
+            "pixelrouter", "martllm", "imagineart", "genmagic",
             "openai_image",
             "codex_image",
             "useapi_image",
+            "clipcloud_image",
             "local",
         ]
 
@@ -310,6 +311,20 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
         assert "label.htmlFor = data.controlId" in harness.declaration["js"]
         assert "select.id = data.controlId" in harness.declaration["js"]
         assert "flex-wrap: wrap" in harness.declaration["css"]
+
+
+def test_jalapeno_source_label_follows_the_saved_model():
+    for model, label in (
+        ("MiniMax-H3", "Jalapeno Cloud · MiniMax H3"),
+        ("HappyWan", "Jalapeno Cloud · HappyWan"),
+        ("Doubao-Seedance-2-5-260628", "Jalapeno Cloud · Seedance 2.5"),
+        ("Doubao-Seedance-2-0-260128", "Jalapeno Cloud"),
+    ):
+        harness = _GroupedSelectHarness()
+        with _running_app(harness, saved_video_source="jalapeno", jalapeno_video_model=model):
+            groups = harness.calls[-1]["data"]["groups"]
+            option = next(o for group in groups for o in group["options"] if o["value"] == "jalapeno")
+            assert option["label"] == label
 
 
 def test_stock_concurrency_only_appears_for_stock_sources():
@@ -382,6 +397,7 @@ def test_material_source_status_refreshes_without_changing_selection_or_order():
         assert options()["useapi_image"][0] == "useapi.net AI Image"
         assert options()["useapi"][0] == "useapi.net AI Video"
         assert options()["hiapi"][0] == "HiAPI"
+        assert options()["hotapi"][0] == "HotAPI"
         assert options()["ofox"][0] == "OfoxAI"
         assert options()["openai_image"][0] == "OpenAI-compatible Image API"
         assert options()["codex_image"][0] == "OpenAI Codex Images"
@@ -479,7 +495,7 @@ def test_grouped_tts_selector_preserves_ids_and_applies_first_change():
         assert labels["mimo-tts"] == "Xiaomi MiMo TTS"
         assert labels["minimax-tts"] == "MiniMax Speech"
         values = [item["value"] for group in groups for item in group["options"]]
-        assert len(values) == len(set(values)) == 15
+        assert len(values) == len(set(values)) == 16
         voice_key = "speech_synthesis_select_azure-tts-v1_en"
         payload = harness.voice_calls[f"{voice_key}_component"]["data"]
         harness.voice_event = {

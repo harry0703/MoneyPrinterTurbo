@@ -317,6 +317,7 @@ support_locales = [
     "id-ID",
     "it-IT",
     "ru-RU",
+    "uk-UA",
     "vi-VN",
     "th-TH",
     "tr-TR",
@@ -717,6 +718,7 @@ def _render_script_settings(panel, params):
                                 match_script_order=params.match_materials_to_script,
                                 app_config=app_config_snapshot,
                                 keyword_language="zh" if regenerate_chinese else "en",
+                                split_commas=True,
                             ),
                         )
                         if not terms:
@@ -763,7 +765,8 @@ def _render_application():
     _render_script_settings(left_panel, params)
 
     uploaded_files, charge_panel = render_video_settings(
-        middle_panel, params, tr=tr, provider_labels=lambda: current_material_provider_labels(tr_optional=tr_optional),
+        middle_panel, params, tr=tr,
+        provider_labels=lambda settings: current_material_provider_labels(tr_optional=tr_optional, settings=settings),
         provider_readiness=material_provider_readiness,
         open_material_settings=lambda: _open_provider_settings_from_creation(
             2, open_material_settings_dialog

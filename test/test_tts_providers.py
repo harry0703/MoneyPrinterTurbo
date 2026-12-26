@@ -104,7 +104,7 @@ def test_registry_preserves_tts_order_and_qualified_voice_identity():
     assert tuple(TTS_PROVIDER_LABELS) == (
         "azure-tts-v1", "azure-tts-v2", "siliconflow", "gemini-tts",
         "mimo-tts", "minimax-tts", "elevenlabs", "fish_audio",
-        "voxcpm", "useapi-kling", "useapi-vids", "useapi-minimax", "useapi-mureka",
+        "voxcpm", "aniwaffle", "useapi-kling", "useapi-vids", "useapi-minimax", "useapi-mureka",
         "chatterbox", "kokoro",
     )
     for provider in TTS_PROVIDER_REGISTRY:
@@ -129,7 +129,7 @@ def test_registered_model_choices_have_valid_defaults():
     for section, field, choices, default in TTS_MODEL_CHOICES.values():
         assert section and field
         assert default in choices
-    assert set(TTS_MODEL_CHOICES) == {"minimax-tts", "elevenlabs", "fish_audio"}
+    assert set(TTS_MODEL_CHOICES) == {"minimax-tts", "elevenlabs", "fish_audio", "aniwaffle"}
 
 
 def test_restore_rejects_unknown_active_provider_without_rejecting_legacy_voices():

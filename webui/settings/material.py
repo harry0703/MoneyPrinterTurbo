@@ -4,7 +4,7 @@ import streamlit as st
 
 from app.config import config
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
-from app.services import aigei, imagineart_video, modelflare_video, yir_video
+from app.services import aigei, imagineart_video, jalapeno_video, martllm_video, modelflare_video, pixelrouter_video, yir_video
 from webui.core.settings import _set_runtime_config
 from webui.core.widgets import save_setting_from_widget
 from webui.settings.provider_panel import render_provider_guide
@@ -55,7 +55,8 @@ def render_material_guide(panel, provider, group_help, *, tr):
         ),
         "infistar": ("Infistar Video Key Help",),
         "hiapi": ("HiAPI Video Key Help",),
-        "jalapeno": ("Jalapeno Cloud Video Help", "Jalapeno Cloud Video Key Help"),
+        "hotapi": ("HotAPI Video Key Help",),
+        "jalapeno": ("Jalapeno Cloud Video Help", "Jalapeno Cloud Video Base URL Help"),
         "wavespeed": ("WaveSpeed AI Video Help",),
         "muapi": ("MuAPI AI Video Help", "MuAPI API Key Help"),
         "genmagic": ("GenMagic AI Video Help", "GenMagic API Key Help"),
@@ -64,6 +65,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
             "useapi.net Nano Banana Images Help",
             "useapi.net API Token Help",
         ),
+        "clipcloud_image": ("ClipCloud AI Images Help", "ClipCloud API Key Help"),
         "codex_image": ("codex.image.help",),
         "openai_image": (
             "OpenAI Image Configuration Example",
@@ -71,7 +73,11 @@ def render_material_guide(panel, provider, group_help, *, tr):
         ),
     }
     messages = [group_help, *(tr(key) for key in guide_keys.get(provider, ()))]
-    if provider == "aigei":
+    if provider == "jalapeno":
+        for model, (base, path) in jalapeno_video.MODEL_URLS.items():
+            messages.append(f"**{model}**  \n`{base}{path}`")
+        messages.append(tr("Jalapeno Cloud Video Key Help"))
+    elif provider == "aigei":
         # Keep the same tracked links as the credential field.
         messages.extend(
             (
@@ -97,6 +103,20 @@ def render_material_guide(panel, provider, group_help, *, tr):
             tr("Yir API Key Help").format(
                 api_key_url=yir_video.API_KEY_URL,
                 docs_url=yir_video.DOCS_URL,
+            )
+        )
+    elif provider == "pixelrouter":
+        messages.append(
+            tr("Pixel Router API Key Help").format(
+                api_key_url=pixelrouter_video.API_KEY_URL,
+                docs_url=pixelrouter_video.DOCS_URL,
+            )
+        )
+    elif provider == "martllm":
+        messages.append(
+            tr("MartLLM API Key Help").format(
+                api_key_url=martllm_video.API_KEY_URL,
+                docs_url=martllm_video.DOCS_URL,
             )
         )
     elif provider == "imagineart":

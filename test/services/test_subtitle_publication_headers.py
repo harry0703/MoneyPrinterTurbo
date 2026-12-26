@@ -18,3 +18,20 @@ def test_real_timing_header_can_publish_caption_text_containing_arrows(tmp_path)
     content = "1\n00:00:00,000 --> 00:00:01,000\nleft --> right\n"
     assert write_subtitle_file(str(destination), content) is True
     assert destination.read_text(encoding="utf-8") == content
+
+
+@pytest.mark.parametrize("ending", ["", "\n", "\r\n \t\r\n", "\n\n2\n00:00:01,000 --> 00:00:02,000\n"])
+def test_timing_without_caption_preserves_existing_subtitles(tmp_path, ending):
+    destination = tmp_path / "captions.srt"
+    original = "1\n00:00:00,000 --> 00:00:01,000\nExisting caption\n"
+    destination.write_text(original, encoding="utf-8")
+    content = "1\n00:00:00,000 --> 00:00:01,000" + ending
+    assert write_subtitle_file(str(destination), content) is False
+    assert destination.read_text(encoding="utf-8") == original
+
+
+def test_later_caption_can_publish_without_final_newline(tmp_path):
+    destination = tmp_path / "captions.srt"
+    content = "1\n00:00:00,000 --> 00:00:01,000\n\n2\n00:00:01,000 --> 00:00:02,000\nHello"
+    assert write_subtitle_file(str(destination), content) is True
+    assert destination.read_text(encoding="utf-8") == content

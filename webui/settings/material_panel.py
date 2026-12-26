@@ -54,7 +54,6 @@ def render_material_settings(right_config_panel, app_settings, *, tr, tr_optiona
                 provider = active_source if active_source in providers else providers[0]
             remembered[group] = provider
             st.session_state["settings_material_providers"] = remembered
-            labels = current_material_provider_labels(tr_optional=tr_optional)
             provider_list, material_form_panel, material_guide_panel = (
                 provider_manager_columns("material")
             )
@@ -62,6 +61,7 @@ def render_material_settings(right_config_panel, app_settings, *, tr, tr_optiona
             with material_form_panel:
                 render_material_provider_settings(provider, tr=tr)
             current_settings = config.snapshot_config_with_pending(config.app)
+            labels = current_material_provider_labels(tr_optional=tr_optional, settings=current_settings)
             configured_material = material_provider_readiness(current_settings).get(group, ())
             with provider_list:
                 render_provider_manager_list(

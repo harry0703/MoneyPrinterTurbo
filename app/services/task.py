@@ -25,6 +25,7 @@ from app.providers.tts.voices import parse_voice_name
 from app.services import bgm as bgm_service
 from app.services import (
     aigei,
+    clipcloud,
     codex_image,
     codex_oauth,
     elevenlabs_music,
@@ -32,6 +33,7 @@ from app.services import (
     genmagic,
     infistar_video,
     hiapi_video,
+    hotapi_video,
     jalapeno_video,
     modelflare_video,
     llm,
@@ -52,6 +54,8 @@ from app.services import (
     voice,
     imagineart_video,
     yir_video,
+    pixelrouter_video,
+    martllm_video,
 )
 from app.services import upload_post
 from app.services import state as sm
@@ -693,7 +697,8 @@ def generate_audio(
 ):
     """
     Generate audio for the video script.
-    If a custom audio file is provided, it will be used directly.
+    If a custom audio file is provided, it will be used directly, or as a decoded
+    copy if the file does not store its length.
     There will be no subtitle maker object returned in this case.
     Otherwise, TTS will be used to generate the audio.
     Returns:
@@ -767,6 +772,10 @@ def generate_audio(
         return audio_file, audio_duration, sub_maker
     else:
         logger.info(f"using custom audio file: {custom_audio_file}")
+        custom_audio_file = voice.ensure_stored_duration(
+            custom_audio_file,
+            path.join(utils.task_dir(task_id), "custom-audio-decoded.wav"),
+        )
         audio_duration = voice.get_audio_duration(custom_audio_file)
         if audio_duration == 0:
             _mark_task_failed(
@@ -861,6 +870,7 @@ def get_video_materials(
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context: codex_image.CodexImageContext | None = None,
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    hotapi_video_settings: hotapi_video.VideoSettings | None = None,
 ):
     if params.video_source == "local":
         logger.info("\n\n## preprocess local materials")
@@ -868,6 +878,8 @@ def get_video_materials(
             materials=params.video_materials,
             clip_duration=params.video_clip_duration,
             image_motion=params.image_motion,
+            video_aspect=params.video_aspect,
+            video_fit_mode=params.video_fit_mode,
         )
         if not materials:
             _mark_task_failed(
@@ -950,6 +962,8 @@ def get_video_materials(
             generation_options["codex_image_context"] = codex_image_context
         if params.video_source == "hiapi" and hiapi_video_settings is not None:
             generation_options["hiapi_video_settings"] = hiapi_video_settings
+        if params.video_source == "hotapi" and hotapi_video_settings is not None:
+            generation_options["hotapi_video_settings"] = hotapi_video_settings
         # 顺序匹配模式只在用户显式开启时生效。这里强制素材下载按关键词顺序
         # 轮询，避免某个早期关键词下载太多素材，把后续脚本主题挤出最终时间线。
         try:
@@ -1011,11 +1025,12 @@ def get_video_materials(
         except image.OpenAIImagePaidResultError as exc:
             # A paid request with an uncertain response, failed result download,
             # or failed local render must stop before another image order.
-            details = (
-                {"error_key": exc.key, "error_params": exc.params}
-                if isinstance(exc, image.CodexImageMaterialError)
-                else None
-            )
+            details = None
+            if isinstance(exc, image.CodexImageMaterialError):
+                details = {"error_key": exc.key, "error_params": exc.params}
+            elif isinstance(exc, image.ClipCloudImageMaterialError) and exc.task_id:
+                # Keep the ID so the user can look the image up later.
+                details = {"clipcloud_creation_id": exc.task_id}
             _mark_task_failed(task_id, "materials", str(exc), details=details)
             return None
         except ofox.OFoxError as exc:
@@ -1066,10 +1081,28 @@ def get_video_materials(
                 details={"hiapi_task_id": exc.task_id} if exc.task_id else None,
             )
             return None
+        except hotapi_video.HotAPIVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"hotapi_task_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except yir_video.YirVideoError as exc:
             _mark_task_failed(
                 task_id, "materials", str(exc),
                 details={"yir_job_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
+        except pixelrouter_video.PixelRouterVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"pixelrouter_job_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
+        except martllm_video.MartLLMVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"martllm_job_id": exc.task_id} if exc.task_id else None,
             )
             return None
         except imagineart_video.ImagineArtVideoError as exc:
@@ -1171,12 +1204,19 @@ def _record_loomloom_run_reference(
 
 
 def _get_material_source_groups(task_id: str, video_paths: list[str]) -> dict[str, str]:
-    """Recover keyword groups from the downloaded material manifest."""
+    """
+    Recover keyword groups from the downloaded material manifest.
+
+    A topic the script returns to has the same search term in each of its places.
+    Grouped by the term alone, those places would merge into the first one, and
+    every topic after the second would play too early. Manifests written before
+    the position was recorded still group by the term.
+    """
     try:
         with open(path.join(utils.task_dir(task_id), "script.json"), encoding="utf-8") as file:
             payload = json.load(file)
         groups = {
-            record["local_file"]: record["search_term"]
+            record["local_file"]: f"{record.get('keyword_position', '')}:{record['search_term']}"
             for record in payload.get("material_sources", [])
             if isinstance(record, dict)
             and isinstance(record.get("local_file"), str)
@@ -1209,16 +1249,16 @@ def generate_final_videos(
             warnings=warnings,
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
-        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "yir",
-        "imagineart",
+        "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "hotapi", "yir",
+        "pixelrouter", "martllm", "imagineart",
     }
     source_usage = {}
     material_selections = []
-    # Modelflare、HiAPI、Yir 和 ImagineArt 每个提示词只生成一段，顺序批次按下载顺序分配未用素材。
+    # Modelflare、HiAPI、HotAPI、Yir 等服务商每个提示词只生成一段，顺序批次按下载顺序分配未用素材。
     source_groups = (
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
-            and params.video_source not in {"local", "modelflare", "hiapi", "yir", "imagineart"})
+            and params.video_source not in {"local", "modelflare", "hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1747,6 +1787,7 @@ def _run_pipeline(
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context: codex_image.CodexImageContext | None = None,
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    hotapi_video_settings: hotapi_video.VideoSettings | None = None,
 ):
     logger.info(f"start task: {task_id}, stop_at: {stop_at}")
     sm.state.update_task(
@@ -1853,6 +1894,16 @@ def _run_pipeline(
             yir_video.video_settings()
         except yir_video.YirVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
+    if stop_at in {"materials", "video"} and params.video_source == "pixelrouter":
+        try:
+            pixelrouter_video.video_settings()
+        except pixelrouter_video.PixelRouterVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+    if stop_at in {"materials", "video"} and params.video_source == "martllm":
+        try:
+            martllm_video.video_settings()
+        except martllm_video.MartLLMVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
 
     if stop_at in {"materials", "video"} and params.video_source == "imagineart":
         try:
@@ -1865,6 +1916,13 @@ def _run_pipeline(
             hiapi_video_settings = hiapi_video_settings or hiapi_video.video_settings()
             hiapi_video.validate_aspect(hiapi_video_settings.model, params.video_aspect)
         except hiapi_video.HiAPIVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "hotapi":
+        try:
+            hotapi_video_settings = hotapi_video_settings or hotapi_video.video_settings()
+            hotapi_video.validate_aspect(params.video_aspect)
+        except hotapi_video.HotAPIVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
     if (
@@ -1931,6 +1989,18 @@ def _run_pipeline(
                 )
             useapi.image_model_id()
         except useapi.UseAPIError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "clipcloud_image":
+        # Check the key and style before the script, voice and subtitles are
+        # generated, so a setup error costs nothing.
+        try:
+            if not clipcloud.is_enabled():
+                raise clipcloud.ClipCloudError(
+                    "ClipCloud image generation requires a ClipCloud API key"
+                )
+            clipcloud.style_for(params.video_aspect)
+        except clipcloud.ClipCloudError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
     if (
@@ -2134,7 +2204,7 @@ def _run_pipeline(
 
     generation_progress.stage("materials")
     material_audio_duration = audio_duration
-    if params.video_source in {"hiapi", "yir", "imagineart"}:
+    if params.video_source in {"hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart"}:
         # 任务汇报保留原音频时长契约。付费素材选购使用成片实际读取的时长，避免取整后多买一段。
         measured_duration = voice.get_audio_duration(audio_file)
         if math.isfinite(measured_duration) and measured_duration > 0:
@@ -2152,6 +2222,8 @@ def _run_pipeline(
            if jalapeno_video_endpoint is not None else {}),
         **({"hiapi_video_settings": hiapi_video_settings}
            if hiapi_video_settings is not None else {}),
+        **({"hotapi_video_settings": hotapi_video_settings}
+           if hotapi_video_settings is not None else {}),
     )
     if not downloaded_videos:
         return _mark_task_failed(
@@ -2286,6 +2358,7 @@ def start(
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context: codex_image.CodexImageContext | None = None,
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    hotapi_video_settings: hotapi_video.VideoSettings | None = None,
 ):
     """
     执行任务流水线，并确保未预期异常也会转换成可查询的失败状态。
@@ -2311,6 +2384,8 @@ def start(
                    if jalapeno_video_endpoint is not None else {}),
                 **({"hiapi_video_settings": hiapi_video_settings}
                    if hiapi_video_settings is not None else {}),
+                **({"hotapi_video_settings": hotapi_video_settings}
+                   if hotapi_video_settings is not None else {}),
             )
         except Exception as exc:
             logger.exception(

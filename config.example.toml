@@ -93,18 +93,19 @@ tls_verify = true
 # -----------------------------------------------------------------------------
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
-# "volcengine_seedance", "ofox", "modelflare", "hiapi", "metaso_minimax", "muapi", "useapi",
-# "yir", "imagineart", "genmagic", "loomloom", "openai_image", "useapi_image", "infistar", "local".
+# "volcengine_seedance", "ofox", "modelflare", "hiapi", "hotapi", "metaso_minimax", "muapi", "useapi",
+# "yir", "pixelrouter", "martllm", "imagineart", "genmagic", "loomloom", "openai_image", "useapi_image", "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
 # "loomloom" is a paid Shengsuan Cloud source and requires explicit
 # confirmation in the WebUI before each generation request.
-# "ofox", "modelflare" and "hiapi" generate clips through multi-model video APIs.
+# "ofox", "modelflare", "hiapi" and "hotapi" generate clips through multi-model video APIs.
 # (Seedance / Wan and other text-to-video models behind one key); generation
 # is billed per submitted clip.
 # "openai_image" generates one image per script keyword through any
 # OpenAI-compatible /images/generations endpoint (local ComfyUI/SD gateways
 # or cloud relays) and renders it into a video clip.
+# "clipcloud_image" does the same with ClipCloud; see clipcloud_api_key below.
 video_source = "pexels"
 
 # API key lists support key rotation. Use straight ASCII double quotes and
@@ -321,6 +322,26 @@ yir_video_model = "bytedance/seedance-2.0-mini"
 yir_video_poll_interval = 5
 yir_video_run_timeout = 1800
 
+# Pixel Router text-to-video. Leave blank to use PIXELROUTER_API_KEY.
+# Sandbox keys return samples. Live jobs cost up to $2 each. Multiple clips
+# may be needed to cover the voiceover. Use --confirm-pixelrouter-charge
+# on the CLI or confirm_pixelrouter_charge=true on the video API.
+# Check dashboard activity after a timeout before starting another job.
+pixelrouter_api_key = ""
+pixelrouter_video_model = "auto"
+
+# MartLLM text-to-video. Leave blank to use MARTLLM_API_KEY.
+# API key: https://martllm.com/signup?ref=agent:moneyprinterturbo&next=/dashboard/keys
+# Each clip is priced with a free check first and never billed above
+# martllm_video_max_usd (USD per clip). "best-price:text-to-video" picks the
+# cheapest text-to-video model at that moment. Multiple clips may be needed to
+# cover the voiceover. Use --confirm-martllm-charge on the CLI or
+# confirm_martllm_charge=true on the video API. A failed job is not billed.
+# Check Activity on martllm.com after a timeout before starting another job.
+martllm_api_key = ""
+martllm_video_model = "best-price:text-to-video"
+martllm_video_max_usd = 1.0
+
 # ImagineArt generates clips through one async API for many image and video
 # models. Create a key at https://platform.imagine.art (docs and model prices:
 # https://platform.imagine.art/docs). When empty, IMAGINE_API_KEY is used.
@@ -384,6 +405,30 @@ openai_image_size = ""
 # placeholder to inject the keyword; leave empty to send terms as-is.
 # Example: "cinematic photo of {term}, photorealistic, high detail"
 openai_image_prompt_template = ""
+
+# ClipCloud ("clipcloud_image") is a text-to-image service by ClipLabs that runs
+# on its own servers. It makes one image per script segment and turns it into a
+# clip like the other image sources. Get a key (clip-...) at
+# https://clipcloud.cliplabs.top/panel/ or from the ClipCloud Telegram bot
+# (t.me/clipcloudbot). Each key gets 25 free images a day. By default the key's
+# paid balance is used first; you can change this in your ClipCloud account.
+# When the key is empty here, CLIPCLOUD_API_KEY is used. Images
+# blocked by the content filter are not charged; that segment is skipped. The
+# WebUI shows the price per image, and the WebUI, CLI and API require explicit
+# charge confirmation first.
+clipcloud_api_key = ""
+# Empty picks a style that matches the video: "FullHD-HQ-v" (1024x1536) for
+# 9:16, "FullHD-HQ-h" (1536x1024) for 16:9 and "HD-HQ" (1024x1024) for 1:1.
+# FullHD-HQ-v is 2:3, so a 9:16 frame crops its sides a little;
+# "HQ-1024-1920-v" fits 9:16 exactly but costs more.
+# Cheaper vertical styles: "HQ-640-1024-v", "HQ-512-768-v". Other looks:
+# "photorealistic-1", "anime", "aquarelle", "illustration", "pixel-art" and
+# more; the full list with prices is at https://clipcloud.cliplabs.top/pricing/
+clipcloud_style = ""
+clipcloud_negative_prompt = "text, letters, watermark, logo"
+# Images usually take 1-5 minutes, Full HD up to 15 minutes at busy times.
+clipcloud_poll_interval = 30
+clipcloud_run_timeout = 1800
 
 # Optional TwelveLabs integration for semantic material ranking and video QA.
 # Install the optional dependency with: uv sync --extra twelvelabs
@@ -464,6 +509,12 @@ infistar_video_run_timeout = 1800
 88api_base_url = ""
 88api_model_name = ""
 
+# A6API：在控制台配置令牌和模型路由，详见 https://a6api.cc/#/docs?topic=routing
+# 地址和模型留空时使用 https://a6api666.top/v1 和 deepseek-v4-flash。
+a6api_api_key = ""
+a6api_base_url = ""
+a6api_model_name = ""
+
 # HiAPI：https://hiapi.ai/en/docs
 # LLM 地址和模型留空时使用 https://api.hiapi.sh/v1 和 deepseek-v4-flash。
 hiapi_api_key = ""
@@ -479,6 +530,21 @@ hiapi_video_model = "seedance-2.0-mini"
 hiapi_video_poll_interval = 5
 hiapi_video_run_timeout = 1800
 
+# HotAPI：https://hotapi.ai/en/docs/getting-started
+# llm_provider = "hotapi" 时默认使用 https://api.hotapi.ai/v1 和 qwen3.8-27b-spicy。
+hotapi_api_key = ""
+hotapi_base_url = ""
+hotapi_model_name = ""
+# 文生视频按段计费。视频密钥留空时依次使用 HOTAPI_VIDEO_API_KEY 和 hotapi_api_key。
+# MiniMax H3 每段 5 秒，其他模型每段 4 秒。模型 ID 可选：
+# minimax-h3-spicy, seedance-2.0-mini-spicy/text-to-video, seedance-2.6-flash-spicy/text-to-video,
+# seedance-2.6-spicy/text-to-video, w3.0-spicy/text-to-video, happywan-spicy/text-to-video,
+# berry-1.0-spicy/text-to-video。价格见 https://hotapi.ai/en/pricing
+hotapi_video_api_key = ""
+hotapi_video_model = "minimax-h3-spicy"
+hotapi_video_poll_interval = 5
+hotapi_video_run_timeout = 1800
+
 # Jalapeno Cloud：活动页 https://www.jalapeno-cloud.ai/MoneyPrinterTurbo
 # 模型广场 https://www.jalapeno-cloud.ai/models
 jalapeno_api_key = ""
@@ -486,11 +552,15 @@ jalapeno_base_url = ""
 jalapeno_model_name = ""
 # 视频 Key 留空复用 jalapeno_api_key；独立视频 Key 或环境变量
 # JALAPENO_VIDEO_API_KEY 优先。视频地址不复用 LLM 的 /v1 地址。
-# 地址支持 https://api.jalapeno-cloud.ai/api/v3 或完整 /contents/generations/tasks。
+# 地址留空时按模型自动选择，也可以填下列完整接口地址。
+# MiniMax-H3 和 Seedance 2.5 每段至少生成 4 秒素材，剪辑时仍按所选时长截取。
+# MiniMax-H3（默认） https://api.jalapeno-cloud.ai/v2/video_generation
+# HappyWan https://api.jalapeno-cloud.ai/api/v1/services/aigc/video-generation/video-synthesis
+# Doubao-Seedance-2-5-260628 https://api.jalapeno-cloud.ai/api/v3/contents/generations/tasks
 jalapeno_video_api_key = ""
 jalapeno_video_base_url = ""
-jalapeno_video_model = "Doubao-Seedance-2-5-260628"
-jalapeno_video_resolution = "480p"
+jalapeno_video_model = "MiniMax-H3"
+jalapeno_video_resolution = "1080p"
 jalapeno_video_poll_interval = 5
 jalapeno_video_run_timeout = 1800
 
@@ -730,12 +800,74 @@ hopscotch_api_key = ""
 hopscotch_base_url = ""
 hopscotch_model_name = ""
 
+# BullModel, an OpenAI-compatible multi-model API gateway (DeepSeek, Claude, GPT, Gemini, Qwen and more).
+# API key: https://www.bullmodel.com/console/
+# Model list: https://www.bullmodel.com/models
+# Docs: https://www.bullmodel.com/docs
+bullmodel_api_key = ""
+bullmodel_base_url = ""
+bullmodel_model_name = ""
+
+# HaryAI, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, MiniMax, GPT, Claude and other models).
+# API key: https://haryai.com/signup?utm_source=moneyprinterturbo
+# Model list and prices: https://haryai.com/pricing?utm_source=moneyprinterturbo
+# Docs: https://haryai.com/docs/api.md
+haryai_api_key = ""
+haryai_base_url = ""
+haryai_model_name = ""
+
 # Atlara, a local-first OpenAI-compatible API (open models on your own computer, plus DeepSeek, Qwen, Claude, GPT, Gemini and more in the cloud).
 # API key: https://cloud.atlara.ai (dashboard, API keys)
 # Docs and model list: https://cloud.atlara.ai/docs
 atlara_api_key = ""
 atlara_base_url = ""
 atlara_model_name = ""
+
+# BeatAPI, a pay-as-you-go OpenAI-compatible API gateway (one key for GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok and more).
+# API key: https://beatapi.io/dashboard/apikeys
+# Text models and docs: https://docs.beatapi.io/text-api
+# Optional base URLs: https://direct.beatapi.io/v1 (no 100s timeout) or https://api-asia.beatapi.io/v1 (Asia route)
+beatapi_api_key = ""
+beatapi_base_url = ""
+beatapi_model_name = ""
+
+# Sidehop, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, GLM, Qwen, MiniMax, Gemma, gpt-oss and uncensored models).
+# API key: https://sidehop.com/dashboard/keys/
+# Model list and prices: https://sidehop.com/models/
+# Docs: https://sidehop.com/docs/
+sidehop_api_key = ""
+sidehop_base_url = ""
+sidehop_model_name = ""
+
+# Guts Verse, a pay-as-you-go OpenAI-compatible API (DeepSeek, GLM, Kimi, MiniMax and other models).
+# API key: https://gutsverse.com/console
+# Model list and prices: https://gutsverse.com/models
+# Docs: https://gutsverse.com/docs
+gutsverse_api_key = ""
+gutsverse_base_url = ""
+gutsverse_model_name = ""
+
+# AIGROW, a prepaid OpenAI-compatible API for Claude, GPT, Gemini, Grok, Qwen
+# and Kimi models.
+# API key: https://aigrow.gg/dashboard/api
+# Model list: https://aigrow.gg/v1/models
+aigrow_api_key = ""
+aigrow_base_url = ""
+aigrow_model_name = ""
+
+# Scenepond, a pay-as-you-go OpenAI-compatible API (DeepSeek, GPT and other chat/reasoning models, billed per token from one prepaid balance).
+# API key: https://open.scenepond.ai/keys
+# Model list and prices: https://open.scenepond.ai/models
+# Docs: https://open.scenepond.ai/docs
+scenepond_api_key = ""
+scenepond_base_url = ""
+scenepond_model_name = ""
+
+# Xindu (星渡), an OpenAI-compatible multi-model API gateway. Available models depend on your API key's group and can be copied from GET /v1/models or the Xindu console.
+# Website & API key: https://xindu.xyz
+xindu_api_key = ""
+xindu_base_url = ""
+xindu_model_name = ""
 
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
@@ -853,6 +985,13 @@ api_route_model_name = ""
 # Set model_name to a model installed by `ollama pull` or shown by `ollama list`.
 ollama_base_url = ""
 ollama_model_name = ""
+
+# Rapid-MLX, a local OpenAI-compatible server for Apple Silicon Macs.
+# Start it with `rapid-mlx serve qwen3.5-4b-4bit --port 8000`; base_url defaults to http://127.0.0.1:8000/v1.
+# Set model_name to an ID listed by `curl http://127.0.0.1:8000/v1/models`. An API key is only needed if the server was started with --api-key.
+rapid_mlx_api_key = ""
+rapid_mlx_base_url = ""
+rapid_mlx_model_name = ""
 
 # Claude Code (Claude Pro / Max / Team subscription).
 # Uses the locally installed, logged-in `claude` CLI in headless mode instead of
@@ -1130,6 +1269,15 @@ base_url = "https://api.modelbest.cn/v1"
 api_key = ""
 model_id = ""
 voice_id = "default"
+
+[aniwaffle]
+# Aniwaffle TTS: anime-style voices for English and Japanese.
+# API key: https://aniwaffle.com/app/keys
+# You can also set the ANIWAFFLE_API_KEY environment variable.
+api_key = ""
+# Available models: "waffle:0.1-flash-preview", "waffle:0.1-preview" (more expressive),
+# "waffle:0.1-stereo-preview" (position tags: https://aniwaffle.com/docs/stereo)
+model_id = "waffle:0.1-flash-preview"
 
 # =============================================================================
 # WebUI Preferences / WebUI 偏好
