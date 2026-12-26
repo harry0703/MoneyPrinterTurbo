@@ -812,8 +812,8 @@ def _write_subtitle_items(sub_items: list[str], subtitle_file: str) -> bool:
             with open(staged, "w", encoding="utf-8") as file:
                 file.write("\n".join(sub_items) + "\n")
             sbs = moviepy_subtitles(staged)
-            if not sbs:
-                raise ValueError("subtitle output contains no cues")
+            if not any(end > start and text.strip() for (start, end), text in sbs):
+                raise ValueError("subtitle output contains no displayable cues")
             duration = max(tb for ((ta, tb), txt) in sbs)
             os.replace(staged, subtitle_file)
         logger.info(
