@@ -1817,8 +1817,10 @@ def _validate_cli_files(
             resource_dir=utils.font_dir(),
             description="subtitle font",
         )
-        if not font_path.lower().endswith((".ttf", ".ttc")):
-            raise ValueError("subtitle font must use the .ttf or .ttc extension")
+        if not font_path.lower().endswith((".ttf", ".ttc", ".otf")):
+            raise ValueError(
+                "subtitle font must use the .ttf, .ttc or .otf extension"
+            )
         # 下游根据 resource/fonts 内的相对路径解析字体，因此保留子目录。
         params.font_name = os.path.relpath(font_path, os.path.realpath(utils.font_dir()))
 
