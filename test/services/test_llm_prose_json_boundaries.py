@@ -33,12 +33,30 @@ def test_terms_recovery_retries_invalid_answer_instead_of_using_example(invalid)
     assert provider.call_count == 2
 
 
-@pytest.mark.parametrize("heading", ["Example:", "## Output Example:", "Examples:"])
-def test_terms_recovery_retries_when_only_an_example_follows_a_citation(heading):
-    answers = [f'The suggested keywords are [1].\n{heading} ["red car"]', '["ocean waves"]']
+@pytest.mark.parametrize(
+    "response",
+    [
+        'The suggested keywords are [1].\nExample: ["red car"]',
+        'The suggested keywords are [1].\n## Output Example: ["red car"]',
+        'The suggested keywords are [1].\nExamples: ["red car"]',
+        'The answer is [1].\n## Example\n["red car"]',
+        'The answer is [1].\n**Example:** ["red car"]',
+        'Terms [1]. Example: ["red car"]',
+        'The answer is [1].\n示例：["red car"]',
+    ],
+)
+def test_terms_recovery_retries_when_only_an_example_follows_a_citation(response):
+    answers = [response, '["ocean waves"]']
     with patch.object(llm, "_generate_response", side_effect=answers) as provider:
         assert llm.generate_terms("Ocean", "A boat sails.") == ["ocean waves"]
     assert provider.call_count == 2
+
+
+def test_terms_recovery_keeps_example_text_inside_the_answer():
+    response = 'Sources [1]. Terms: ["Ocean. Example: waves"]\n## Example\n["red car"]'
+    with patch.object(llm, "_generate_response", return_value=response) as provider:
+        assert llm.generate_terms("Ocean", "A boat sails.") == ["Ocean. Example: waves"]
+    assert provider.call_count == 1
 
 
 def test_social_recovery_stops_after_first_object():

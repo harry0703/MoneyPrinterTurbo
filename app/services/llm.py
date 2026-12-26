@@ -483,12 +483,23 @@ def _strip_code_fence(text: str) -> str:
     return t.strip()
 
 
+_TERM_EXAMPLE_LABEL = re.compile(
+    r"(?:^|[.!?。！？;；\]])[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__)?"
+    r"(?:(?:output[ \t]+)?examples?|(?:输出)?示例)(?:\*\*|__)?[ \t]*(?:[:：]|\r?$)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 def _extract_embedded_json(text: str, opening: str):
     """Decode one complete JSON value without absorbing later prose/examples."""
     decoder = json.JSONDecoder()
+    # Limit where an array can start, without cutting off a term containing "Example:".
+    example = _TERM_EXAMPLE_LABEL.search(text or "") if opening == "[" else None
     for index, character in enumerate(text or ""):
         if character != opening:
             continue
+        if example and index >= example.start():
+            break
         try:
             value, end = decoder.raw_decode(text, index)
         except json.JSONDecodeError:
@@ -625,14 +636,7 @@ def generate_terms(
             logger.warning(f"failed to generate video terms: {str(e)}")
             if response:
                 try:
-                    # A citation can look like a numeric answer. Never use a
-                    # later example as the actual search terms.
-                    answer = re.split(
-                        r"(?im)^[ \t]*(?:#{1,6}[ \t]+)?(?:output[ \t]+)?examples?[ \t]*[:：]",
-                        response,
-                        maxsplit=1,
-                    )[0]
-                    search_terms = _extract_embedded_json(answer, "[")
+                    search_terms = _extract_embedded_json(response, "[")
                 except ValueError as e:
                     logger.warning(f"failed to generate video terms: {str(e)}")
 
