@@ -889,10 +889,13 @@ _SOCIAL_TITLE_TOKEN = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿ]+$|[0-9]+$")
 
 def _first_social_title_sentence(script: str) -> str:
     """Return the first sentence of a fallback title."""
+    german_dots = utils.find_german_dots(script)
     for match in _SOCIAL_TITLE_BREAK.finditer(script):
         punctuation = script[match.start() - 1]
         if punctuation != ".":
             return script[: match.start()]
+        if match.start() - 1 in german_dots:
+            continue
         head = script[: match.start() - 1]
         token = _SOCIAL_TITLE_TOKEN.search(head)
         if token is None:
