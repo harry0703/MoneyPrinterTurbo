@@ -23,6 +23,7 @@ from webui.features.material.video_providers import (
     render_modelflare_model_selector,
     render_imagineart_charge_confirmation,
     render_imagineart_model_selector,
+    render_beatapi_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
     render_pixelrouter_model_selector,
@@ -177,6 +178,8 @@ def render_video_settings(
                 martllm_profile = render_martllm_model_selector(tr=tr)
             if params.video_source == "imagineart":
                 imagineart_profile = render_imagineart_model_selector(tr=tr)
+            if params.video_source == "beatapi":
+                beatapi_profile = render_beatapi_model_selector(tr=tr)
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
                 video_model, _ = jalapeno_video.video_defaults(source_settings)
@@ -376,6 +379,8 @@ def render_video_settings(
                 video_clip_durations = [martllm_profile.seconds]
             elif params.video_source == "imagineart":
                 video_clip_durations = [imagineart_profile.seconds]
+            elif params.video_source == "beatapi":
+                video_clip_durations = [beatapi_profile.seconds]
             elif params.video_source == "metaso_minimax":
                 video_clip_durations = list(
                     range(
@@ -541,6 +546,8 @@ def render_video_settings(
                 charge_panel = st.container()
             if params.video_source == "imagineart":
                 render_imagineart_charge_confirmation(params, tr=tr)
+            if params.video_source == "beatapi":
+                charge_panel = st.container()
             if params.video_source in MATERIAL_CHARGE_LABELS and (
                 params.video_source != "useapi_image"
                 or useapi.image_spends_credits(useapi_selected_image_model())

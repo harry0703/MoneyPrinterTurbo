@@ -780,6 +780,8 @@ def render_material_provider_settings(provider, *, tr):
         _render_imagineart_provider_settings(app_settings, tr=tr)
     elif provider == "loopling":
         _render_video_key(app_settings, "loopling_api_key", "loopling API Key", tr=tr)
+    elif provider == "beatapi":
+        _render_video_key(app_settings, "beatapi_video_api_key", "BeatAPI Video API Key", tr=tr)
     elif provider == "wavespeed":
         render_wavespeed_settings(tr=tr)
     elif provider == "useapi":
