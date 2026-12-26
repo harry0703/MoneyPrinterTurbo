@@ -890,7 +890,7 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(bullmodel.model_docs_url, "https://www.bullmodel.com/models")
         scenepond = get_llm_provider("scenepond")
         self.assertEqual(scenepond.default_model, "deepseek-flash")
-        self.assertEqual(scenepond.default_base_url, "https://api.scenepond.ai/v1")
+        self.assertEqual(scenepond.default_base_url, "https://open.scenepond.ai/v1")
         self.assertEqual(scenepond.adapter, "openai_compatible")
         self.assertTrue(scenepond.requires_api_key)
         self.assertEqual(scenepond.api_key_url, "https://open.scenepond.ai/keys")
@@ -1749,7 +1749,7 @@ class TestLiteLLMProvider(unittest.TestCase):
 
         openai_client.assert_called_once_with(
             api_key="scenepond-test-key",
-            base_url="https://api.scenepond.ai/v1",
+            base_url="https://open.scenepond.ai/v1",
         )
         self.assertEqual(
             fake_completions.kwargs,
