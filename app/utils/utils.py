@@ -348,9 +348,11 @@ _ABBREVIATION_BEFORE_NUMBER = re.compile(
 )
 # Two or more initials before a name, as in "J. K. Rowling" and "George R. R. Martin". One
 # initial counts only at the start of a line, as in "J. Robert Oppenheimer": elsewhere a letter
-# can end a sentence, as in "This is plan B. We go now."
+# can end a sentence, as in "This is plan B. We go now." Initials without a space between them, as
+# in "J.K. Rowling", count at the start of a sentence: elsewhere "the U.S. He stayed" looks the same.
 _INITIALS_BEFORE_NAME = re.compile(
-    r"(?:^[^\S\n]*(?:[^\W\d_]\.[^\S\n])+|(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,})(?=[^\W\d_])",
+    r"(?:^[^\S\n]*(?:[^\W\d_]\.[^\S\n])+|(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,}"
+    r"|(?:^[^\S\n]*|(?<=[.!?…][^\S\n]))(?:[^\W\d_]\.){2,}[^\S\n])(?=[^\W\d_])",
     re.MULTILINE,
 )
 # The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and

@@ -23,6 +23,12 @@ from app.utils import utils
             "А. С. Пушкин написал этот роман. Его читают до сих пор.",
             ["А. С. Пушкин написал этот роман", "Его читают до сих пор"],
         ),
+        # Initials without a space between them, at the start of a sentence.
+        (
+            "J.K. Rowling wrote it. C.S. Lewis did not. J.R.R. Tolkien read it.",
+            ["J.K. Rowling wrote it", "C.S. Lewis did not", "J.R.R. Tolkien read it"],
+        ),
+        ("Who won? U.S. Steel did.", ["Who won", "U.S. Steel did"]),
         # One initial at the start of a line, also as the letter of a quiz answer.
         (
             "J. Robert Oppenheimer led it. It took years.",
