@@ -298,7 +298,7 @@
 - [x] [Yir](https://yir.ai/models) を使い、1 つの API キーで Seedance、Wan、Kling、MiniMax H3 などのテキスト動画モデルによる素材生成に対応しています。実行したチャネルの公開価格で課金され、チャネルが失敗した場合は別のチャネルで同じジョブを再試行できます。
 - [x] [ImagineArt](https://platform.imagine.art/docs) を使い、1 つの API キーで Seedance、Kling、MiniMax H3 Turbo、Happy Wan などのテキスト動画モデルによる素材生成に対応しています。
 - [x] [MartLLM](https://martllm.com/models?type=video) を使い、1 つの API キーで PixVerse、HappyWan などのテキスト動画モデルによる素材生成に対応しています。各クリップは開始前に料金を確認し、設定したクリップごとの上限を超えて課金されません。
-- [x] [loopling](https://loopling.ai/developers) を使い、1 つの API キーで Seedance、Kling、PixVerse などのテキスト動画モデルによる素材生成に対応しています。
+- [x] [loopling](https://loopling.ai/developers?lang=ja) を使い、1 つの API キーで Seedance、Kling、PixVerse などのテキスト動画モデルによる素材生成に対応しています。
 - [x] [Studio Router](https://studiorouter.com/models) を使い、1 つの API キーで Muse Video、Wan、Seedance、Kling、MiniMax H3 などのテキスト動画モデルによる素材生成に対応しています。各クリップはそのモデルの最安プロバイダーで実行され、その価格で課金されます。サブスクリプションは不要で、失敗したジョブは無料です。
 - [x] [BeatAPI](https://beatapi.io/docs/video-api) を使い、1 つの API キーで Muse Video 2、HappyWan、Kling V4 Flash、Seedance 2.6 Flash などのテキスト動画モデルによる素材生成に対応しています。
 - [x] [OpenAI 互換の画像生成](https://platform.openai.com/docs/guides/image-generation) サービス、独自の画像ゲートウェイ、または同梱の [ローカル SDXL 画像サーバー](docs/local-image-server/README.md) で画像の生成に対応しています。ローカル画像と生成画像は、静止表示や緩やかなズームを選べます。
