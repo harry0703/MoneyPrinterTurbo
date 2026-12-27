@@ -627,6 +627,7 @@ def _run_concat_with_heartbeat(command: list[str], output_file: str):
 def _concat_clips_by_stream_copy(
     clip_files: List[str],
     output_file: str,
+    threads: int,
     output_dir: str,
     max_duration: float | None,
 ) -> None:
@@ -692,6 +693,7 @@ def _concat_clips_by_stream_copy(
                         clip.subclipped(0, (remaining + 0.5) / fps),
                         last_clip_file,
                         codec=_DEFAULT_VIDEO_CODEC,
+                        threads=threads or 2,
                         logger=None,
                         fps=fps,
                     )
@@ -811,7 +813,7 @@ def concat_video_clips_with_ffmpeg(
         if config.app.get("video_concat_stream_copy", False):
             try:
                 _concat_clips_by_stream_copy(
-                    clip_files, staged_output, output_dir, max_duration
+                    clip_files, staged_output, threads, output_dir, max_duration
                 )
             except Exception as exc:
                 logger.warning(f"stream copy concat not possible, re-encoding: {exc}")

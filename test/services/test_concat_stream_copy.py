@@ -161,6 +161,14 @@ def test_end_of_the_narration(tmp_path, monkeypatch, commands, seconds, frame_co
     clip = str(tmp_path / "clip.mp4")
     with video.VideoFileClip(_make_clip(tmp_path / "source.mp4")) as source:
         video._write_videofile_with_codec_fallback(source, clip, "libx264", logger=None, fps=30)
+    write = video._write_videofile_with_codec_fallback
+    encoder_threads = []
+
+    def record(*args, **kwargs):
+        encoder_threads.append(kwargs.get("threads"))
+        return write(*args, **kwargs)
+
+    monkeypatch.setattr(video, "_write_videofile_with_codec_fallback", record)
     results = []
     for stream_copy in (False, True):
         monkeypatch.setitem(video.config.app, "video_concat_stream_copy", stream_copy)
@@ -169,6 +177,8 @@ def test_end_of_the_narration(tmp_path, monkeypatch, commands, seconds, frame_co
         results.append(_read(output))
     assert [_is_copy(command) for command in commands] == [False, True]
     reencoded, copied = results
+    # Only a clip that has to be cut is encoded, with the requested threads.
+    assert encoder_threads == ([1] if frame_count % 30 else [])
     assert len(copied[1]) == frame_count
     assert copied[:2] == reencoded[:2]
     assert _largest_difference(copied[2], reencoded[2]) < 10
