@@ -46,6 +46,27 @@ class TestPauseTagUnits(unittest.TestCase):
                     [("speech", "Hi."), ("pause", 0.5), ("speech", "Bye.")],
                 )
 
+    def test_decimal_without_a_leading_zero(self):
+        for tag, seconds in (
+            ("[pause: .5s]", 0.5),
+            ("[pause .75 seconds]", 0.75),
+            ("[silence: +.5]", 0.5),
+            ("（停顿：．５秒）", 0.5),
+        ):
+            with self.subTest(tag=tag):
+                self.assertEqual(
+                    utils.parse_script_with_pauses(f"Hi. {tag} Bye."),
+                    [("speech", "Hi."), ("pause", seconds), ("speech", "Bye.")],
+                )
+
+    def test_decimal_without_a_leading_zero_keeps_numeric_validation(self):
+        for value in (".", ".s", "-.5s", "1..5s"):
+            with self.subTest(value=value):
+                self.assertEqual(
+                    utils.parse_script_with_pauses(f"Hi. [pause: {value}] Bye."),
+                    [("speech", "Hi."), ("speech", "Bye.")],
+                )
+
 
 if __name__ == "__main__":
     unittest.main()
