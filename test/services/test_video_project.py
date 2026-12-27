@@ -2,7 +2,9 @@
 
 import copy
 from collections import Counter
+from contextlib import suppress
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -96,6 +98,31 @@ def native(tmp_path):
     project = VideoProject(tmp_path / "project's files")
     revision = project.create_revision(request, relative_to=tmp_path)
     return project, request, revision, tmp_path
+
+
+def test_source_open_failure_closes_staged_asset(tmp_path, monkeypatch):
+    project = VideoProject(tmp_path / "project")
+    source = tmp_path / "clip.mp4"
+    source.touch()
+    assets = project.directory / "assets"
+    assets.mkdir()
+    fd, name = video_project.tempfile.mkstemp(prefix=".asset-", dir=assets)
+    monkeypatch.setattr(video_project.tempfile, "mkstemp", lambda **kwargs: (fd, name))
+
+    def fail_open(*args, **kwargs):
+        raise PermissionError("source unavailable")
+
+    monkeypatch.setattr(Path, "open", fail_open)
+    try:
+        with pytest.raises(PermissionError, match="source unavailable"):
+            project._asset(source.name, tmp_path)
+        with pytest.raises(OSError):
+            os.fstat(fd)
+        assert not Path(name).exists()
+    finally:
+        # Also release the descriptor if the regression returns.
+        with suppress(OSError):
+            os.close(fd)
 
 
 def _builds(project):
