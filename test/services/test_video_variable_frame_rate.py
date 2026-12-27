@@ -108,6 +108,33 @@ def test_only_discarded_audio_is_excluded_from_clip_duration(
         video.close_clip(clip)
 
 
+@pytest.mark.parametrize(
+    "rate, picture_duration, frames, audio_duration",
+    [
+        ("24000/1001", 3.79, 91, 1),  # MoviePy reports 3.80 s for 3.795458 s
+        ("30", 8.16, 245, 1),  # the container rounds 245/30 s up to 8166667 us
+        ("30", 8.16, 245, 9),  # int(float(245/30) * 30) loses the last frame
+    ],
+)
+def test_discarding_audio_keeps_the_last_picture(
+    tmp_path, rate, picture_duration, frames, audio_duration
+):
+    source = tmp_path / "last-frame.mp4"
+    _ffmpeg(
+        "-f", "lavfi", "-i", f"color=red:s=64x64:r={rate}:d={picture_duration}",
+        "-f", "lavfi", "-i", f"anullsrc=r=48000:cl=mono:d={audio_duration}",
+        "-vf", f"drawbox=0:0:64:64:color=blue:t=fill:enable='eq(n,{frames - 1})'",
+        "-c:a", "aac", source,
+    )  # fmt: skip
+    with video._open_video_clip_quietly(str(source)) as clip:
+        if audio_duration < picture_duration:
+            assert clip.duration == clip.reader.ffmpeg_duration
+        assert clip.reader.n_frames == frames
+        # MoviePy writes int(duration * output_fps) frames.
+        last_frame = int(clip.duration * video.fps) - 1
+        assert _color(clip, last_frame / video.fps) == "blue"
+
+
 def test_sequential_video_switches_at_the_last_picture(
     tmp_path, monkeypatch, short_video_with_long_audio
 ):
@@ -127,27 +154,29 @@ def test_sequential_video_switches_at_the_last_picture(
 
 
 @pytest.mark.parametrize(
-    "stream_fields, has_audio, container_start, expected",
+    "stream_fields, has_audio, container_fields, expected",
     [
-        ({"start_time": 36}, True, 1_000_000, 0.6),  # picture starts 0.2 s late
-        ({}, False, 1_000_000, 1.5),
-        ({}, True, None, 1.5),
-        ({"start_time": None}, True, 1_000_000, 1.5),
-        ({"time_base": None}, True, 1_000_000, 1.5),
-        ({"duration": None}, True, 1_000_000, 1.5),
-        ({"duration": 11}, True, 1_000_000, 1.5),  # too short for the 12 frames
-        ({"duration": 60}, True, 1_000_000, 1.5),  # never extend the clip
+        ({"start_time": 36}, True, {}, 0.6),  # picture starts 0.2 s late
+        ({}, False, {}, 1.5),
+        ({}, True, {"start_time": None}, 1.5),
+        ({}, True, {"duration": None}, 1.5),
+        ({"start_time": None}, True, {}, 1.5),
+        ({"time_base": None}, True, {}, 1.5),
+        ({"duration": None}, True, {}, 1.5),
+        ({"duration": 11}, True, {}, 1.5),  # too short for the 12 frames
+        ({"duration": 60}, True, {}, 1.5),  # never extend the clip
     ],
 )
 def test_video_timing_respects_offsets_and_unreliable_durations(
-    monkeypatch, stream_fields, has_audio, container_start, expected
+    monkeypatch, stream_fields, has_audio, container_fields, expected
 ):
     stream = SimpleNamespace(
         start_time=30, time_base=Fraction(1, 30), duration=12, frames=12, guessed_rate=30
     )
     vars(stream).update(stream_fields)
     streams = SimpleNamespace(best=lambda kind: stream, audio=[object()] if has_audio else [])
-    container = SimpleNamespace(streams=streams, start_time=container_start)
+    container = SimpleNamespace(streams=streams, start_time=1_000_000, duration=1_500_000)
+    vars(container).update(container_fields)
     monkeypatch.setattr(av, "open", lambda path: nullcontext(container))
     reader = SimpleNamespace(duration=1.5, fps=24, n_frames=36)
     clip = SimpleNamespace(reader=reader, audio=None, duration=1.5, end=1.5, fps=24)

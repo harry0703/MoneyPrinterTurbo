@@ -800,15 +800,25 @@ def _open_image_clip_with_fallback(image_path: str):
         return ImageClip(sanitized_path), sanitized_path
 
 
-def _video_stream_end(stream, container_start: Fraction) -> float | None:
-    """Keep any delay before the first picture on the container timeline."""
+def _video_stream_end(stream, container, units_per_second: int) -> float | None:
+    """Return the picture end, including its start delay, if the container runs longer."""
+    if container.start_time is None or container.duration is None:
+        return None
     if stream.start_time is None or not stream.time_base or (stream.duration or 0) <= 0:
         return None
     duration = stream.duration * stream.time_base
     # A short duration tag must not cut off frames known to be in the stream.
     if stream.guessed_rate and round(duration * stream.guessed_rate) < stream.frames:
         return None
-    return float(stream.start_time * stream.time_base - container_start + duration)
+    container_start = Fraction(container.start_time, units_per_second)
+    end = stream.start_time * stream.time_base - container_start + duration
+    # MoviePy rounds to hundredths of a second. Compare in the container's
+    # own units so a rounded duration cannot look like an audio tail.
+    if math.ceil(end * units_per_second) >= container.duration:
+        return None
+    # MoviePy truncates duration * fps. Rounding 245/30 down loses frame 245.
+    seconds = float(end)
+    return math.nextafter(seconds, math.inf) if seconds < end else seconds
 
 
 def _use_decoded_video_timing(clip, video_path: str) -> None:
@@ -834,14 +844,8 @@ def _use_decoded_video_timing(clip, video_path: str) -> None:
             video_end = None
             # MoviePy uses the container duration even with audio=False. A longer
             # discarded soundtrack would repeat the last frame over the next clip.
-            if (
-                clip.audio is None
-                and container.streams.audio
-                and container.start_time is not None
-            ):
-                video_end = _video_stream_end(
-                    stream, Fraction(container.start_time, av.time_base)
-                )
+            if clip.audio is None and container.streams.audio:
+                video_end = _video_stream_end(stream, container, av.time_base)
     except Exception as exc:
         logger.debug(f"keep MoviePy timing for {video_path}: {exc}")
         return
