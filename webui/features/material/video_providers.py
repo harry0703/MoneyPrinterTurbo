@@ -62,7 +62,9 @@ def estimate_paid_material_count(params, voice_mode, settings):
         if tts_provider and tts_provider.speed_help:
             # 切换到不支持调速的供应商时，配音面板保留先前的语速选项。
             voice_rate = 1.0
-        duration_range = estimate_voiceover_duration_range(script, voice_rate)
+        duration_range = estimate_voiceover_duration_range(
+            script, voice_rate, params.voice_name
+        )
         if not duration_range:
             return None
 
