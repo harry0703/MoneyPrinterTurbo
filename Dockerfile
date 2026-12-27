@@ -15,6 +15,9 @@ ENV PYTHONPATH="/MoneyPrinterTurbo"
 # 避免海外 runner 访问国内镜像过慢导致镜像发布长时间卡住。
 ARG DOCKER_BUILD_MIRROR=china
 ARG PIP_USE_OFFICIAL=0
+# Opt-in only for hosts with a broken IPv6 route; off by default so
+# IPv6-only networks are unaffected.
+ARG APT_FORCE_IPV4=false
 
 # 系统依赖安装需要同时满足两点：国内环境保留镜像回退能力，所有镜像均
 # 失败时必须让 Docker 构建立刻失败。旧循环最后执行的 sleep 总会返回 0，
@@ -30,10 +33,20 @@ RUN set -u; \
             "$main_url" "$main_url" "$security_url" > /etc/apt/sources.list; \
         rm -rf /var/lib/apt/lists/*; \
     }; \
+    # Fail fast on an unreachable or very slow mirror so the fallback chain \
+    # can move to the next mirror instead of stalling the build for tens of \
+    # minutes (see apt.conf(5) for these Acquire::* options). Address-family \
+    # selection is unchanged by default (IPv6-only networks keep working); \
+    # APT_FORCE_IPV4=true opts into ForceIPv4 for broken-IPv6 hosts. \
+    APT_OPTS="-o Acquire::https::Timeout=20 -o Acquire::http::Timeout=20 -o Acquire::Retries=1"; \
+    if [ "$APT_FORCE_IPV4" = "true" ]; then \
+        APT_OPTS="$APT_OPTS -o Acquire::ForceIPv4=true"; \
+    fi; \
     install_system_dependencies() { \
-        apt-get update && \
-        apt-get upgrade -y && \
-        apt-get install -y --no-install-recommends git ffmpeg; \
+        # Intentional word splitting: $APT_OPTS is a fixed apt option list. \
+        apt-get $APT_OPTS update && \
+        apt-get $APT_OPTS upgrade -y && \
+        apt-get $APT_OPTS install -y --no-install-recommends git ffmpeg; \
     }; \
     retry_system_dependencies() { \
         attempt=1; \

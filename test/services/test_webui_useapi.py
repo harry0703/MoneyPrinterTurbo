@@ -141,17 +141,31 @@ def test_useapi_image_settings_share_the_token_with_the_video_section():
             "Kling Omni Image O1 (Kling)",
         ]
         image_token = app.text_input(key="useapi_image_api_token_input")
-        video_token = app.text_input(key="useapi_api_token_input")
-        assert image_token.value == video_token.value == "first-fake-token"
+        assert image_token.value == "first-fake-token"
+        assert not any(w.key == "useapi_api_token_input" for w in app.text_input)
 
         image_token.set_value(" second-fake-token ").run()
-        assert values["useapi_api_token"] == "second-fake-token"
-        assert app.text_input(key="useapi_api_token_input").value == "second-fake-token"
-        assert values["useapi_api_token"] == "second-fake-token"
-
-        model.select("nano-banana-2").run()
-        assert values["useapi_image_model"] == "nano-banana-2"
         assert not app.exception
+        assert values["useapi_api_token"] == "second-fake-token"
+        app.selectbox(key="useapi_image_model_select_en").select("nano-banana-2").run()
+        assert values["useapi_image_model"] == "nano-banana-2"
+
+        group_key = "provider_manager_material_group_en"
+        app.segmented_control(key=group_key).select("ai_video").run()
+        assert not app.exception
+        assert not any(w.key == "useapi_image_api_token_input" for w in app.text_input)
+        video_token = app.text_input(key="useapi_api_token_input")
+        assert video_token.value == "second-fake-token"
+        video_token.set_value(" third-fake-token ").run()
+        assert not app.exception
+        assert values["useapi_api_token"] == "third-fake-token"
+
+        app.segmented_control(key=group_key).select("ai_image").run()
+        assert not app.exception
+        assert app.text_input(key="useapi_image_api_token_input").value == "third-fake-token"
+        assert app.selectbox(key="useapi_image_model_select_en").value == "nano-banana-2"
+        assert values["useapi_api_token"] == "third-fake-token"
+        assert values["llm_provider"] == "openai"
 
 
 def _submit_image_task(image_model, confirm=False):

@@ -6,7 +6,8 @@ from unittest.mock import patch
 
 import pytest
 
-from app.services import material
+from app.providers.material import image as image_provider
+from app.config import config
 
 
 @pytest.mark.parametrize("status", [301, 302, 303, 307, 308])
@@ -44,11 +45,11 @@ def test_paid_image_submission_does_not_follow_redirects(status):
     thread.start()
     try:
         with (
-            patch.object(material.config, "proxy", {}),
-            patch.object(material.config, "app", {"openai_image_api_keys": []}),
-            pytest.raises(material.OpenAIImageUnconfirmedError, match="redirect"),
+            patch.object(config, "proxy", {}),
+            patch.object(config, "app", {"openai_image_api_keys": []}),
+            pytest.raises(image_provider.OpenAIImageUnconfirmedError, match="redirect"),
         ):
-            material._request_openai_image(f"http://127.0.0.1:{server.server_port}/generation", {"prompt": "fixture"})
+            image_provider._request_openai_image(f"http://127.0.0.1:{server.server_port}/generation", {"prompt": "fixture"})
         assert requests == [("POST", "/generation")]
     finally:
         server.shutdown()

@@ -209,6 +209,33 @@ class TestSubtitleService(unittest.TestCase):
             ],
         )
 
+    def test_create_preserves_timing_after_quoted_sentence_endings(self):
+        words = [
+            SimpleNamespace(start=0.0, end=0.4, word='“Ready?”'),
+            SimpleNamespace(start=0.6, end=1.0, word=' 「出発！」'),
+            SimpleNamespace(start=1.2, end=1.5, word=' (Wait.)'),
+            SimpleNamespace(start=1.7, end=1.9, word=' "3.14"'),
+            SimpleNamespace(start=1.9, end=2.2, word=' works.'),
+        ]
+        fake_model = SimpleNamespace(
+            transcribe=lambda *_args, **_kwargs: (
+                [SimpleNamespace(start=0.0, end=2.2, words=words)],
+                SimpleNamespace(language="en", language_probability=0.99),
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output = Path(tmp_dir) / "quotes.srt"
+            with patch.object(subtitle, "model", fake_model), patch.object(
+                subtitle, "WhisperModel", object()
+            ):
+                subtitle.create("audio.mp3", str(output))
+            self.assertEqual(subtitle.file_to_subtitles(str(output)), [
+                (1, "00:00:00,000 --> 00:00:00,400", '“Ready?”'),
+                (2, "00:00:00,600 --> 00:00:01,000", '「出発！」'),
+                (3, "00:00:01,200 --> 00:00:01,500", '(Wait.)'),
+                (4, "00:00:01,700 --> 00:00:02,200", '"3.14" works'),
+            ])
+
     def test_create_removes_only_trailing_sentence_punctuation(self):
         words = [
             SimpleNamespace(start=0.0, end=0.3, word="3.14?!"),
@@ -267,6 +294,96 @@ class TestSubtitleService(unittest.TestCase):
         self.assertIs(transcribe_kwargs["vad_filter"], True)
         self.assertIn("00:00:00,100 --> 00:00:00,400", items[0][1])
         self.assertIn("00:00:00,400 --> 00:00:00,800", items[1][1])
+
+    def test_create_passes_configured_whisper_language_or_keeps_auto_detection(self):
+        """[whisper].language passes normalized code when set and keeps auto-detect when empty."""
+        captured_kwargs: list[dict] = []
+
+        def fake_transcribe(_audio_file, **kwargs):
+            captured_kwargs.append(kwargs)
+            word = SimpleNamespace(start=0.0, end=0.5, word="नमस्ते")
+            segment = SimpleNamespace(start=0.0, end=0.5, words=[word])
+            info = SimpleNamespace(
+                language=kwargs.get("language", "en"), language_probability=0.98
+            )
+            return [segment], info
+
+        fake_model = SimpleNamespace(transcribe=fake_transcribe)
+
+        with (
+            tempfile.TemporaryDirectory() as tmp_dir,
+            patch.object(subtitle, "model", fake_model),
+            patch.object(subtitle, "WhisperModel", object()),
+            patch.object(subtitle, "_INITIAL_LANGUAGE", None),
+            patch.object(subtitle, "language", None),
+        ):
+            srt_path = str(Path(tmp_dir) / "lang.srt")
+
+            # Omitted or empty/whitespace-only settings leave auto-detection active.
+            for value in (None, "", "   "):
+                captured_kwargs.clear()
+                whisper_cfg = {} if value is None else {"language": value}
+                with patch.object(subtitle.config, "whisper", whisper_cfg):
+                    subtitle.create("audio.mp3", srt_path)
+                self.assertEqual(len(captured_kwargs), 1)
+                self.assertNotIn("language", captured_kwargs[0])
+
+            # Non-string settings are ignored safely with auto-detection kept.
+            for bad_value in (123, True):
+                captured_kwargs.clear()
+                with (
+                    patch.object(subtitle.config, "whisper", {"language": bad_value}),
+                    patch.object(subtitle.logger, "warning") as warn,
+                ):
+                    subtitle.create("audio.mp3", srt_path)
+                self.assertNotIn("language", captured_kwargs[0])
+                warn.assert_called_once()
+
+            # Valid codes are stripped and lowercased for faster-whisper.
+            for raw, expected in (("hi", "hi"), ("  EN  ", "en")):
+                captured_kwargs.clear()
+                with patch.object(subtitle.config, "whisper", {"language": raw}):
+                    subtitle.create("audio.mp3", srt_path)
+                self.assertEqual(captured_kwargs[0]["language"], expected)
+
+            # Explicit module-level override is also respected cleanly.
+            captured_kwargs.clear()
+            with (
+                patch.object(subtitle.config, "whisper", {}),
+                patch.object(subtitle, "language", "hi"),
+            ):
+                subtitle.create("audio.mp3", srt_path)
+            self.assertEqual(captured_kwargs[0]["language"], "hi")
+
+    def test_word_level_keeps_words_with_no_display_time(self):
+        words = [
+            SimpleNamespace(start=0.5, end=0.72, word=" it,"),
+            SimpleNamespace(start=0.84, end=0.84, word=" it"),
+            SimpleNamespace(start=0.84, end=0.94, word=" is"),
+            SimpleNamespace(start=0.94, end=0.94, word="今"),
+            SimpleNamespace(start=0.94, end=0.94, word="天"),
+            SimpleNamespace(start=0.94, end=1.2, word="好"),
+            SimpleNamespace(start=1.2, end=1.2, word="！"),
+        ]
+        segment = SimpleNamespace(start=0.5, end=1.2, words=words)
+        unaligned = SimpleNamespace(
+            start=1.5, end=2.0,
+            words=[SimpleNamespace(start=1.5, end=1.5001, word=" next")],
+        )
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        with tempfile.TemporaryDirectory() as tmp_dir, patch.object(subtitle, "model") as model:
+            model.transcribe.return_value = ([segment, unaligned], info)
+            path = str(Path(tmp_dir) / "words.srt")
+            subtitle.create("audio.mp3", path, word_level=True)
+            self.assertEqual(
+                subtitle.file_to_subtitles(path),
+                [
+                    (1, "00:00:00,500 --> 00:00:00,720", "it,"),
+                    (2, "00:00:00,840 --> 00:00:00,940", "it is"),
+                    (3, "00:00:00,940 --> 00:00:01,200", "今天好！"),
+                    (4, "00:00:01,500 --> 00:00:02,000", "next"),
+                ],
+            )
 
     def test_create_falls_back_to_segment_when_word_alignment_is_missing(self):
         """Whisper may return a segment with no aligned words in either mode."""
@@ -389,6 +506,79 @@ class TestSubtitleService(unittest.TestCase):
         self.assertEqual(len(items), 1)
         self.assertEqual(items[0][1], "00:00:00,100 --> 00:00:02,000")
         self.assertEqual(items[0][2], "Hello world")
+
+    def test_correct_merges_cues_with_tabs_around_timing_arrows(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text(
+                "1\n00:00:00,100\t-->\t00:00:01,000\nHello\n\n"
+                "2\n00:00:01,000  -->\t00:00:02,000\nworld\n\n",
+                encoding="utf-8",
+            )
+            subtitle.correct(str(path), "Hello world")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [(1, "00:00:00,100 --> 00:00:02,000", "Hello world")],
+            )
+
+    def test_correct_splits_a_cue_with_tabs_around_the_timing_arrow(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text(
+                "1\n00:00:00,000\t-->\t00:00:02,200\nHello world\n\n",
+                encoding="utf-8",
+            )
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, "00:00:00,000 --> 00:00:01,000", "Hello"),
+                    (2, "00:00:01,000 --> 00:00:02,200", "World"),
+                ],
+            )
+
+    def test_correct_keeps_original_when_split_would_empty_one_cue(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            for script, text in (
+                ("Hello. World.", "Hello world"),
+                ("Good morning. Hi.", "Good morning Hi"),
+            ):
+                with self.subTest(script=script):
+                    original = f"1\n00:00:01,000 --> 00:00:01,001\n{text}\n\n"
+                    path.write_text(original, encoding="utf-8")
+                    subtitle.correct(str(path), script)
+                    self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_correct_can_split_a_two_millisecond_cue(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text("1\n00:00:01,000 --> 00:00:01,002\nHello world\n\n", encoding="utf-8")
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, "00:00:01,000 --> 00:00:01,001", "Hello"),
+                    (2, "00:00:01,001 --> 00:00:01,002", "World"),
+                ],
+            )
+
+    def test_correct_preserves_position_fields_on_both_parts_of_a_split_cue(self):
+        position = " X1:40 X2:240 Y1:20 Y2:60"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text(
+                f"1\n00:00:00,000 --> 00:00:02,200{position}\nHello world\n\n",
+                encoding="utf-8",
+            )
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, f"00:00:00,000 --> 00:00:01,000{position}", "Hello"),
+                    (2, f"00:00:01,000 --> 00:00:02,200{position}", "World"),
+                ],
+            )
 
     def test_correct_removes_transcription_after_script_ends(self):
         """Whisper's trailing hallucinations must not appear as final captions."""

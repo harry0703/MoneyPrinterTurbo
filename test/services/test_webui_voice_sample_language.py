@@ -1,4 +1,3 @@
-import ast
 import wave
 from pathlib import Path
 from unittest.mock import patch
@@ -9,6 +8,7 @@ from streamlit.testing.v1 import AppTest
 from app.config import config
 from app.services import voice
 from app.utils import utils
+from webui.features.audio.preview import get_voice_preview_sample
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -18,25 +18,6 @@ LOCALES = utils.load_locales(str(ROOT_DIR / "webui" / "i18n"))
 
 def _sample(language):
     return LOCALES[language]["Translation"]["Voice Example"]
-
-
-def _load_voice_preview_sample(ui_language):
-    """Load the sample picker alone, with tr() bound to one WebUI language."""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    function = next(
-        node
-        for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_get_voice_preview_sample"
-    )
-    module = ast.Module(body=[function], type_ignores=[])
-    namespace = {
-        "voice": voice,
-        "locales": LOCALES,
-        "tr": lambda key: LOCALES[ui_language]["Translation"][key],
-    }
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
-    return namespace["_get_voice_preview_sample"]
 
 
 @pytest.mark.parametrize(
@@ -63,7 +44,10 @@ def _load_voice_preview_sample(ui_language):
 def test_edge_voice_sample_is_in_the_language_of_the_voice(
     ui_language, voice_name, sample_language
 ):
-    sample = _load_voice_preview_sample(ui_language)(voice_name)
+    sample = get_voice_preview_sample(
+        voice_name, locales=LOCALES,
+        tr=lambda key: LOCALES[ui_language]["Translation"][key],
+    )
 
     assert sample == _sample(sample_language)
 

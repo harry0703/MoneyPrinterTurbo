@@ -126,3 +126,11 @@ def test_keycap_tags_do_not_displace_other_youtube_tags():
 
     assert response.status_code == 200
     assert response.json()["data"]["hashtags"] == ["#1", "#Travel", "#Coffee"]
+
+
+def test_equivalent_hashtags_share_one_slot_and_keep_first_spelling():
+    first = unicodedata.normalize("NFD", "#Café")
+    assert llm._normalize_hashtags([first, "#café", "#travel"], count=2) == [
+        first,
+        "#travel",
+    ]

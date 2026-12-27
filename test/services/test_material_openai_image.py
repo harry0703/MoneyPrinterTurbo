@@ -12,6 +12,7 @@ from unittest.mock import patch
 import requests
 from PIL import Image
 
+from app.providers.material import image as image_provider
 from app.config import config
 from app.services import material
 
@@ -93,9 +94,9 @@ class TestOpenAIImageProvider(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.post", return_value=response
+            "requests.post", return_value=response
         ) as post:
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "sunrise over mountains",
                 minimum_duration=5,
                 video_aspect=material.VideoAspect.portrait,
@@ -144,10 +145,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
         download = _download_response(_png_bytes(width=200, height=300))
 
         with (
-            patch("app.services.material.requests.post", return_value=response),
-            patch("app.services.material.requests.get", return_value=download) as get,
+            patch("requests.post", return_value=response),
+            patch("requests.get", return_value=download) as get,
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "city at night", minimum_duration=3, save_dir=self.save_dir
             )
 
@@ -170,8 +171,8 @@ class TestOpenAIImageProvider(unittest.TestCase):
             {"data": [{"b64_json": base64.b64encode(fake_content).decode("ascii")}]}
         )
 
-        with patch("app.services.material.requests.post", return_value=response):
-            results = material.generate_images_openai(
+        with patch("requests.post", return_value=response):
+            results = image_provider.generate_images_openai(
                 "sunrise over mountains", minimum_duration=5, save_dir=self.save_dir
             )
 
@@ -186,10 +187,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
         download = _download_response(b"\x89PNG\r\n\x1a\nnot-really-a-png")
 
         with (
-            patch("app.services.material.requests.post", return_value=response),
-            patch("app.services.material.requests.get", return_value=download),
+            patch("requests.post", return_value=response),
+            patch("requests.get", return_value=download),
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "city at night", minimum_duration=3, save_dir=self.save_dir
             )
 
@@ -210,7 +211,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
         )
 
         with (
-            patch("app.services.material.requests.post", return_value=response),
+            patch("requests.post", return_value=response),
             patch.object(
                 Image.Image,
                 "save",
@@ -218,7 +219,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
             ),
             self.assertRaisesRegex(OSError, "no space left on device"),
         ):
-            material.generate_images_openai(
+            image_provider.generate_images_openai(
                 "city at night", minimum_duration=3, save_dir=self.save_dir
             )
 
@@ -240,10 +241,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as save_dir,
-            patch("app.services.material.requests.post", side_effect=responses) as post,
-            patch("app.services.material.time.sleep") as sleep,
+            patch("requests.post", side_effect=responses) as post,
+            patch("time.sleep") as sleep,
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "ocean waves", minimum_duration=5, save_dir=save_dir
             )
 
@@ -253,7 +254,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
         self.assertEqual(sleep.call_count, 1)
         self.assertEqual(
             sleep.call_args.args[0],
-            material.OPENAI_IMAGE_RETRY_BACKOFF_SECONDS[0],
+            image_provider.OPENAI_IMAGE_RETRY_BACKOFF_SECONDS[0],
         )
 
     def test_generate_images_openai_rotates_key_on_401(self):
@@ -273,10 +274,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as save_dir,
-            patch("app.services.material.requests.post", side_effect=responses) as post,
-            patch("app.services.material.time.sleep"),
+            patch("requests.post", side_effect=responses) as post,
+            patch("time.sleep"),
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "forest fog", minimum_duration=5, save_dir=save_dir
             )
 
@@ -298,10 +299,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as save_dir,
-            patch("app.services.material.requests.post", return_value=response) as post,
-            patch("app.services.material.time.sleep") as sleep,
+            patch("requests.post", return_value=response) as post,
+            patch("time.sleep") as sleep,
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "desert dunes", minimum_duration=5, save_dir=save_dir
             )
 
@@ -319,16 +320,16 @@ class TestOpenAIImageProvider(unittest.TestCase):
         )
 
         with (
-            patch("app.services.material.requests.post", return_value=response) as post,
-            patch("app.services.material.time.sleep") as sleep,
+            patch("requests.post", return_value=response) as post,
+            patch("time.sleep") as sleep,
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "storm clouds", minimum_duration=5, save_dir=self.save_dir
             )
 
         self.assertEqual(results, [])
-        self.assertEqual(post.call_count, material.OPENAI_IMAGE_MAX_ATTEMPTS)
-        self.assertEqual(sleep.call_count, material.OPENAI_IMAGE_MAX_ATTEMPTS - 1)
+        self.assertEqual(post.call_count, image_provider.OPENAI_IMAGE_MAX_ATTEMPTS)
+        self.assertEqual(sleep.call_count, image_provider.OPENAI_IMAGE_MAX_ATTEMPTS - 1)
         # 没有生成任何残留文件
         self.assertEqual(os.listdir(self.save_dir), [])
 
@@ -342,10 +343,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as save_dir,
-            patch("app.services.material.requests.post", return_value=response),
-            patch("app.services.material.logger") as logger,
+            patch("requests.post", return_value=response),
+            patch.object(image_provider, "logger") as logger,
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "redacted term", minimum_duration=5, save_dir=save_dir
             )
 
@@ -370,11 +371,11 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as save_dir,
-            patch("app.services.material.requests.post", return_value=response) as post,
-            patch("app.services.material.requests.get", side_effect=downloads) as get,
-            patch("app.services.material.time.sleep"),
+            patch("requests.post", return_value=response) as post,
+            patch("requests.get", side_effect=downloads) as get,
+            patch("time.sleep"),
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "aurora", minimum_duration=5, save_dir=save_dir
             )
 
@@ -392,11 +393,11 @@ class TestOpenAIImageProvider(unittest.TestCase):
         closed = []
         response.close = lambda: closed.append(True)
         with (
-            patch("app.services.material.requests.get", return_value=response) as get,
-            patch("app.services.material.OPENAI_IMAGE_MAX_BYTES", 5, create=True),
-            patch("app.services.material.time.sleep"),
+            patch("requests.get", return_value=response) as get,
+            patch("app.providers.material.image.OPENAI_IMAGE_MAX_BYTES", 5, create=True),
+            patch("time.sleep"),
         ):
-            image_bytes, error = material._openai_image_download_bytes(
+            image_bytes, error = image_provider._openai_image_download_bytes(
                 "https://cdn.example.com/generated/x.png", "test-key"
             )
 
@@ -411,10 +412,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
         response.headers = {"Content-Length": "100"}
         response.iter_content = lambda chunk_size: self.fail("body should not be read")
         with (
-            patch("app.services.material.requests.get", return_value=response),
-            patch("app.services.material.OPENAI_IMAGE_MAX_BYTES", 5),
+            patch("requests.get", return_value=response),
+            patch("app.providers.material.image.OPENAI_IMAGE_MAX_BYTES", 5),
         ):
-            image_bytes, error = material._openai_image_download_bytes(
+            image_bytes, error = image_provider._openai_image_download_bytes(
                 "https://cdn.example.com/generated/x.png", "test-key"
             )
 
@@ -426,8 +427,8 @@ class TestOpenAIImageProvider(unittest.TestCase):
         response = _image_response(
             {"data": [{"b64_json": base64.b64encode(b"too-large").decode()}]}
         )
-        with patch("app.services.material.OPENAI_IMAGE_MAX_BYTES", 5):
-            image_bytes, error = material._parse_openai_image_response(response, "test-key")
+        with patch("app.providers.material.image.OPENAI_IMAGE_MAX_BYTES", 5):
+            image_bytes, error = image_provider._parse_openai_image_response(response, "test-key")
 
         self.assertIsNone(image_bytes)
         self.assertIn("limit", error)
@@ -440,8 +441,8 @@ class TestOpenAIImageProvider(unittest.TestCase):
             warnings.catch_warnings(),
         ):
             warnings.simplefilter("ignore", Image.DecompressionBombWarning)
-            with self.assertRaises(material._OpenAIImageDecodeError):
-                material._save_openai_image_file(image_bytes, self.save_dir)
+            with self.assertRaises(image_provider._OpenAIImageDecodeError):
+                image_provider._save_openai_image_file(image_bytes, self.save_dir)
 
         self.assertEqual(os.listdir(self.save_dir), [])
 
@@ -452,15 +453,15 @@ class TestOpenAIImageProvider(unittest.TestCase):
             {"data": [{"url": signed_url}]}
         )
         with (
-            patch("app.services.material.requests.post", return_value=response) as post,
+            patch("requests.post", return_value=response) as post,
             patch(
-                "app.services.material.requests.get",
+                "requests.get",
                 side_effect=requests.exceptions.ConnectionError(
                     f"download failed for {signed_url}"
                 ),
             ) as get,
-            patch("app.services.material.time.sleep"),
-            patch("app.services.material.logger") as logger,
+            patch("time.sleep"),
+            patch.object(image_provider, "logger") as logger,
         ):
             with self.assertRaisesRegex(RuntimeError, "could not be downloaded"):
                 material.download_videos(
@@ -472,7 +473,8 @@ class TestOpenAIImageProvider(unittest.TestCase):
                 )
 
         self.assertEqual(post.call_count, 1)
-        self.assertEqual(get.call_count, material.OPENAI_IMAGE_MAX_DOWNLOAD_ATTEMPTS)
+        self.assertEqual(get.call_count, image_provider.OPENAI_IMAGE_MAX_DOWNLOAD_ATTEMPTS)
+        self.assertTrue(logger.warning.called)
         self.assertNotIn("token=private", str(logger.warning.call_args_list))
 
     def test_generate_images_openai_returns_empty_on_rejected_request(self):
@@ -483,10 +485,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             tempfile.TemporaryDirectory() as save_dir,
-            patch("app.services.material.requests.post", return_value=response) as post,
-            patch("app.services.material.time.sleep") as sleep,
+            patch("requests.post", return_value=response) as post,
+            patch("time.sleep") as sleep,
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "blocked term", minimum_duration=5, save_dir=save_dir
             )
 
@@ -503,19 +505,19 @@ class TestOpenAIImageProvider(unittest.TestCase):
         base_url 和 model 缺一不可;API key 允许为空——完全本地的
         ComfyUI/SD 网关通常不需要鉴权。
         """
-        self.assertTrue(material.is_openai_image_enabled())
+        self.assertTrue(image_provider.is_openai_image_enabled())
 
         config.app["openai_image_base_url"] = ""
-        self.assertFalse(material.is_openai_image_enabled())
+        self.assertFalse(image_provider.is_openai_image_enabled())
         config.app["openai_image_base_url"] = "https://img.example.com/v1"
 
         # 本地免认证网关:没有 key 也算已启用
         config.app["openai_image_api_keys"] = []
-        self.assertTrue(material.is_openai_image_enabled())
+        self.assertTrue(image_provider.is_openai_image_enabled())
         config.app["openai_image_api_keys"] = ["sk-test-key"]
 
         config.app["openai_image_model"] = ""
-        self.assertFalse(material.is_openai_image_enabled())
+        self.assertFalse(image_provider.is_openai_image_enabled())
 
     def test_generate_images_openai_sends_no_authorization_without_key(self):
         """
@@ -528,9 +530,9 @@ class TestOpenAIImageProvider(unittest.TestCase):
         )
 
         with (
-            patch("app.services.material.requests.post", return_value=response) as post,
+            patch("requests.post", return_value=response) as post,
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "local gateway", minimum_duration=5, save_dir=self.save_dir
             )
 
@@ -551,10 +553,10 @@ class TestOpenAIImageProvider(unittest.TestCase):
         ]
 
         with (
-            patch("app.services.material.requests.post", side_effect=responses) as post,
-            patch("app.services.material.time.sleep"),
+            patch("requests.post", side_effect=responses) as post,
+            patch("time.sleep"),
         ):
-            results = material.generate_images_openai(
+            results = image_provider.generate_images_openai(
                 "connect timeout term", minimum_duration=5, save_dir=self.save_dir
             )
 
@@ -574,12 +576,12 @@ class TestOpenAIImageProvider(unittest.TestCase):
             with self.subTest(error=type(error).__name__):
                 with (
                     patch(
-                        "app.services.material.requests.post", side_effect=error
+                        "requests.post", side_effect=error
                     ) as post,
-                    patch("app.services.material.time.sleep") as sleep,
+                    patch("time.sleep") as sleep,
                 ):
                     with self.assertRaisesRegex(RuntimeError, "unconfirmed"):
-                        material.generate_images_openai(
+                        image_provider.generate_images_openai(
                             "unconfirmed term",
                             minimum_duration=5,
                             save_dir=self.save_dir,
@@ -597,7 +599,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.requests.post",
+                "requests.post",
                 side_effect=[
                     image_response,
                     requests.exceptions.ReadTimeout("response lost"),
@@ -632,9 +634,9 @@ class TestOpenAIImageProvider(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.post", return_value=response
+            "requests.post", return_value=response
         ) as default_post:
-            material.generate_images_openai(
+            image_provider.generate_images_openai(
                 "landscape term",
                 minimum_duration=5,
                 video_aspect=material.VideoAspect.landscape,
@@ -647,9 +649,9 @@ class TestOpenAIImageProvider(unittest.TestCase):
         self.addCleanup(config.app.pop, "openai_image_size", None)
 
         with patch(
-            "app.services.material.requests.post", return_value=response
+            "requests.post", return_value=response
         ) as post:
-            material.generate_images_openai(
+            image_provider.generate_images_openai(
                 "custom size term", minimum_duration=5, save_dir=self.save_dir
             )
 
@@ -662,7 +664,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
         """直接调用且未配置 base_url 时,必须抛出带配置指引的错误。"""
         config.app["openai_image_base_url"] = ""
         with self.assertRaises(ValueError):
-            material.generate_images_openai("term", minimum_duration=5)
+            image_provider.generate_images_openai("term", minimum_duration=5)
 
     # ------------------------------------------------------------------
     # 提示词模板
@@ -681,9 +683,9 @@ class TestOpenAIImageProvider(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.post", return_value=response
+            "requests.post", return_value=response
         ) as post:
-            material.generate_images_openai(
+            image_provider.generate_images_openai(
                 "晨光中的玻璃杯", minimum_duration=5, save_dir=self.save_dir
             )
 
@@ -699,9 +701,9 @@ class TestOpenAIImageProvider(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.post", return_value=response
+            "requests.post", return_value=response
         ) as post:
-            material.generate_images_openai(
+            image_provider.generate_images_openai(
                 "raw term", minimum_duration=5, save_dir=self.save_dir
             )
 
@@ -715,9 +717,9 @@ class TestOpenAIImageProvider(unittest.TestCase):
         )
 
         with patch(
-            "app.services.material.requests.post", return_value=response
+            "requests.post", return_value=response
         ) as post:
-            material.generate_images_openai(
+            image_provider.generate_images_openai(
                 "fallback term", minimum_duration=5, save_dir=self.save_dir
             )
 
@@ -747,7 +749,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.generate_images_openai",
+                "app.providers.material.image.generate_images_openai",
                 side_effect=fake_generate,
             ) as generate,
             patch(
@@ -800,7 +802,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.requests.post",
+                "requests.post",
                 side_effect=[invalid_response, valid_response],
             ) as post,
             patch(
@@ -834,7 +836,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.generate_images_openai",
+                "app.providers.material.image.generate_images_openai",
                 side_effect=fake_generate,
             ) as generate,
             patch(
@@ -861,7 +863,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
         """
         with (
             patch(
-                "app.services.material.generate_images_openai",
+                "app.providers.material.image.generate_images_openai",
                 return_value=[self._generated_item("sunrise", "/tmp/img-1.png")],
             ) as generate,
             patch("app.services.material._search_videos_with_cache") as cached_search,
@@ -900,7 +902,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
         with (
             patch(
-                "app.services.material.generate_images_openai",
+                "app.providers.material.image.generate_images_openai",
                 side_effect=fake_generate,
             ) as generate,
             patch(
@@ -924,7 +926,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
         generated_item = self._generated_item("first", "/tmp/img-1.png")
         with (
             patch(
-                "app.services.material.generate_images_openai",
+                "app.providers.material.image.generate_images_openai",
                 return_value=[generated_item],
             ) as generate,
             patch("app.services.material._render_openai_image_video", return_value=""),
@@ -942,7 +944,7 @@ class TestOpenAIImageProvider(unittest.TestCase):
 
     def test_download_videos_openai_image_skips_generation_without_audio(self):
         """配音时长非正数时直接空手返回,不为不可能凑够的任务按张付费。"""
-        with patch("app.services.material.generate_images_openai") as generate:
+        with patch("app.providers.material.image.generate_images_openai") as generate:
             result = material.download_videos(
                 task_id="test-openai-image-no-audio",
                 search_terms=["term-1"],

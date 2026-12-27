@@ -281,7 +281,7 @@ def generate_videos(
             "Metaso MiniMax submission returned a redirect; the paid task state "
             "is unknown and the request was not replayed"
         )
-    if status_code >= 500:
+    if status_code >= 500 or status_code == 408:
         raise MetasoMiniMaxUnconfirmedTaskError(
             f"Metaso MiniMax submission failed with HTTP {status_code}; a paid "
             "task may already exist remotely"

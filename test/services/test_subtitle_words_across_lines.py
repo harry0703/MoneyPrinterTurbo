@@ -6,6 +6,7 @@ import pytest
 from edge_tts import SubMaker
 from edge_tts.srt_composer import Subtitle
 
+from app.providers.tts import azure
 from app.services import voice
 
 # Word boundaries Edge TTS (edge-tts 7.3.1) returned for these scripts with
@@ -176,7 +177,7 @@ def test_word_across_script_lines_with_a_pause_tag(tmp_path):
             audio.writeframes(bytes(2 * round(duration * 24000)))
         return _edge_sub_maker(words)
 
-    with patch.object(voice, "azure_tts_v1", side_effect=edge_tts):
+    with patch.object(azure, "azure_tts_v1", side_effect=edge_tts):
         sub_maker = voice.tts(
             script, "en-US-JennyNeural-Female", 1.0, str(tmp_path / "audio.mp3")
         )

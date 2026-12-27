@@ -8,6 +8,7 @@ import pytest
 from openai import OpenAI
 
 from app.config import config
+from app.providers.llm.adapters import openai as openai_adapter
 from app.services import llm
 
 
@@ -37,7 +38,7 @@ def _generate(respond, **settings):
         return OpenAI(**kwargs, http_client=transport)
 
     snapshot = dict(config.app)
-    with patch.object(llm, "OpenAI", side_effect=create):
+    with patch.object(openai_adapter, "OpenAI", side_effect=create):
         result = llm._generate_response(
             "生成中文文案",
             app_config={
@@ -131,7 +132,7 @@ def test_unfinished_empty_and_refused_responses_are_errors(payload):
 
 
 def test_missing_key_fails_before_network():
-    with patch.object(llm, "OpenAI") as factory:
+    with patch.object(openai_adapter, "OpenAI") as factory:
         result = llm._generate_response("test", app_config={"llm_provider": "apixo"})
     assert "apixo: api_key is not set" in result
     factory.assert_not_called()

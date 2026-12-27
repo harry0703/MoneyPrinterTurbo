@@ -5,6 +5,7 @@ from unittest.mock import patch
 import httpx
 from openai import OpenAI
 
+from app.providers.tts import mimo
 from app.services import voice
 
 
@@ -31,10 +32,10 @@ def test_mimo_lost_paid_response_is_not_replayed_and_client_closes():
     with (
         tempfile.TemporaryDirectory() as temp_dir,
         patch.object(voice.config, "app", {"mimo_api_key": "fixture-key"}),
-        patch.object(voice, "OpenAI", side_effect=client_factory),
+        patch.object(mimo, "OpenAI", side_effect=client_factory),
         patch("openai._base_client.time.sleep"),
     ):
-        result = voice.mimo_tts("Hello", "fixture-voice", 1.0, str(Path(temp_dir) / "voice.mp3"))
+        result = mimo.mimo_tts("Hello", "fixture-voice", 1.0, str(Path(temp_dir) / "voice.mp3"))
         assert result is None
         assert list(Path(temp_dir).iterdir()) == []
 

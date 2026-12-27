@@ -8,10 +8,13 @@ import os
 import re
 import shutil
 import sys
+
 from typing import TYPE_CHECKING, Any, Sequence
 from uuid import UUID, uuid4
 
 from loguru import logger
+
+from app.providers.material.registry import CLI_VIDEO_SOURCES
 
 if TYPE_CHECKING:
     from app.models.schema import MaterialInfo, VideoParams
@@ -34,28 +37,6 @@ _PIPELINE_STAGES = ("script", "terms", "audio", "subtitle", "materials", "video"
 _CUSTOM_AUDIO_EXTENSIONS = {".mp3", ".wav", ".m4a", ".aac", ".flac", ".ogg"}
 _BATCH_FILE_MAX_BYTES = 1024 * 1024
 _BATCH_TASK_MAX_COUNT = 100
-# 单任务 argparse 和批量清单必须共享同一来源集合。此前两处手工维护导致
-# openai_image 只在单任务入口可用；集中定义后，新增 Provider 不会再次遗漏
-# 批量校验。这里仅包含 CLI 已公开支持的来源，不强行暴露 WebUI 专属流程。
-_CLI_VIDEO_SOURCES = (
-    "pexels",
-    "pixabay",
-    "coverr",
-    "aigei",
-    "wavespeed",
-    "volcengine_seedance",
-    "ofox",
-    "infistar",
-    "jalapeno",
-    "metaso_minimax",
-    "muapi",
-    "useapi",
-    "openai_image",
-    "codex_image",
-    "useapi_image",
-    "local",
-)
-
 
 class _CliHelpFormatter(
     argparse.ArgumentDefaultsHelpFormatter,
@@ -237,7 +218,8 @@ def _image_motion(value: str) -> str:
 # 只有这些取值会请求外部音乐生成服务，因此只有它们消费配乐提示词。取值需与
 # app/services/task.py 的 _VIDEO_MUSIC_PROVIDERS 保持一致；集中定义后，新增
 # 配乐供应商不会再次遗漏 --bgm-type 校验、批量校验和提示词参数。
-_CLI_MUSIC_BGM_TYPES = ("sonilo", "elevenlabs")
+_CLI_MUSIC_BGM_TYPES = ("sonilo", "elevenlabs", "useapi")
+_CLI_MUSIC_BGM_TYPES_TEXT = "sonilo, elevenlabs or useapi"
 _BGM_TYPE_CHOICES_TEXT = "none, random, custom, " + ", ".join(_CLI_MUSIC_BGM_TYPES)
 _BGM_TYPE_METAVAR = "{none,random,custom," + ",".join(_CLI_MUSIC_BGM_TYPES) + "}"
 
@@ -258,6 +240,37 @@ def _useapi_image_needs_confirmation() -> bool:
     from app.services import useapi
 
     return useapi.image_requires_confirmation()
+
+
+def _require_useapi_audio_confirmation(
+    params: VideoParams, *, stop_at: str, confirmed: bool
+) -> None:
+    """Refuse paid useapi.net voices and music until the charge is confirmed.
+
+    This needs the final task parameters: the voice can come from the saved
+    WebUI settings instead of the command line. Only audio that the requested
+    stage really generates counts.
+    """
+    if confirmed or stop_at in {"script", "terms"}:
+        return
+    from app.services import useapi_audio_billing as billing
+    from app.services.useapi_music import UseAPIMusicAccessError, model_choice
+
+    paid = []
+    if not (params.custom_audio_file or "").strip() and (
+        billing.voice_requires_confirmation(params.voice_name)
+    ):
+        paid.append(f"{billing.VOICE_LABELS[billing.voice_provider(params.voice_name)]} voices")
+    if stop_at == "video" and billing.uses_music(params):
+        try:
+            if billing.music_requires_confirmation():
+                paid.append(f"background music ({model_choice()})")
+        except UseAPIMusicAccessError as exc:
+            raise ValueError(str(exc)) from exc
+    if paid:
+        raise ValueError(
+            "--confirm-useapi-charge is required for useapi.net " + " and ".join(paid)
+        )
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -365,7 +378,7 @@ Batch manifests:
     material_group.add_argument(
         "--video-source",
         default="pexels",
-        choices=_CLI_VIDEO_SOURCES,
+        choices=CLI_VIDEO_SOURCES,
         help="video material provider; online providers require matching API keys in config.toml",
     )
     material_group.add_argument(
@@ -414,6 +427,46 @@ Batch manifests:
         help="confirm paid Infistar video generation for materials or video output",
     )
     material_group.add_argument(
+        "--confirm-modelflare-charge", action="store_true",
+        help="confirm paid Modelflare video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-yir-charge", action="store_true",
+        help="confirm paid Yir video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-pixelrouter-charge", action="store_true",
+        help="confirm paid Pixel Router video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-martllm-charge", action="store_true",
+        help="confirm paid MartLLM video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-imagineart-charge", action="store_true",
+        help="confirm paid ImagineArt video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-loopling-charge", action="store_true",
+        help="confirm paid loopling video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-beatapi-charge", action="store_true",
+        help="confirm paid BeatAPI video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-studiorouter-charge", action="store_true",
+        help="confirm paid Studio Router video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-hiapi-charge", action="store_true",
+        help="confirm paid HiAPI video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-hotapi-charge", action="store_true",
+        help="confirm paid HotAPI video generation for materials or video output",
+    )
+    material_group.add_argument(
         "--confirm-ofox-charge",
         action="store_true",
         help=(
@@ -441,10 +494,24 @@ Batch manifests:
         "--confirm-useapi-charge",
         action="store_true",
         help=(
-            "confirm that useapi.net videos and Kling images spend credits on "
-            "your own Google AI plan, Kling AI account or Dreamina account; "
-            "required with --video-source useapi, and with useapi_image when "
-            "useapi_image_model is a Kling model, for materials or video output"
+            "confirm that useapi.net videos, Kling images, voices and background "
+            "music spend credits on your own connected accounts; required with "
+            "--video-source useapi, and with useapi_image when "
+            "useapi_image_model is a Kling model, for materials or video output; "
+            "with useapi-vids:, useapi-minimax: and useapi-mureka: voices when "
+            "speech is generated; and with --bgm-type useapi for video output, "
+            "except the free acemusic:ace-step-1.5-xl model"
+        ),
+    )
+
+    material_group.add_argument(
+        "--confirm-clipcloud-charge",
+        action="store_true",
+        help=(
+            "confirm that ClipCloud images can be paid from your ClipCloud "
+            "balance; by default the balance is used before the key's daily "
+            "free images; required with "
+            "--video-source clipcloud_image for materials or video output"
         ),
     )
 
@@ -535,7 +602,12 @@ Batch manifests:
             "instead, unless this option is given. "
             "Use 'no-voice' for silent output. Provider-specific identifiers "
             "use prefixes such as gemini:, mimo:, elevenlabs:, chatterbox:, "
-            "kokoro:, and voxcpm:"
+            "kokoro:, voxcpm:, aniwaffle:, useapi-kling: (Kling TTS through useapi.net, "
+            "useapi-kling:<speakerId>), useapi-vids: (Google Vids voices "
+            "through useapi.net, for example useapi-vids:Holt), "
+            "useapi-minimax: (MiniMax voices on your Hailuo/MiniMax account "
+            "through useapi.net, useapi-minimax:<voice_id>) and useapi-mureka: "
+            "(Mureka voices through useapi.net, useapi-mureka:<id>)"
         ),
     )
     audio_group.add_argument(
@@ -573,7 +645,11 @@ Batch manifests:
         metavar=_BGM_TYPE_METAVAR,
         help=(
             "background music mode; Sonilo reads its API key from config.toml or "
-            "SONILO_API_KEY, ElevenLabs from config.toml or ELEVENLABS_API_KEY; "
+            "SONILO_API_KEY, ElevenLabs from config.toml or ELEVENLABS_API_KEY "
+            "and useapi (AI music through useapi.net from Google Flow Music, ACE "
+            "Music, Mureka, MiniMax or TemPolor; \"<service>:<model>\" in "
+            "useapi_music_model) its token from useapi_api_token in config.toml "
+            "or USEAPI_TOKEN; "
             "--bgm-file implies custom when omitted (default: random)"
         ),
     )
@@ -587,7 +663,8 @@ Batch manifests:
         default=None,
         help=(
             "optional music style prompt for the selected AI background music "
-            "provider (sonilo or elevenlabs); the provider's own length limit "
+            "provider (" + _CLI_MUSIC_BGM_TYPES_TEXT + "); the provider's own "
+            "length limit "
             "is enforced before generation"
         ),
     )
@@ -852,10 +929,50 @@ Batch manifests:
             "--confirm-useapi-charge is required with --video-source "
             "useapi_image when useapi_image_model is a Kling model"
         )
+    if (
+        not args.batch_file
+        and args.video_source == "clipcloud_image"
+        and stage_requires_materials
+        and not args.confirm_clipcloud_charge
+    ):
+        parser.error(
+            "--confirm-clipcloud-charge is required with --video-source "
+            "clipcloud_image"
+        )
 
     if (not args.batch_file and args.video_source == "infistar"
             and stage_requires_materials and not args.confirm_infistar_charge):
         parser.error("--confirm-infistar-charge is required with --video-source infistar")
+    if (not args.batch_file and args.video_source == "modelflare"
+            and stage_requires_materials and not args.confirm_modelflare_charge):
+        parser.error("--confirm-modelflare-charge is required with --video-source modelflare")
+    if (not args.batch_file and args.video_source == "yir"
+            and stage_requires_materials and not args.confirm_yir_charge):
+        parser.error("--confirm-yir-charge is required with --video-source yir")
+    if (not args.batch_file and args.video_source == "pixelrouter"
+            and stage_requires_materials and not args.confirm_pixelrouter_charge):
+        parser.error("--confirm-pixelrouter-charge is required with --video-source pixelrouter")
+    if (not args.batch_file and args.video_source == "martllm"
+            and stage_requires_materials and not args.confirm_martllm_charge):
+        parser.error("--confirm-martllm-charge is required with --video-source martllm")
+    if (not args.batch_file and args.video_source == "imagineart"
+            and stage_requires_materials and not args.confirm_imagineart_charge):
+        parser.error("--confirm-imagineart-charge is required with --video-source imagineart")
+    if (not args.batch_file and args.video_source == "loopling"
+            and stage_requires_materials and not args.confirm_loopling_charge):
+        parser.error("--confirm-loopling-charge is required with --video-source loopling")
+    if (not args.batch_file and args.video_source == "beatapi"
+            and stage_requires_materials and not args.confirm_beatapi_charge):
+        parser.error("--confirm-beatapi-charge is required with --video-source beatapi")
+    if (not args.batch_file and args.video_source == "studiorouter"
+            and stage_requires_materials and not args.confirm_studiorouter_charge):
+        parser.error("--confirm-studiorouter-charge is required with --video-source studiorouter")
+    if (not args.batch_file and args.video_source == "hiapi"
+            and stage_requires_materials and not args.confirm_hiapi_charge):
+        parser.error("--confirm-hiapi-charge is required with --video-source hiapi")
+    if (not args.batch_file and args.video_source == "hotapi"
+            and stage_requires_materials and not args.confirm_hotapi_charge):
+        parser.error("--confirm-hotapi-charge is required with --video-source hotapi")
     if (not args.batch_file and args.video_source == "jalapeno"
             and stage_requires_materials and not args.confirm_jalapeno_charge):
         parser.error("--confirm-jalapeno-charge is required with --video-source jalapeno")
@@ -883,7 +1000,7 @@ Batch manifests:
         and args.bgm_type not in _CLI_MUSIC_BGM_TYPES
     ):
         parser.error(
-            "--video-music-prompt requires --bgm-type sonilo or elevenlabs"
+            "--video-music-prompt requires --bgm-type " + _CLI_MUSIC_BGM_TYPES_TEXT
         )
 
     if (
@@ -1265,16 +1382,27 @@ def _validate_batch_task_params(
     metaso_minimax_charge_confirmed: bool,
     muapi_charge_confirmed: bool,
     infistar_charge_confirmed: bool = False,
+    modelflare_charge_confirmed: bool = False,
+    yir_charge_confirmed: bool = False,
+    pixelrouter_charge_confirmed: bool = False,
+    martllm_charge_confirmed: bool = False,
+    imagineart_charge_confirmed: bool = False,
+    loopling_charge_confirmed: bool = False,
+    beatapi_charge_confirmed: bool = False,
+    studiorouter_charge_confirmed: bool = False,
+    hiapi_charge_confirmed: bool = False,
+    hotapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
     useapi_charge_confirmed: bool = False,
+    clipcloud_charge_confirmed: bool = False,
     aigei_charge_confirmed: bool = False,
 ) -> None:
     if not params.video_subject.strip() and not params.video_script.strip():
         raise ValueError("one of video_subject or video_script is required")
 
-    if params.video_source not in _CLI_VIDEO_SOURCES:
+    if params.video_source not in CLI_VIDEO_SOURCES:
         raise ValueError(
-            "video_source must be one of: " + ", ".join(_CLI_VIDEO_SOURCES)
+            "video_source must be one of: " + ", ".join(CLI_VIDEO_SOURCES)
         )
     for field_name, value in (
         ("video_aspect", params.video_aspect),
@@ -1358,10 +1486,57 @@ def _validate_batch_task_params(
         raise ValueError(
             "--confirm-useapi-charge is required for useapi.net Kling images"
         )
+    if (
+        params.video_source == "clipcloud_image"
+        and stop_at in {"materials", "video"}
+        and not clipcloud_charge_confirmed
+    ):
+        raise ValueError(
+            "--confirm-clipcloud-charge is required for ClipCloud images"
+        )
+    _require_useapi_audio_confirmation(
+        params, stop_at=stop_at, confirmed=useapi_charge_confirmed
+    )
 
     if (params.video_source == "infistar" and stop_at in {"materials", "video"}
             and not infistar_charge_confirmed):
         raise ValueError("--confirm-infistar-charge is required for Infistar video generation")
+    if (params.video_source == "modelflare" and stop_at in {"materials", "video"}
+            and not modelflare_charge_confirmed):
+        raise ValueError("--confirm-modelflare-charge is required for Modelflare video generation")
+    if (params.video_source == "yir" and stop_at in {"materials", "video"}
+            and not yir_charge_confirmed):
+        raise ValueError("--confirm-yir-charge is required for Yir video generation")
+    if (params.video_source == "pixelrouter" and stop_at in {"materials", "video"}
+            and not pixelrouter_charge_confirmed):
+        raise ValueError("--confirm-pixelrouter-charge is required for Pixel Router video generation")
+    if (params.video_source == "martllm" and stop_at in {"materials", "video"}
+            and not martllm_charge_confirmed):
+        raise ValueError("--confirm-martllm-charge is required for MartLLM video generation")
+    if (params.video_source == "imagineart" and stop_at in {"materials", "video"}
+            and not imagineart_charge_confirmed):
+        raise ValueError(
+            "--confirm-imagineart-charge is required for ImagineArt video generation"
+        )
+    if (params.video_source == "loopling" and stop_at in {"materials", "video"}
+            and not loopling_charge_confirmed):
+        raise ValueError("--confirm-loopling-charge is required for loopling video generation")
+    if (params.video_source == "beatapi" and stop_at in {"materials", "video"}
+            and not beatapi_charge_confirmed):
+        raise ValueError(
+            "--confirm-beatapi-charge is required for BeatAPI video generation"
+        )
+    if (params.video_source == "studiorouter" and stop_at in {"materials", "video"}
+            and not studiorouter_charge_confirmed):
+        raise ValueError(
+            "--confirm-studiorouter-charge is required for Studio Router video generation"
+        )
+    if (params.video_source == "hiapi" and stop_at in {"materials", "video"}
+            and not hiapi_charge_confirmed):
+        raise ValueError("--confirm-hiapi-charge is required for HiAPI video generation")
+    if (params.video_source == "hotapi" and stop_at in {"materials", "video"}
+            and not hotapi_charge_confirmed):
+        raise ValueError("--confirm-hotapi-charge is required for HotAPI video generation")
     if (params.video_source == "jalapeno" and stop_at in {"materials", "video"}
             and not jalapeno_charge_confirmed):
         raise ValueError("--confirm-jalapeno-charge is required for Jalapeno Cloud video generation")
@@ -1433,7 +1608,7 @@ def _validate_batch_task_params(
         raise ValueError("sonilo_bgm_prompt requires bgm_type=sonilo")
     if params.video_music_prompt and params.bgm_type not in _CLI_MUSIC_BGM_TYPES:
         raise ValueError(
-            "video_music_prompt requires bgm_type=sonilo or elevenlabs"
+            "video_music_prompt requires bgm_type=" + _CLI_MUSIC_BGM_TYPES_TEXT
         )
 
 
@@ -1492,8 +1667,19 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 ),
                 muapi_charge_confirmed=args.confirm_muapi_charge,
                 infistar_charge_confirmed=args.confirm_infistar_charge,
+                modelflare_charge_confirmed=args.confirm_modelflare_charge,
+                yir_charge_confirmed=args.confirm_yir_charge,
+                pixelrouter_charge_confirmed=args.confirm_pixelrouter_charge,
+                martllm_charge_confirmed=args.confirm_martllm_charge,
+                imagineart_charge_confirmed=args.confirm_imagineart_charge,
+                loopling_charge_confirmed=args.confirm_loopling_charge,
+                beatapi_charge_confirmed=args.confirm_beatapi_charge,
+                studiorouter_charge_confirmed=args.confirm_studiorouter_charge,
+                hiapi_charge_confirmed=args.confirm_hiapi_charge,
+                hotapi_charge_confirmed=args.confirm_hotapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,
                 useapi_charge_confirmed=args.confirm_useapi_charge,
+                clipcloud_charge_confirmed=args.confirm_clipcloud_charge,
                 aigei_charge_confirmed=args.confirm_aigei_charge,
             )
         except (TypeError, ValueError) as exc:
@@ -1671,10 +1857,12 @@ def _validate_cli_files(
             resource_dir=utils.font_dir(),
             description="subtitle font",
         )
-        if not font_path.lower().endswith((".ttf", ".ttc")):
-            raise ValueError("subtitle font must use the .ttf or .ttc extension")
-        # 下游根据 resource/fonts 内的文件名拼接路径，因此仍保留纯文件名。
-        params.font_name = os.path.basename(font_path)
+        if not font_path.lower().endswith((".ttf", ".ttc", ".otf")):
+            raise ValueError(
+                "subtitle font must use the .ttf, .ttc or .otf extension"
+            )
+        # 下游根据 resource/fonts 内的相对路径解析字体，因此保留子目录。
+        params.font_name = os.path.relpath(font_path, os.path.realpath(utils.font_dir()))
 
     if params.video_source != "local" or stop_at not in {"materials", "video"}:
         return "", []
@@ -1868,6 +2056,9 @@ def run_cli(argv: Sequence[str] | None = None) -> int:
 
     try:
         params = build_video_params(args)
+        _require_useapi_audio_confirmation(
+            params, stop_at=args.stop_at, confirmed=args.confirm_useapi_charge
+        )
         prepare_cli_files(params, stop_at=args.stop_at)
     except (ValueError, OSError) as exc:
         logger.error(f"invalid CLI input: {exc}")

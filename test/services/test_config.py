@@ -96,6 +96,7 @@ class TestConfigPersistence:
             "music_timeout": 600,
         }
         assert example_config["whisper"]["device"] == "cpu"
+        assert example_config["whisper"]["language"] == ""
 
     def test_example_config_covers_llm_provider_registry(self):
         """Registry 中可配置的 Provider 字段必须能在示例文件中被发现。"""

@@ -66,6 +66,7 @@ def exception_handler(request: Request, e: HttpException):
     return JSONResponse(
         status_code=e.status_code,
         content=utils.get_response(e.status_code, e.data, e.message),
+        headers=e.headers,
     )
 
 

@@ -10,6 +10,35 @@ from app.services import subtitle, voice
 from app.utils import utils
 
 
+@pytest.mark.parametrize("space", ["\u00a0", "\u202f", "  ", "\t", " \u00a0"])
+def test_spacing_keeps_abbreviations_with_the_following_word(space):
+    for line in (
+        f"Dr.{space}Lee arrived",
+        f"Red vs.{space}Blue",
+        f"See Fig.{space}2",
+        f"The U.S.{space}economy grew",
+    ):
+        assert utils.split_string_by_punctuations(line + ".") == [line]
+    assert utils.split_string_by_punctuations(f"In the U.S.{space}We left.") == [
+        "In the U.S", "We left"
+    ]
+    assert utils.split_string_by_punctuations(f"Fig.{space}\n2 examples.") == ["Fig", "2 examples"]
+    assert utils.split_string_by_punctuations("Dr.\nLee arrived.") == ["Dr", "Lee arrived"]
+
+
+def test_correct_merges_a_title_separated_by_a_nonbreaking_space(tmp_path):
+    path = tmp_path / "titles.srt"
+    path.write_text(
+        "1\n00:00:00,000 --> 00:00:00,500\nDr\n\n"
+        "2\n00:00:00,500 --> 00:00:02,000\nLee arrived\n",
+        encoding="utf-8",
+    )
+    subtitle.correct(str(path), "Dr.\u00a0Lee arrived.")
+    assert subtitle.file_to_subtitles(str(path)) == [
+        (1, "00:00:00,000 --> 00:00:02,000", "Dr.\u00a0Lee arrived")
+    ]
+
+
 @pytest.mark.parametrize(
     "script,lines",
     [
@@ -46,7 +75,7 @@ def test_script_split_keeps_a_title_with_the_name_after_it(script, lines):
         # title at the end of the script ends its line too.
         (
             "Visit our new shop on Main St. We open at 9 a.m. every day.",
-            ["Visit our new shop on Main St", "We open at 9 a.m", "every day"],
+            ["Visit our new shop on Main St", "We open at 9 a.m. every day"],
         ),
         (
             "This is the story of Martin Luther King Jr. He changed history.",
@@ -189,8 +218,7 @@ CASES = [
         ],
         [
             ("00:00:00,100 --> 00:00:01,975", "Visit our new shop on Main St"),
-            ("00:00:02,838 --> 00:00:04,175", "We open at 9 a.m"),
-            ("00:00:04,188 --> 00:00:04,888", "every day"),
+            ("00:00:02,838 --> 00:00:04,888", "We open at 9 a.m. every day"),
         ],
     ),
 ]

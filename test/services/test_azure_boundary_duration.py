@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, patch
 import azure.cognitiveservices.speech as sdk
+from app.providers.tts import azure
 from app.services import voice
 
 
@@ -28,7 +29,7 @@ class TestAzureBoundaryDuration(unittest.TestCase):
                 synthesizer.speak_ssml_async.side_effect = speak
                 with TemporaryDirectory() as directory, patch.dict(voice.config.azure, {"speech_key": "test-key", "speech_region": "test-region"}), patch.object(sdk.audio, "AudioOutputConfig", side_effect=configure_output), patch.object(sdk, "SpeechConfig"), patch.object(sdk, "SpeechSynthesizer", return_value=synthesizer):
                     output = Path(directory) / "narration.mp3"
-                    result = voice.azure_tts_v2("Word.", "en-US-AriaNeural-V2-Female", str(output))
+                    result = azure.azure_tts_v2("Word.", "en-US-AriaNeural-V2-Female", str(output))
                     self.assertEqual(output.read_bytes(), b"fixture-audio")
                 self.assertIsNotNone(result)
                 self.assertEqual(result.offset, [(123, 123 + ticks)])

@@ -4,7 +4,7 @@ from unittest.mock import patch
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
-from app.services import voice
+from app.providers.tts import azure
 
 
 ROOT_DIR = Path(__file__).parent.parent.parent
@@ -51,7 +51,7 @@ def test_reusable_generation_settings_survive_a_new_webui_session():
         patch.object(config, "ui", test_ui_config),
         patch.object(config, "try_save_config", return_value=True),
         patch.object(
-            voice,
+            azure,
             "get_all_azure_voices",
             return_value=["en-US-JennyNeural-Female"],
         ),
@@ -307,7 +307,7 @@ def test_invalid_saved_generation_settings_fall_back_without_breaking_webui():
         patch.object(config, "ui", test_ui_config),
         patch.object(config, "try_save_config", return_value=True),
         patch.object(
-            voice,
+            azure,
             "get_all_azure_voices",
             return_value=["en-US-JennyNeural-Female"],
         ),
@@ -409,7 +409,7 @@ def test_loomloom_tuning_survives_restart_without_persisting_payment_state():
         patch.object(config, "ui", test_ui_config),
         patch.object(config, "try_save_config", return_value=True),
         patch.object(
-            voice,
+            azure,
             "get_all_azure_voices",
             return_value=["en-US-JennyNeural-Female"],
         ),
@@ -475,7 +475,7 @@ def test_script_order_constraint_does_not_replace_saved_concat_preference():
         patch.object(config, "ui", test_ui_config),
         patch.object(config, "try_save_config", return_value=True),
         patch.object(
-            voice,
+            azure,
             "get_all_azure_voices",
             return_value=["en-US-JennyNeural-Female"],
         ),

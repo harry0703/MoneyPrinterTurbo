@@ -61,8 +61,8 @@ def test_browser_login_and_expiration_render_in_selected_language(locale):
     script = f"""
 import json
 from pathlib import Path
-from webui.chatgpt_login import render_chatgpt_login
-from webui.chatgpt_models import render_chatgpt_model_selector
+from webui.accounts.chatgpt_login import render_chatgpt_login
+from webui.accounts.chatgpt_models import render_chatgpt_model_selector
 tr = json.loads(Path({str(ROOT / f"webui/i18n/{locale}.json")!r}).read_text(encoding='utf-8'))['Translation'].__getitem__
 render_chatgpt_model_selector('gpt-7-test', tr)
 render_chatgpt_login(tr)
