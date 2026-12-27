@@ -6,7 +6,7 @@ from app.config import config
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
     aigei, beatapi_video, imagineart_video, jalapeno_video, loopling_video, martllm_video, modelflare_video,
-    pixelrouter_video, yir_video,
+    pixelrouter_video, studiorouter_video, yir_video,
 )
 from webui.core.settings import _set_runtime_config
 from webui.core.widgets import save_setting_from_widget
@@ -133,6 +133,13 @@ def render_material_guide(panel, provider, group_help, *, tr):
             tr("loopling API Key Help").format(
                 api_key_url=loopling_video.API_KEY_URL,
                 docs_url=loopling_video.DOCS_URL,
+            )
+        )
+    elif provider == "studiorouter":
+        messages.append(
+            tr("Studio Router API Key Help").format(
+                api_key_url=studiorouter_video.API_KEY_URL,
+                docs_url=studiorouter_video.DOCS_URL,
             )
         )
     elif provider == "beatapi":
