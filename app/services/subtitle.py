@@ -3,6 +3,7 @@ import os.path
 import tempfile
 import threading
 from timeit import default_timer as timer
+from types import SimpleNamespace
 
 from loguru import logger
 
@@ -36,6 +37,10 @@ _WHISPER_NOT_IMPORTED = object()
 WhisperModel = _WHISPER_NOT_IMPORTED
 model = None
 _model_init_lock = threading.Lock()
+
+align_enabled = bool(config.whisper.get("align", False)) if isinstance(config.whisper, dict) else False
+_align_models = {}
+_align_lock = threading.Lock()
 
 
 def _resolve_language() -> str | None:
@@ -88,6 +93,74 @@ def _ensure_model_loaded() -> bool:
     return True
 
 
+def _get_align_model(language_code: str, whisperx):
+    """Load and cache a WhisperX wav2vec2 alignment model per language."""
+    cached = _align_models.get(language_code)
+    if cached is not None:
+        return cached
+    with _align_lock:
+        cached = _align_models.get(language_code)
+        if cached is not None:
+            return cached
+        model_a, metadata = whisperx.load_align_model(
+            language_code=language_code, device=device
+        )
+        _align_models[language_code] = (model_a, metadata)
+        return model_a, metadata
+
+
+def _align_with_whisperx(audio_file, segments, language_code):
+    """Refine faster-whisper's word timestamps with WhisperX forced alignment.
+
+    Returns a list of segment-like objects (.text/.start/.end/.words) on
+    success, or None if WhisperX is unavailable, misconfigured, or fails —
+    callers should fall back to the original faster-whisper segments.
+    """
+    if not language_code:
+        return None
+    try:
+        import whisperx
+    except ImportError:
+        logger.warning("whisper.align is enabled but whisperx is not installed")
+        return None
+
+    try:
+        model_a, metadata = _get_align_model(language_code, whisperx)
+        audio = whisperx.load_audio(audio_file)
+        transcript = [
+            {"start": seg.start, "end": seg.end, "text": seg.text} for seg in segments
+        ]
+        result = whisperx.align(
+            transcript, model_a, metadata, audio, device, return_char_alignments=False
+        )
+    except Exception as e:
+        logger.warning(f"whisperx alignment failed, falling back to whisper timestamps: {e}")
+        return None
+
+    aligned_segments = []
+    for seg in result.get("segments", []):
+        words = []
+        for word in seg.get("words", []):
+            if "start" not in word or "end" not in word:
+                continue
+            # WhisperX words are plain space-split tokens; faster-whisper's
+            # word objects (consumed below) prefix a space, so match that.
+            words.append(
+                SimpleNamespace(
+                    word=f" {word['word']}", start=word["start"], end=word["end"]
+                )
+            )
+        aligned_segments.append(
+            SimpleNamespace(
+                text=seg.get("text", ""),
+                start=seg.get("start"),
+                end=seg.get("end"),
+                words=words,
+            )
+        )
+    return aligned_segments
+
+
 def create(
     audio_file,
     subtitle_file: str = "",
@@ -119,6 +192,14 @@ def create(
     logger.info(
         f"detected language: '{info.language}', probability: {info.language_probability:.2f}"
     )
+
+    segments = list(segments)
+    if word_level and align_enabled:
+        aligned = _align_with_whisperx(
+            audio_file, segments, whisper_language or info.language
+        )
+        if aligned is not None:
+            segments = aligned
 
     start = timer()
     subtitles = []
