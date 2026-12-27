@@ -355,6 +355,32 @@ class TestSubtitleService(unittest.TestCase):
                 subtitle.create("audio.mp3", srt_path)
             self.assertEqual(captured_kwargs[0]["language"], "hi")
 
+    def test_sentence_mode_keeps_words_with_no_display_time(self):
+        segment = SimpleNamespace(
+            start=0.5, end=1.2,
+            words=[
+                SimpleNamespace(start=0.5, end=0.5001, word=" Wait!"),
+                SimpleNamespace(start=0.5, end=1.2, word=" Let me,"),
+                SimpleNamespace(start=1.2, end=1.2, word=" finish"),
+            ],
+        )
+        unaligned = SimpleNamespace(
+            start=1.5, end=2.0,
+            words=[SimpleNamespace(start=1.5, end=1.5, word=" Stop!")],
+        )
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        with tempfile.TemporaryDirectory() as tmp_dir, patch.object(subtitle, "model") as model:
+            model.transcribe.return_value = ([segment, unaligned], info)
+            path = str(Path(tmp_dir) / "sentences.srt")
+            subtitle.create("audio.mp3", path)
+            self.assertEqual(
+                subtitle.file_to_subtitles(path),
+                [
+                    (1, "00:00:00,500 --> 00:00:01,200", "Wait! Let me finish"),
+                    (2, "00:00:01,500 --> 00:00:02,000", "Stop!"),
+                ],
+            )
+
     def test_word_level_keeps_words_with_no_display_time(self):
         words = [
             SimpleNamespace(start=0.5, end=0.72, word=" it,"),

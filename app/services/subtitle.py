@@ -156,10 +156,10 @@ def create(
             recognized(segment.text, segment.start, segment.end)
             continue
 
+        first_cue = len(subtitles)
         if word_level:
             # Whisper can align several words to the same instant. Carry their
             # original spacing into the next visible cue, or the last one in the segment.
-            first_cue = len(subtitles)
             pending = ""
             for word in segment.words:
                 pending += word.word
@@ -192,7 +192,8 @@ def create(
                 # Accumulate words; only trailing punctuation ends a sentence.
                 seg_text += word.word
 
-                if _ends_sentence(word.word):
+                # Carry an invisible sentence into the next cue.
+                if _ends_sentence(word.word) and round(seg_end * 1000) > round(seg_start * 1000):
                     # Punctuation inside a word (3.14, 1,000, 12:30) is not a
                     # sentence boundary. Remove only actual trailing delimiters.
                     seg_text = seg_text.rstrip().rstrip("".join(const.PUNCTUATIONS))
@@ -207,10 +208,15 @@ def create(
                     seg_end = word.end
                 words_idx += 1
 
-        if not seg_text:
+        if not seg_text.strip():
             continue
 
-        recognized(seg_text, seg_start, seg_end)
+        if round(seg_end * 1000) > round(seg_start * 1000):
+            recognized(seg_text, seg_start, seg_end)
+        elif len(subtitles) > first_cue:
+            subtitles[-1]["msg"] += seg_text.rstrip()
+        else:
+            recognized(seg_text, segment.start, segment.end)
 
     end = timer()
 
