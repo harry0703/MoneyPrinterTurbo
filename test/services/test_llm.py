@@ -933,6 +933,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(xindu.requires_api_key)
         self.assertEqual(xindu.api_key_url, "https://xindu.xyz")
         self.assertEqual(xindu.model_docs_url, "https://xindu.xyz")
+        ainestra = get_llm_provider("ainestra")
+        self.assertEqual(ainestra.default_model, "deepseek-v4-pro")
+        self.assertEqual(ainestra.default_base_url, "https://api.ainestracloud.com/v1")
+        self.assertEqual(ainestra.adapter, "openai_compatible")
+        self.assertTrue(ainestra.requires_api_key)
+        self.assertEqual(ainestra.api_key_url, "https://ainestracloud.com/")
+        self.assertEqual(ainestra.model_docs_url, "https://ainestracloud.com/models/")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1040,6 +1047,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "scenepond",
                 "haryai",
                 "xindu",
+                "ainestra",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
@@ -1781,6 +1789,115 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nscenepond")
+
+    def test_ainestra_requires_its_own_api_key(self):
+        """Ainestra Cloud 缺少 Key 时直接报错，不得回退到 OpenAI 配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "ainestra",
+                "ainestra_api_key": "",
+                "ainestra_base_url": "",
+                "ainestra_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_ainestra_uses_default_base_url_and_model_id(self):
+        """Ainestra Cloud 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "ainestra",
+                "ainestra_api_key": "ainestra-test-key",
+                "ainestra_base_url": "",
+                "ainestra_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nainestra")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="ainestra-test-key",
+            base_url="https://api.ainestracloud.com/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-v4-pro",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nainestra")
+
+    def test_ainestra_preserves_route_slug_model_id(self):
+        """Ainestra Cloud 多分组 <route_slug>/<model> 模型 ID 原样透传给官方网关。"""
+        config.app.update(
+            {
+                "llm_provider": "ainestra",
+                "ainestra_api_key": "ainestra-test-key",
+                "ainestra_base_url": "",
+                "ainestra_model_name": "claude-max/claude-sonnet-5-6",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nslug")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Write script")
+
+        openai_client.assert_called_once_with(
+            api_key="ainestra-test-key",
+            base_url="https://api.ainestracloud.com/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "claude-max/claude-sonnet-5-6",
+                "messages": [{"role": "user", "content": "Write script"}],
+            },
+        )
+        self.assertEqual(result, "hello\nslug")
 
     def test_haryai_requires_its_own_api_key(self):
         """HaryAI 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""

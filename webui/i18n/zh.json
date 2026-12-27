@@ -455,6 +455,8 @@
     "llm_provider_tips.haryai": "##### HaryAI 配置说明\n- **API Key**: [注册或登录]({api_key_url})后，在账户页创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`（DeepSeek V4.1 Flash）；可在 [模型与价格页]({model_docs_url}) 查看其它模型 ID，例如 `kimi-k3.1-pro`、`MiniMax-M4` 和 `gpt-6-luna`\n\nHaryAI 是按量付费、兼容 OpenAI 接口的 API，可调用 DeepSeek、Kimi、MiniMax、GPT、Claude 等模型，按 token 计费。接口说明见 [HaryAI API 文档](https://haryai.com/docs/api.md)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "llm_provider_label.xindu": "星渡 (Xindu)",
     "llm_provider_tips.xindu": "##### 星渡 (Xindu) 配置说明\n- **API Key**: 登录 [星渡 (Xindu)]({api_key_url}) 并在控制台创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`。可用模型取决于当前密钥所属分组，可通过 `GET /v1/models` 或 [星渡主页]({model_docs_url}) 查看完整聊天模型 ID\n\n星渡 (Xindu) 是兼容 OpenAI 接口的多模型 API 网关，用于生成视频文案和素材搜索关键词。测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
+    "llm_provider_label.ainestra": "Ainestra Cloud",
+    "llm_provider_tips.ainestra": "##### Ainestra Cloud 配置说明\n- **API Key**: 登录 [Ainestra Cloud]({api_key_url}) 后创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 或通过 `GET /v1/models` 查看其它支持 OpenAI Chat Completions 接口的模型 ID，例如 `gpt-6.2-sol`、`claude-sonnet-5-6`、`gemini-3.8-flash`、`glm-5.3`、`kimi-k3`（多分组密钥亦支持 `<route_slug>/<model>` 格式）\n\nAinestra Cloud 是按量付费、兼容 OpenAI 接口的多模型 API 网关，一个余额即可调用 Claude、GPT、Gemini、DeepSeek、GLM、Kimi、Qwen、MiniMax 等模型。接口说明见 [Ainestra Cloud 文档](https://docs.ainestracloud.com/)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",
