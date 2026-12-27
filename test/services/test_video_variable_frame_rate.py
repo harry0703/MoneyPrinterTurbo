@@ -1,5 +1,9 @@
 import subprocess
+from contextlib import nullcontext
+from fractions import Fraction
+from types import SimpleNamespace
 
+import av
 import pytest
 from moviepy import VideoFileClip
 
@@ -78,3 +82,93 @@ def test_combined_video_plays_variable_frame_rate_footage_at_normal_speed(
     )  # fmt: skip
     with VideoFileClip(str(output), audio=False) as rendered:
         assert [_color(rendered, t) for t in (1.8, 2.3, 3.3)] == ["red", "blue", "blue"]
+
+
+@pytest.fixture
+def short_video_with_long_audio(tmp_path):
+    source = tmp_path / "red.mp4"
+    _ffmpeg(
+        "-f", "lavfi", "-i", "color=red:s=64x64:r=30:d=0.4",
+        "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=1.5",
+        "-c:a", "aac", source,
+    )  # fmt: skip
+    return source
+
+
+@pytest.mark.parametrize("audio, duration", [(False, 0.4), (True, 1.5)])
+def test_only_discarded_audio_is_excluded_from_clip_duration(
+    short_video_with_long_audio, audio, duration
+):
+    clip = video._open_video_clip_quietly(str(short_video_with_long_audio), audio=audio)
+    try:
+        assert clip.duration == clip.end == clip.reader.duration == pytest.approx(duration)
+        assert clip.fps == clip.reader.fps == 30
+        assert clip.reader.n_frames == int(duration * 30)
+    finally:
+        video.close_clip(clip)
+
+
+def test_sequential_video_switches_at_the_last_picture(
+    tmp_path, monkeypatch, short_video_with_long_audio
+):
+    blue, speech, output = (
+        tmp_path / name for name in ("blue.mp4", "speech.wav", "combined.mp4")
+    )
+    _ffmpeg("-f", "lavfi", "-i", "color=blue:s=64x64:r=30:d=0.8", blue)
+    _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=1", speech)
+    monkeypatch.setitem(video.config.app, "video_codec", "libx264")
+    video.combine_videos(
+        str(output), [str(short_video_with_long_audio), str(blue)], str(speech),
+        video_aspect=VideoAspect.square, video_concat_mode=VideoConcatMode.sequential,
+        max_clip_duration=5, threads=1,
+    )  # fmt: skip
+    with VideoFileClip(str(output), audio=False) as rendered:
+        assert [_color(rendered, t) for t in (0.3, 0.5, 0.9)] == ["red", "blue", "blue"]
+
+
+@pytest.mark.parametrize(
+    "stream_fields, has_audio, container_start, expected",
+    [
+        ({"start_time": 36}, True, 1_000_000, 0.6),  # picture starts 0.2 s late
+        ({}, False, 1_000_000, 1.5),
+        ({}, True, None, 1.5),
+        ({"start_time": None}, True, 1_000_000, 1.5),
+        ({"time_base": None}, True, 1_000_000, 1.5),
+        ({"duration": None}, True, 1_000_000, 1.5),
+        ({"duration": 11}, True, 1_000_000, 1.5),  # too short for the 12 frames
+        ({"duration": 60}, True, 1_000_000, 1.5),  # never extend the clip
+    ],
+)
+def test_video_timing_respects_offsets_and_unreliable_durations(
+    monkeypatch, stream_fields, has_audio, container_start, expected
+):
+    stream = SimpleNamespace(
+        start_time=30, time_base=Fraction(1, 30), duration=12, frames=12, guessed_rate=30
+    )
+    vars(stream).update(stream_fields)
+    streams = SimpleNamespace(best=lambda kind: stream, audio=[object()] if has_audio else [])
+    container = SimpleNamespace(streams=streams, start_time=container_start)
+    monkeypatch.setattr(av, "open", lambda path: nullcontext(container))
+    reader = SimpleNamespace(duration=1.5, fps=24, n_frames=36)
+    clip = SimpleNamespace(reader=reader, audio=None, duration=1.5, end=1.5, fps=24)
+    monkeypatch.setattr(video, "VideoFileClip", lambda path, audio: clip)
+
+    video._open_video_clip_quietly("source.mp4")
+    assert clip.duration == clip.end == reader.duration == pytest.approx(expected)
+    assert clip.fps == reader.fps == 30
+    assert reader.n_frames == int(expected * 30)
+
+
+def test_failed_video_probe_keeps_moviepy_timing(monkeypatch):
+    def fail(path):
+        raise OSError("cannot read stream metadata")
+
+    monkeypatch.setattr(av, "open", fail)
+    reader = SimpleNamespace(duration=1.5, fps=24, n_frames=36)
+    clip = SimpleNamespace(reader=reader, audio=None, duration=1.5, end=1.5, fps=24)
+    monkeypatch.setattr(video, "VideoFileClip", lambda path, audio: clip)
+
+    video._open_video_clip_quietly("source.mp4")
+    assert clip.duration == clip.end == reader.duration == 1.5
+    assert clip.fps == reader.fps == 24
+    assert reader.n_frames == 36
