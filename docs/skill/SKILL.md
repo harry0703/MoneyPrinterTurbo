@@ -123,6 +123,7 @@ MPT_JALAPENO_VIDEO_API_KEY
 MPT_YIR_API_KEY
 MPT_IMAGINEART_API_KEY
 MPT_LOOPLING_API_KEY
+MPT_STUDIOROUTER_API_KEY
 MPT_BEATAPI_VIDEO_API_KEY
 ```
 
@@ -228,6 +229,11 @@ When `LOOPLING_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
 loopling clip is billed. Use `--confirm-loopling-charge` after the user
 confirms. The key falls back to `LOOPLING_API_KEY`.
 [loopling models and prices](https://loopling.ai/developers)
+
+When `STUDIOROUTER_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+Studio Router clip creates a paid job. Use `--confirm-studiorouter-charge` after
+the user confirms. The key falls back to `STUDIOROUTER_API_KEY`.
+[Studio Router video models](https://studiorouter.com/models)
 
 When `BEATAPI_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
 BeatAPI clip creates a paid task. Use `--confirm-beatapi-charge` after the user

@@ -23,6 +23,7 @@ from webui.features.material.video_providers import (
     render_modelflare_model_selector,
     render_imagineart_charge_confirmation,
     render_imagineart_model_selector,
+    render_studiorouter_model_selector,
     render_beatapi_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
@@ -178,6 +179,8 @@ def render_video_settings(
                 martllm_profile = render_martllm_model_selector(tr=tr)
             if params.video_source == "imagineart":
                 imagineart_profile = render_imagineart_model_selector(tr=tr)
+            if params.video_source == "studiorouter":
+                studiorouter_profile = render_studiorouter_model_selector(tr=tr)
             if params.video_source == "beatapi":
                 beatapi_profile = render_beatapi_model_selector(tr=tr)
             if params.video_source == "jalapeno":
@@ -379,6 +382,8 @@ def render_video_settings(
                 video_clip_durations = [martllm_profile.seconds]
             elif params.video_source == "imagineart":
                 video_clip_durations = [imagineart_profile.seconds]
+            elif params.video_source == "studiorouter":
+                video_clip_durations = [studiorouter_profile.seconds]
             elif params.video_source == "beatapi":
                 video_clip_durations = [beatapi_profile.seconds]
             elif params.video_source == "metaso_minimax":
@@ -546,6 +551,8 @@ def render_video_settings(
                 charge_panel = st.container()
             if params.video_source == "imagineart":
                 render_imagineart_charge_confirmation(params, tr=tr)
+            if params.video_source == "studiorouter":
+                charge_panel = st.container()
             if params.video_source == "beatapi":
                 charge_panel = st.container()
             if params.video_source in MATERIAL_CHARGE_LABELS and (

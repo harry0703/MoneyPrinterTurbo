@@ -94,7 +94,7 @@ tls_verify = true
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
 # "volcengine_seedance", "ofox", "modelflare", "hiapi", "hotapi", "metaso_minimax", "muapi", "useapi",
-# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "loomloom", "openai_image", "useapi_image",
+# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "loomloom", "openai_image", "useapi_image",
 # "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
@@ -370,6 +370,21 @@ loopling_api_key = ""
 # "pixverse-v7" or "happywan". 5 s, 720p: "seedance-2.6", "kling-4.0" or
 # "muse-video-2". 5 s, 1080p: "magi-2".
 loopling_video_model = "seedance-2.0-mini"
+
+# Studio Router runs each text-to-video job on the cheapest provider that serves
+# the selected model, at that provider's price with no markup. If a provider
+# fails, the same job moves to the next cheapest one; failed jobs are free.
+# Create a key at https://studiorouter.com/dashboard#keys (model prices:
+# https://studiorouter.com/models). When empty, STUDIOROUTER_API_KEY is used.
+# Each clip is a paid job; the WebUI and CLI require explicit charge
+# confirmation before generation.
+studiorouter_api_key = ""
+# "muse-video-2" (5 s, 720p, default), "happywan" (5 s, 720p), "wan-3.0"
+# (5 s, 720p), "seedance-2.6-flash" (5 s, 720p), "kling-v4.0" (5 s, 720p),
+# "h3-max" (5 s, 768p) or "pixverse-v7" (5 s, 720p).
+studiorouter_video_model = "muse-video-2"
+studiorouter_video_poll_interval = 5
+studiorouter_video_run_timeout = 1800
 
 # BeatAPI generates clips through one async task API (POST /v1/videos/tasks).
 # Create a key at https://beatapi.io/dashboard/apikeys (docs:
