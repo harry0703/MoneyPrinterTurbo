@@ -6,11 +6,18 @@ from loguru import logger
 
 class HttpException(Exception):
     def __init__(
-        self, task_id: str, status_code: int, message: str = "", data: Any = None
+        self,
+        task_id: str,
+        status_code: int,
+        message: str = "",
+        data: Any = None,
+        *,
+        headers: dict[str, str] | None = None,
     ):
         self.message = message
         self.status_code = status_code
         self.data = data
+        self.headers = headers
         # Retrieve the exception stack trace information.
         tb_str = traceback.format_exc().strip()
         if not tb_str or tb_str == "NoneType: None":
