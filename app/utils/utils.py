@@ -339,6 +339,9 @@ _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
     r"(?<![\w.])(?:(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}|etc|approx|Inc|Ltd|Corp|Co|Jr|Sr)$",
     re.IGNORECASE,
 )
+# What joins such an abbreviation to the rest of its word, as in "U.S.-based", "U.S.–China",
+# "9 a.m.-5 p.m." and "the U.S.'s economy".
+_ABBREVIATION_SUFFIX = re.compile(r"[-‐‑–'’](?=\w)")
 # Abbreviations that stand before a number, as in "the No. 1 seller", "Fig. 3",
 # "Vol. 2", "pp. 10" and the date "Jan. 5, 2026". They only count before a
 # digit, and apart from "pp." only capitalised, so a sentence can still end
@@ -575,6 +578,17 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             # word after the abbreviation means the sentence has not ended, and a line
             # break there showed "The U.S" alone as a subtitle.
             txt += char
+            continue
+
+        if (
+            char == "."
+            and _ABBREVIATION_SUFFIX.match(s, i + 1)
+            and _ABBREVIATION_BEFORE_LOWERCASE.search(txt)
+        ):
+            # A line break in "The U.S.-based company" showed "The U.S" and "-based company". The
+            # mark after the stop is added here too: an apostrophe there opens no quotation.
+            txt += s[i : i + 2]
+            skip_until = i + 2
             continue
 
         if char in (":", "：") and previous_char.isdigit() and next_char.isdigit():
