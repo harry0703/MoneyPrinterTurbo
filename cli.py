@@ -829,6 +829,9 @@ Batch manifests:
     )
     args = parser.parse_args(argv)
 
+    if args.batch_file is not None and not args.batch_file.strip():
+        parser.error("--batch-file path cannot be empty")
+
     if (
         not args.batch_file
         and not args.video_subject.strip()
