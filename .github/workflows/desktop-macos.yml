@@ -18,11 +18,15 @@ jobs:
           rustup toolchain install stable --profile minimal
           cargo install tauri-cli --version "^2" --locked
       - name: Fetch standalone x86_64 ffprobe
-        # Maintainer: pin source + SHA-256 if preferred. evermeet.cx static
-        # Intel build; build-macos.sh verifies arch + standalone linkage.
+        # Pinned evermeet.cx static Intel build; build-macos.sh also
+        # verifies arch + standalone linkage before bundling.
+        env:
+          FFPROBE_VERSION: "9.1"
+          FFPROBE_SHA256: fe81b028c213d6387a5c6b315692b3ceddcd31eb6dae55bbcae257a862573918
         run: |
           mkdir -p "$RUNNER_TEMP/media-tools"
-          curl -fsSL https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip -o "$RUNNER_TEMP/ffprobe.zip"
+          curl -fsSL "https://evermeet.cx/ffmpeg/ffprobe-$FFPROBE_VERSION.zip" -o "$RUNNER_TEMP/ffprobe.zip"
+          echo "$FFPROBE_SHA256  $RUNNER_TEMP/ffprobe.zip" | shasum -a 256 -c -
           unzip -o "$RUNNER_TEMP/ffprobe.zip" -d "$RUNNER_TEMP/media-tools"
           chmod +x "$RUNNER_TEMP/media-tools/ffprobe"
           file "$RUNNER_TEMP/media-tools/ffprobe"
