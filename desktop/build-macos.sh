@@ -2,10 +2,15 @@
 set -eu
 
 cd "$(dirname "$0")/.."
-if [ "$(uname -s)" != Darwin ] || [ "$(uname -m)" != arm64 ]; then
-    echo "请在 Apple Silicon Mac 上构建。" >&2
+arch="$(uname -m)"
+if [ "$(uname -s)" != Darwin ]; then
+    echo "请在 macOS 上构建。" >&2
     exit 1
 fi
+case "$arch" in
+    arm64|x86_64) ;;
+    *) echo "不支持的 macOS 架构: $arch" >&2; exit 1 ;;
+esac
 
 case "${1:-}" in
     ""|--dmg) ;;
@@ -14,10 +19,10 @@ esac
 
 media_dir="${MPT_MEDIA_TOOLS_DIRECTORY:-}"
 if [ -z "$media_dir" ] || [ ! -x "$media_dir/ffprobe" ]; then
-    echo "请通过 MPT_MEDIA_TOOLS_DIRECTORY 提供 macOS arm64 的 ffprobe。" >&2
+    echo "请通过 MPT_MEDIA_TOOLS_DIRECTORY 提供 macOS $arch 的 ffprobe。" >&2
     exit 2
 fi
-lipo "$media_dir/ffprobe" -verify_arch arm64
+lipo "$media_dir/ffprobe" -verify_arch "$arch"
 # 拒绝依赖构建机 Homebrew 或其他外部动态库的二进制。
 probe_libraries="$(otool -L "$media_dir/ffprobe")"
 if printf '%s\n' "$probe_libraries" | awk 'NR > 1 && $1 !~ /^\/(usr\/lib|System\/Library)\// { invalid = 1 } END { exit !invalid }'; then
@@ -74,7 +79,7 @@ if [ "${1:-}" = --dmg ]; then
     trap 'rm -rf "$staging"' EXIT
     ditto "$app" "$staging/MoneyPrinterTurbo.app"
     ln -s /Applications "$staging/Applications"
-    dmg="$build_dir/MoneyPrinterTurbo-macos-arm64.dmg"
+    dmg="$build_dir/MoneyPrinterTurbo-macos-$arch.dmg"
     hdiutil create -ov -format UDZO -volname 'MoneyPrinterTurbo' -srcfolder "$staging" "$dmg"
     printf '%s\n' "$dmg"
 fi
