@@ -175,8 +175,11 @@ def test_end_of_the_narration(tmp_path, monkeypatch, commands, seconds, frame_co
 
 
 def test_many_clips_stay_on_the_frame_grid(tmp_path, monkeypatch, commands):
-    # 59 frames are 1.96666... seconds, which the concat demuxer rounds.
-    clip = _make_clip(tmp_path / "clip.mp4", 59)
+    # 59 frames are 1.96666... seconds. FFmpeg 4.4 reads 1.967 from the container;
+    # a longer sound track has the same effect in every version.
+    sound = _make_audio(tmp_path / "sound.wav", 1.98)
+    clip = str(tmp_path / "clip.mp4")
+    _ffmpeg("-i", _make_clip(tmp_path / "silent.mp4", 59), "-i", sound, "-c:v", "copy", "-c:a", "alac", clip)
     output = tmp_path / "combined.mp4"
     monkeypatch.setitem(video.config.app, "video_concat_stream_copy", True)
     video.concat_video_clips_with_ffmpeg([clip] * 150, str(output), 1, str(tmp_path))
@@ -185,7 +188,8 @@ def test_many_clips_stay_on_the_frame_grid(tmp_path, monkeypatch, commands):
         stream = container.streams.video[0]
         times = sorted(p.pts * p.time_base for p in container.demux(stream) if p.pts is not None)
         assert stream.average_rate == 30
-    assert [float(time * 30) for time in times] == list(range(150 * 59))
+    assert len(times) == 150 * 59
+    assert [i for i, time in enumerate(times) if time * 30 != i][:3] == []
 
 
 @pytest.mark.parametrize(

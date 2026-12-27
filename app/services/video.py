@@ -697,16 +697,21 @@ def _concat_clips_by_stream_copy(
                     )
                 clip_file = last_clip_file
                 frames = count_frames(clip_file)
-            parts.append(clip_file)
+            # Without its length FFmpeg takes that of the container, which can be
+            # longer than the frames and would move every later clip.
+            parts.append(
+                f"file '{_format_ffmpeg_concat_path(clip_file)}'\n"
+                f"duration {frames / fps:.6f}\n"
+            )
             frame_total += frames
             remaining -= frames
 
         list_file = create_temp_file(".txt")
         with open(list_file, "w", encoding="utf-8") as fp:
-            fp.writelines(f"file '{_format_ffmpeg_concat_path(part)}'\n" for part in parts)
-        # The concat demuxer rounds the length of every clip to a microsecond, which
-        # adds up over many clips. Put each frame back on the frame grid. libx264
-        # reorders at most two frames here, so decoding starts two frames earlier.
+            fp.writelines(parts)
+        # The microseconds lost in these lengths add up over many clips. Put each
+        # frame back on the frame grid. libx264 reorders at most two frames here,
+        # so decoding starts two frames earlier.
         frame_grid = (
             f"setts=pts=round(PTS*TB*{fps})/{fps}/TB:dts=(N-2)/{fps}/TB"
         )
@@ -721,7 +726,13 @@ def _concat_clips_by_stream_copy(
         if result.returncode != 0:
             raise RuntimeError((result.stderr or "").strip() or "ffmpeg concat failed")
         # FFmpeg can skip an unreadable clip and still report success.
-        if count_frames(output_file) != frame_total:
+        count_frames(output_file)
+        with av.open(output_file) as container:
+            times = sorted(
+                packet.pts * packet.time_base * fps
+                for packet in container.demux(video=0) if packet.pts is not None
+            )
+        if times != list(range(frame_total)):
             raise RuntimeError("the copied video does not match its clips")
     finally:
         delete_files(temp_files)
