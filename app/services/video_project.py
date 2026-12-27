@@ -278,7 +278,7 @@ class VideoProject:
         folder.mkdir(exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".asset-", dir=folder)
         try:
-            with path.open("rb") as source, os.fdopen(fd, "wb") as target:
+            with os.fdopen(fd, "wb") as target, path.open("rb") as source:
                 shutil.copyfileobj(source, target)
                 target.flush()
                 os.fsync(target.fileno())
