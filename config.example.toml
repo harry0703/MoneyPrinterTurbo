@@ -1147,8 +1147,9 @@ subtitle_provider = "edge"
 # video_codec = "libx264"
 
 # Join the processed clips by stream copy instead of encoding the whole video
-# again. Off by default. Only for libx264. Clips whose stream parameters differ
-# are re-encoded as before, and the log says so.
+# again. Off by default. Only for libx264 clips, and needs FFmpeg 4.4 or newer.
+# If the clips differ or the copy fails or times out, they are re-encoded as
+# before, with a time limit of its own, and the log says so.
 # video_concat_stream_copy = false
 
 # -----------------------------------------------------------------------------

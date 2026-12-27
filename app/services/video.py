@@ -651,12 +651,14 @@ def _concat_clips_by_stream_copy(
             stream = container.streams.video[0]
             codec = stream.codec_context
             # The extradata is the H.264 header: profile, level, size, sample
-            # aspect ratio, color tags and reference frames.
+            # aspect ratio and reference frames.
             parameters = (
-                codec.name, codec.extradata, codec.pix_fmt,
-                stream.average_rate, stream.time_base,
+                codec.name, codec.extradata, stream.time_base,
+                codec.pix_fmt, stream.average_rate, codec.color_range,
+                codec.color_primaries, codec.color_trc, codec.colorspace,
             )
-            expected = expected or (*parameters[:2], "yuv420p", fps, parameters[4])
+            # What the re-encode would write: limited range (1) BT.709 (1, 1, 1).
+            expected = expected or (*parameters[:3], "yuv420p", fps, 1, 1, 1, 1)
             if parameters != expected:
                 raise ValueError(f"stream parameters differ: {os.path.basename(path)}")
             return stream.frames
@@ -710,9 +712,9 @@ def _concat_clips_by_stream_copy(
         )
         result = _run_concat_with_heartbeat(
             [
-                utils.get_ffmpeg_binary(), "-nostdin", "-y", "-f", "concat", "-safe", "0",
-                "-i", list_file, "-map", "0:v:0", "-c", "copy", "-bsf:v", frame_grid,
-                output_file,
+                utils.get_ffmpeg_binary(), "-nostdin", "-y", "-loglevel", "error",
+                "-f", "concat", "-safe", "0", "-i", list_file,
+                "-map", "0:v:0", "-c", "copy", "-bsf:v", frame_grid, output_file,
             ],
             output_file,
         )

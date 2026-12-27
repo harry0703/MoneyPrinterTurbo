@@ -18,11 +18,11 @@ def _ffmpeg(*args):
     )
 
 
-def _make_clip(path, frames=30, rate=30, size="64x64", options=()):
+def _make_clip(path, frames=30, rate=30, size="64x64", options=(), filters=video._BT709_VIDEO_FILTER):
     # The picture changes in every frame, so a shifted or lost frame is visible.
     _ffmpeg(
         "-f", "lavfi", "-i", f"testsrc2=s={size}:r={rate},hue=H=n/3", "-frames:v", frames,
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", *options, path,
+        "-vf", filters, "-c:v", "libx264", "-pix_fmt", "yuv420p", *options, path,
     )
     return str(path)
 
@@ -61,6 +61,16 @@ def _largest_difference(frames, other_frames):
 def _audio_seconds(path):
     with av.open(str(path)) as container:
         return [float(s.duration * s.time_base) for s in container.streams.audio]
+
+
+@pytest.fixture(autouse=True)
+def ffmpeg_with_setts():
+    """An older FFmpeg from ffmpeg_path or IMAGEIO_FFMPEG_EXE always re-encodes."""
+    filters = subprocess.run(
+        [video.utils.get_ffmpeg_binary(), "-hide_banner", "-bsfs"], capture_output=True, text=True
+    ).stdout
+    if "setts" not in filters.split():
+        pytest.skip("stream copy needs FFmpeg 4.4 or newer")
 
 
 @pytest.fixture
@@ -185,8 +195,8 @@ def test_many_clips_stay_on_the_frame_grid(tmp_path, monkeypatch, commands):
         {"rate": 25},
         {"options": ("-profile:v", "baseline")},
         {"options": ("-video_track_timescale", "90000")},
-        {"options": ("-vf", "setsar=4/3")},
-        {"options": ("-vf", video._BT709_VIDEO_FILTER)},
+        {"filters": f"{video._BT709_VIDEO_FILTER},setsar=4/3"},
+        {"filters": "null"},
         {"options": ("-pix_fmt", "yuv444p")},
         {"options": ("-c:v", "libx265")},
     ],
@@ -203,13 +213,17 @@ def test_different_clips_are_reencoded(tmp_path, monkeypatch, commands, messages
     assert any("re-encoding: stream parameters differ: b.mp4" in m for m in messages)
 
 
-def test_failed_copy_is_reencoded(tmp_path, monkeypatch, commands, messages):
-    # FFmpeg skips a damaged clip in the list and reports success.
+@pytest.mark.parametrize("timed_out", [False, True])
+def test_failed_copy_is_reencoded(tmp_path, monkeypatch, commands, messages, timed_out):
     clips = [_make_clip(tmp_path / f"{name}.mp4") for name in "ab"]
     run = video._run_concat_with_heartbeat
 
-    def lose_a_clip(command, output_file):
+    def fail_to_copy(command, output_file):
+        if _is_copy(command) and timed_out:
+            commands.append(command)
+            raise TimeoutError("time limit")
         if _is_copy(command):
+            # FFmpeg can skip a damaged clip and still report success.
             manifest = command[command.index("-i") + 1]
             with open(manifest, encoding="utf-8") as fp:
                 first_line = fp.readline()
@@ -217,14 +231,26 @@ def test_failed_copy_is_reencoded(tmp_path, monkeypatch, commands, messages):
                 fp.write(first_line)
         return run(command, output_file)
 
-    monkeypatch.setattr(video, "_run_concat_with_heartbeat", lose_a_clip)
+    monkeypatch.setattr(video, "_run_concat_with_heartbeat", fail_to_copy)
     monkeypatch.setitem(video.config.app, "video_concat_stream_copy", True)
     output = tmp_path / "combined.mp4"
     video.concat_video_clips_with_ffmpeg(clips, str(output), 1, str(tmp_path))
     assert [_is_copy(command) for command in commands] == [True, False]
     assert _read(output)[1] == pytest.approx([i / 30 for i in range(60)])
-    assert any("does not match its clips" in m for m in messages)
+    reason = "time limit" if timed_out else "the copied video does not match its clips"
+    assert any(f"re-encoding: {reason}" in m for m in messages)
     assert sorted(p.name for p in tmp_path.iterdir()) == ["a.mp4", "b.mp4", "combined.mp4"]
+
+
+def test_clips_without_bt709_tags_are_reencoded(tmp_path, monkeypatch, commands, messages):
+    # The re-encode converts and tags them; a copy would leave them as they are.
+    clip = _make_clip(tmp_path / "a.mp4", filters="null")
+    output = tmp_path / "combined.mp4"
+    monkeypatch.setitem(video.config.app, "video_concat_stream_copy", True)
+    video.concat_video_clips_with_ffmpeg([clip, clip], str(output), 1, str(tmp_path))
+    assert [_is_copy(command) for command in commands] == [False]
+    assert _read(output)[0][-1] == (1, 1)
+    assert any("stream parameters differ: a.mp4" in m for m in messages)
 
 
 def test_hardware_encoders_are_not_copied(tmp_path, monkeypatch, commands, messages):
