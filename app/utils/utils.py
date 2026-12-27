@@ -746,7 +746,8 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
             num_match = re.match(
                 # A decimal comma, as in "0,5s", has one or two digits after it: "1,000 ms" is no decimal.
                 r"^([+-]?\d+(?:\.\d+|,\d{1,2})?)"
-                rf"\s*(s|sec|secs|second|seconds|ms|msec|msecs|millis|millisecond|milliseconds|秒|毫秒|{_LOCAL_SECOND_UNITS})?$",
+                rf"\s*(?:s|sec|secs|second|seconds|秒|{_LOCAL_SECOND_UNITS}|"
+                r"(?P<milliseconds>ms|msecs?|millis|milliseconds?|毫秒|ミリ秒|밀리초))?$",
                 raw_arg_str.translate(_PAUSE_ARGUMENT_WIDTH),
                 re.IGNORECASE,
             )
@@ -758,8 +759,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
                 continue
 
             val = float(num_match.group(1).replace(",", "."))
-            unit = (num_match.group(2) or "s").lower()
-            duration = val / 1000.0 if (unit.startswith("m") or "毫秒" in unit) else val
+            duration = val / 1000.0 if num_match.group("milliseconds") else val
 
         if duration <= 0:
             logger.warning(
