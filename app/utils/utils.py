@@ -745,7 +745,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
             raw_arg_str = raw_arg.strip()
             num_match = re.match(
                 # A decimal comma, as in "0,5s", has one or two digits after it: "1,000 ms" is no decimal.
-                r"^([+-]?\d+(?:\.\d+|,\d{1,2})?)"
+                r"^([+-]?(?:\d+(?:\.\d+|,\d{1,2})?|\.\d+))"
                 rf"\s*(?:s|sec|secs|second|seconds|秒|{_LOCAL_SECOND_UNITS}|"
                 r"(?P<milliseconds>ms|msecs?|millis|milliseconds?|毫秒|ミリ秒|밀리초))?$",
                 raw_arg_str.translate(_PAUSE_ARGUMENT_WIDTH),
