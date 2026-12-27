@@ -7,7 +7,10 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
-from app.services import hiapi_video, hotapi_video, imagineart_video, loopling_video, martllm_video, material_billing, modelflare_video, pixelrouter_video, yir_video
+from app.services import (
+    beatapi_video, hiapi_video, hotapi_video, imagineart_video, loopling_video, martllm_video,
+    material_billing, modelflare_video, pixelrouter_video, yir_video,
+)
 
 WEBUI = Path(__file__).resolve().parents[2] / "webui" / "Main.py"
 
@@ -30,6 +33,7 @@ def _widget_by_key(elements, key):
         ("martllm", martllm_video, "pixverse/pixverse-v6", 5),
         ("imagineart", imagineart_video, "kling-2.6-pro", 5),
         ("loopling", loopling_video, "seedance-2.6", 5),
+        ("beatapi", beatapi_video, "kling-v4-flash", 5),
     ],
 )
 def test_model_change_requires_fresh_confirmation(source, service, new_model, seconds):

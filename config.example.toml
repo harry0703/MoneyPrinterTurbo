@@ -94,7 +94,7 @@ tls_verify = true
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
 # "volcengine_seedance", "ofox", "modelflare", "hiapi", "hotapi", "metaso_minimax", "muapi", "useapi",
-# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "loomloom", "openai_image", "useapi_image",
+# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "loomloom", "openai_image", "useapi_image",
 # "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
@@ -370,6 +370,19 @@ loopling_api_key = ""
 # "pixverse-v7" or "happywan". 5 s, 720p: "seedance-2.6", "kling-4.0" or
 # "muse-video-2". 5 s, 1080p: "magi-2".
 loopling_video_model = "seedance-2.0-mini"
+
+# BeatAPI generates clips through one async task API (POST /v1/videos/tasks).
+# Create a key at https://beatapi.io/dashboard/apikeys (docs:
+# https://beatapi.io/docs/video-api, live pricing: https://beatapi.io/pricing).
+# When empty, BEATAPI_VIDEO_API_KEY, BEATAPI_API_KEY, and beatapi_api_key are
+# checked in order. Each clip is a paid task; the WebUI and CLI require explicit
+# charge confirmation before generation.
+beatapi_video_api_key = ""
+# "muse-video-2" (5 s, 720p, default), "happywan" (5 s, 480p),
+# "kling-v4-flash" (5 s, 720p) or "seedance-2.6-flash" (5 s, 720p).
+beatapi_video_model = "muse-video-2"
+beatapi_video_poll_interval = 8
+beatapi_video_run_timeout = 1800
 
 # Metaso proxies the MiniMax H3 V2 asynchronous video API. Register and obtain
 # an independent API key through https://metaso.cn/minimax-h3/?s=MPT. Its mk-*
@@ -826,7 +839,7 @@ atlara_model_name = ""
 
 # BeatAPI, a pay-as-you-go OpenAI-compatible API gateway (one key for GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok and more).
 # API key: https://beatapi.io/dashboard/apikeys
-# Text models and docs: https://docs.beatapi.io/text-api
+# Text models and docs: https://beatapi.io/docs/text-api
 # Optional base URLs: https://direct.beatapi.io/v1 (no 100s timeout) or https://api-asia.beatapi.io/v1 (Asia route)
 beatapi_api_key = ""
 beatapi_base_url = ""

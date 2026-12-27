@@ -8,7 +8,7 @@ import streamlit as st
 from app.config import config
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
-    hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loopling_video, material_billing,
+    beatapi_video, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loopling_video, material_billing,
     metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, useapi, voice, yir_video,
 )
 from app.utils import utils
@@ -98,6 +98,8 @@ def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
         return render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     if params.video_source == "martllm":
         return render_martllm_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
+    if params.video_source == "beatapi":
+        return render_beatapi_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     source = params.video_source
     settings = config.snapshot_config_with_pending(config.app)
     label = MATERIAL_CHARGE_LABELS[source]
@@ -450,6 +452,45 @@ def render_imagineart_charge_confirmation(params, *, tr):
         st.session_state["imagineart_charge_scope"] = scope
     st.warning(tr("ImagineArt Video Billing Notice"))
     st.checkbox(tr("Confirm ImagineArt Charge"), key="imagineart_confirm_charge")
+
+
+def render_beatapi_model_selector(*, tr):
+    configured = beatapi_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(beatapi_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported BeatAPI text-to-video model"))
+    key = "beatapi_video_model_select"
+    model = stable_selectbox(
+        tr("BeatAPI Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: beatapi_video.MODELS[value].label if value in beatapi_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "beatapi_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "beatapi_video_model", model)
+    profile = beatapi_video.MODELS.get(model, beatapi_video.MODELS[beatapi_video.DEFAULT_MODEL])
+    st.caption(tr("BeatAPI Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution or "—",
+        models_url=beatapi_video.MODELS_URL,
+    ))
+    return profile
+
+
+def render_beatapi_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
+    try:
+        settings = beatapi_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except beatapi_video.BeatAPIVideoError as exc:
+        st.session_state["beatapi_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get("beatapi_charge_scope") != scope:
+        st.session_state["beatapi_confirm_charge"] = False
+        st.session_state["beatapi_charge_scope"] = scope
+    st.warning(tr("BeatAPI Video Billing Notice"))
+    st.checkbox(tr("Confirm BeatAPI Charge"), key="beatapi_confirm_charge")
 
 
 def render_modelflare_model_selector(*, tr):

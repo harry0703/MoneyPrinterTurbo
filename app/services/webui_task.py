@@ -16,7 +16,7 @@ from app.providers.tts.registry import TTS_CONFIG_SECTIONS
 from app.services import state as sm
 from app.services import task as tm
 from app.services import (
-    aigei, codex_image, hiapi_video, hotapi_video, infistar_video, jalapeno_video,
+    aigei, beatapi_video, codex_image, hiapi_video, hotapi_video, infistar_video, jalapeno_video,
     imagineart_video, material_billing, modelflare_video, pixelrouter_video, martllm_video,
     useapi_audio_billing, volcengine_seedance, yir_video,
 )
@@ -68,6 +68,7 @@ def _submission_signature(
     martllm_charge_signature=None,
     imagineart_charge_signature=None,
     hotapi_video_settings=None,
+    beatapi_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -122,6 +123,8 @@ def _submission_signature(
         payload["martllm_charge_signature"] = martllm_charge_signature
     if imagineart_charge_signature is not None:
         payload["imagineart_charge_signature"] = imagineart_charge_signature
+    if beatapi_charge_signature is not None:
+        payload["beatapi_charge_signature"] = beatapi_charge_signature
     if preview and not preview.get("audio_digest"):
         # 旧调用方没有内容摘要时，不能仅凭同一时长推断两个文件相同。
         # 不在校验前读取任意路径；宁可保留不同文件的独立请求。
@@ -174,6 +177,7 @@ def _run_generation(
     martllm_charge_signature: str | None = None,
     imagineart_charge_signature: str | None = None,
     hotapi_video_settings: hotapi_video.VideoSettings | None = None,
+    beatapi_charge_signature: str | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -269,6 +273,14 @@ def _run_generation(
                         )
                 except imagineart_video.ImagineArtVideoError as exc:
                     return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if beatapi_charge_signature is not None:
+                try:
+                    if beatapi_charge_signature != beatapi_video.video_settings().charge_signature():
+                        raise beatapi_video.BeatAPIVideoError(
+                            "BeatAPI billing settings changed; confirm the charge again"
+                        )
+                except beatapi_video.BeatAPIVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
             return tm.start(
                 task_id=task_id,
                 params=params,
@@ -347,6 +359,7 @@ def submit_generation(
     martllm_charge_signature: str | None = None,
     imagineart_charge_signature: str | None = None,
     hotapi_video_settings: hotapi_video.VideoSettings | None = None,
+    beatapi_charge_signature: str | None = None,
 ) -> str:
     """
     登记并提交 WebUI 视频生成任务，调用后立即返回。
@@ -410,6 +423,7 @@ def submit_generation(
         martllm_charge_signature,
         imagineart_charge_signature,
         hotapi_video_settings=hotapi_video_settings,
+        beatapi_charge_signature=beatapi_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -452,6 +466,8 @@ def submit_generation(
                if martllm_charge_signature is not None else {}),
             **({"imagineart_charge_signature": imagineart_charge_signature}
                if imagineart_charge_signature is not None else {}),
+            **({"beatapi_charge_signature": beatapi_charge_signature}
+               if beatapi_charge_signature is not None else {}),
         )
     except Exception:
         with _submission_lock:
@@ -484,6 +500,7 @@ def _enqueue_generation(
     pixelrouter_charge_signature=None,
     martllm_charge_signature=None,
     imagineart_charge_signature=None,
+    beatapi_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -539,6 +556,8 @@ def _enqueue_generation(
                if martllm_charge_signature is not None else {}),
             **({"imagineart_charge_signature": imagineart_charge_signature}
                if imagineart_charge_signature is not None else {}),
+            **({"beatapi_charge_signature": beatapi_charge_signature}
+               if beatapi_charge_signature is not None else {}),
         )
     except Exception as exc:
         # 调度失败与流水线失败一样必须成为可查询状态，避免任务管理器永久显示

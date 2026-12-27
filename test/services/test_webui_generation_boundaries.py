@@ -22,6 +22,7 @@ def settings(monkeypatch):
         "JALAPENO_VIDEO_API_KEY", "INFISTAR_VIDEO_API_KEY", "HIAPI_VIDEO_API_KEY", "HOTAPI_VIDEO_API_KEY",
         "MODELFLARE_VIDEO_API_KEY", "VOLCENGINE_ARK_API_KEY", "METASO_MINIMAX_API_KEY",
         "MUAPI_API_KEY", "OFOX_API_KEY", "USEAPI_TOKEN", "LOOPLING_API_KEY",
+        "BEATAPI_VIDEO_API_KEY", "BEATAPI_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
     state = {}
@@ -182,6 +183,8 @@ def test_aigei_does_not_accept_consent_from_a_different_key(settings):
      "Confirm HotAPI Charge Required", "hotapi_charge_scope", "hotapi_video_settings"),
     ("modelflare", "modelflare_video_api_key", "Modelflare video requires an API key",
      "Confirm Modelflare Charge Required", "modelflare_charge_scope", "modelflare_charge_signature"),
+    ("beatapi", "beatapi_video_api_key", "BeatAPI video generation requires an API key",
+     "Confirm BeatAPI Charge Required", "beatapi_charge_scope", "beatapi_charge_signature"),
 ])
 def test_scoped_video_consent_does_not_carry_to_a_different_task_or_account(
     settings, source, key, missing, confirm, scope_key, handoff_key,
@@ -203,6 +206,9 @@ def test_scoped_video_consent_does_not_carry_to_a_different_task_or_account(
     elif source == "hiapi":
         parsed = admission.hiapi_video.video_settings(values)
         state[scope_key] = admission.hiapi_charge_scope(parsed, params)
+    elif source == "beatapi":
+        parsed = admission.beatapi_video.video_settings(values).charge_signature()
+        state[scope_key] = video_providers.material_charge_scope(parsed, params, "none", None)
     else:
         modelflare_settings = admission.modelflare_video.video_settings(values)
         parsed = modelflare_settings.charge_signature()
@@ -213,6 +219,42 @@ def test_scoped_video_consent_does_not_carry_to_a_different_task_or_account(
     _reject(params.model_copy(update={"video_clip_speed": 2.0}), confirm)
     values[key] = "test-B"
     _reject(params, confirm)
+
+
+@pytest.mark.parametrize(("change", "mode", "audio_id"), [
+    pytest.param({"video_script": "A boat crosses the open water. " * 30}, "tts", None, id="longer-script"),
+    pytest.param({"video_terms": "ocean"}, "tts", None, id="keywords-only"),
+    pytest.param({"voice_name": "en-US-GuyNeural"}, "tts", None, id="voice"),
+    pytest.param({"voice_rate": 1.5}, "tts", None, id="voice-rate"),
+    pytest.param({}, "none", None, id="voice-mode"),
+    pytest.param({}, "upload", "new-audio", id="uploaded-audio"),
+])
+def test_beatapi_requires_fresh_consent_after_input_change(settings, monkeypatch, change, mode, audio_id):
+    values, state = settings
+    values["beatapi_video_api_key"] = "synthetic-key"
+    params = _params("beatapi", video_script="A boat.", video_terms="boat",
+                     voice_name="en-US-JennyNeural", voice_rate=1.0)
+    monkeypatch.setattr(video_providers, "st", Mock(session_state=state))
+
+    def render(current_mode, file_id):
+        audio = SimpleNamespace(file_id=file_id) if file_id else None
+        video_providers.render_estimated_material_charge(params, current_mode, audio, tr=lambda key: key)
+
+    initial_mode, initial_id = ("upload", "old-audio") if audio_id else ("tts", None)
+    render(initial_mode, initial_id)
+    state["beatapi_confirm_charge"] = True
+    render(initial_mode, initial_id)
+    assert _admit(params, initial_mode, audio=bool(initial_id), audio_id=initial_id)["beatapi_charge_signature"]
+
+    params = params.model_copy(update=change)
+    required = "Confirm BeatAPI Charge Required"
+    _reject(params, required, mode, audio=bool(audio_id), audio_id=audio_id)
+    render(mode, audio_id)
+    assert not state["beatapi_confirm_charge"]
+    _reject(params, required, mode, audio=bool(audio_id), audio_id=audio_id)
+    state["beatapi_confirm_charge"] = True
+    render(mode, audio_id)
+    assert _admit(params, mode, audio=bool(audio_id), audio_id=audio_id)["beatapi_charge_signature"]
 
 
 def test_hiapi_unsupported_aspect_is_rejected_before_enqueue(settings):
