@@ -55,8 +55,8 @@ def test_login_model_selector_and_expiration_render_in_selected_language(locale)
     script = f"""
 import json
 from pathlib import Path
-from webui.codex_login import render_codex_login
-from webui.codex_models import render_codex_model_selector
+from webui.accounts.codex_login import render_codex_login
+from webui.accounts.codex_models import render_codex_model_selector
 tr = json.loads(Path({str(ROOT / f"webui/i18n/{locale}.json")!r}).read_text(encoding='utf-8'))['Translation'].__getitem__
 render_codex_model_selector('gpt-7-test', tr)
 render_codex_login(tr)

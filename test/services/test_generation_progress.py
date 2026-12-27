@@ -96,7 +96,8 @@ def test_progress_never_publishes_url_or_arbitrary_remote_status(isolated_jobs):
 @pytest.mark.parametrize("provider", ["jalapeno", "volcengine_seedance", "ofox", "muapi", "metaso_minimax", "infistar", "wavespeed", "useapi", "hiapi"])
 def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, monkeypatch, provider):
     """真实本地 HTTP 查询验证协议接入；与外部服务实测分开计数。"""
-    from app.services import volcengine_seedance, ofox, muapi, metaso_minimax, hiapi_video, infistar_video, material, useapi
+    from app.providers.material import wavespeed
+    from app.services import volcengine_seedance, ofox, muapi, metaso_minimax, hiapi_video, infistar_video, useapi
 
     states = ["pending" if provider == "ofox" else "queued", "in_progress" if provider == "ofox" else "processing" if provider == "muapi" else "running", None,
               "in_progress" if provider == "ofox" else "processing" if provider == "muapi" else "running",
@@ -158,8 +159,8 @@ def test_provider_pollers_publish_real_http_retry_and_completion(isolated_jobs, 
                 settings = hiapi_video.video_settings({"hiapi_video_api_key": "test-key"})
                 hiapi_video._wait("paid-123", f"{base}/paid-123", {}, settings)
             else:
-                monkeypatch.setattr(material, "WAVESPEED_API_BASE_URL", base)
-                material._wait_for_wavespeed_prediction(prediction_id="paid-123",headers={},api_key="test-key")
+                monkeypatch.setattr(wavespeed, "WAVESPEED_API_BASE_URL", base)
+                wavespeed._wait_for_wavespeed_prediction(prediction_id="paid-123",headers={},api_key="test-key")
     finally:
         server.shutdown()
         server.server_close()
@@ -331,35 +332,66 @@ def test_parallel_real_downloads_publish_activity_from_worker_threads(isolated_j
 
 def test_first_status_read_failure_still_registers_automatic_refresh():
     """真实 Streamlit 运行时必须在首次状态读取失败后仍登记定时 Fragment。"""
-    from pathlib import Path
-
-    entry = Path(__file__).resolve().parents[2]/"webui"/"Main.py"
-    script = f'''
-import ast
-from pathlib import Path
-from types import SimpleNamespace
+    script = """
+from unittest.mock import patch
 import streamlit as st
-from loguru import logger
-from app.models import const
 from streamlit.runtime.scriptrunner import get_script_run_ctx
-def unavailable(_task_id):
-    raise OSError("state store temporarily unavailable")
-sm = SimpleNamespace(state=SimpleNamespace(get_task=unavailable))
-webui_task = SimpleNamespace(TASK_LOG_REFRESH_INTERVAL_SECONDS=.5, is_generation_active=lambda _id: True)
-tr = lambda key: key
-_current_generation_task_id = lambda: "recovering"
-_normalize_task_state = lambda value: value
-_remove_active_generation_task = lambda _id: None
-_render_generation_task_snapshot = lambda *_args: st.info("running")
-nodes = [n for n in ast.parse(Path({str(entry)!r}).read_text()).body
-    if isinstance(n, ast.FunctionDef) and n.name in {{"_render_current_generation_task", "_render_running_generation_task"}}]
-exec(compile(ast.fix_missing_locations(ast.Module(body=nodes, type_ignores=[])), {str(entry)!r}, "exec"))
-_render_current_generation_task()
+from webui.features.generation import run_view
+
+st.session_state["current_generation_task_id"] = "recovering"
+with patch.object(run_view.sm.state, "get_task", side_effect=OSError("temporarily unavailable")):
+    run_view.render_current_generation_task(tr=lambda key: key, provider_labels=lambda: {})
 st.session_state["refresh_fragment_count"] = len(get_script_run_ctx().fragment_storage._fragments)
-'''
+"""
     app = AppTest.from_string(script, default_timeout=30).run()
     assert not app.exception
     assert app.session_state["refresh_fragment_count"] == 1
+    assert [warning.value for warning in app.warning] == ["Generation Status Unavailable"]
+    assert not app.get("progress")
+
+
+@pytest.mark.parametrize("change", ["missing", "switch"])
+def test_stale_generation_progress_requires_the_tracked_task(change):
+    script = """
+from unittest.mock import patch
+import streamlit as st
+from app.models import const
+from webui.features.generation import run_view
+
+mode = st.session_state["mode"]
+task_id = st.session_state["current_generation_task_id"]
+task = {
+    "task_id": task_id,
+    "state": const.TASK_STATE_PROCESSING,
+    "progress": 40,
+    "generation_activity": {"phase": "generating", "remote_id": "paid-123"},
+}
+with (
+    patch.object(run_view.sm.state, "get_task", return_value=task if mode == "ok" else None,
+                 side_effect=OSError("temporarily unavailable") if mode == "error" else None),
+    patch.object(run_view.webui_task, "is_generation_active", return_value=False),
+):
+    run_view.render_current_generation_task(tr=lambda key: key, provider_labels=lambda: {})
+"""
+    app = AppTest.from_string(script, default_timeout=30)
+    app.session_state["current_generation_task_id"] = "original-task"
+    app.session_state["mode"] = "ok"
+    app.run()
+    assert not app.exception
+    assert app.get("progress")
+
+    if change == "missing":
+        app.session_state["mode"] = "missing"
+        app.run()
+        assert [warning.value for warning in app.warning] == ["Generation Task Unavailable"]
+    else:
+        app.session_state["current_generation_task_id"] = "another-task"
+
+    app.session_state["mode"] = "error"
+    app.run()
+    assert not app.exception
+    assert [warning.value for warning in app.warning] == ["Generation Status Unavailable"]
+    assert not app.get("progress")
 
 
 def test_loomloom_new_client_request_id_does_not_bypass_active_job_deduplication(isolated_jobs):
@@ -394,13 +426,14 @@ def test_browser_refresh_recovers_busy_job_and_displays_current_phase(isolated_j
     with patch.object(config, "try_save_config", return_value=True):
         for _ in range(2):
             app = AppTest.from_file(str(entry), default_timeout=60)
+            app.session_state["ui_language"] = "en"
             app.query_params["generation_task"] = job
             app.run()
             assert not app.exception
             assert app.session_state["current_generation_task_id"] == job
             assert app.button(key="generate_video_button").disabled
-            assert any("06:" in c.value for c in app.caption)
-            assert any("paid-123" in c.value for c in app.caption)
+            assert any("06:" in item.proto.body for item in app.get("html"))
+            assert any("<code>paid-123</code>" in item.proto.body for item in app.get("html"))
         isolated_jobs.patch_task(job, generation_activity={"phase":"downloading", "downloaded_bytes":1048576})
         app.run()
         assert any("1.0 MB" in c.value for c in app.caption)
@@ -408,7 +441,8 @@ def test_browser_refresh_recovers_busy_job_and_displays_current_phase(isolated_j
             generation_activity={"phase":"downloading", "remote_id":"paid-123"})
         app.run()
         assert not app.button(key="generate_video_button").disabled
-        assert any("paid-123" in c.value for c in app.warning)
+        assert any("<code>paid-123</code>" in item.proto.body for item in app.get("html"))
+        assert any("duplicate charges" in c.value for c in app.warning)
 
 
 def test_persisted_processing_job_can_be_untracked_after_service_restart(isolated_jobs, tmp_path, monkeypatch):
@@ -434,3 +468,20 @@ def test_persisted_processing_job_can_be_untracked_after_service_restart(isolate
         assert "generation_task" not in app.query_params
     assert isolated_jobs.get_task(job)["state"] == const.TASK_STATE_PROCESSING
     assert isolated_jobs.get_task(job)["generation_activity"]["remote_id"] == "existing-paid-task"
+
+
+def test_remote_activity_keeps_pipeline_phase_across_submissions(isolated_jobs):
+    isolated_jobs.update_task("job")
+    with progress.task_scope("job"):
+        progress.stage("materials")
+        progress.submitting("ofox")
+        progress.remote("ofox", "paid-123", "running")
+        activity = isolated_jobs.get_task("job")["generation_activity"]
+        assert activity["pipeline_phase"] == "materials"
+        assert activity["phase"] == "generating"
+        progress.stage("rendering")
+        progress.submitting("music-provider")
+        activity = isolated_jobs.get_task("job")["generation_activity"]
+        assert activity["pipeline_phase"] == "rendering"
+        assert activity["phase"] == "submitting"
+        assert "remote_id" not in activity

@@ -923,12 +923,10 @@ def _post(
             )
             time.sleep(delay)
             continue
-        if 300 <= status_code < 400:
-            location = getattr(response, "headers", {}).get("Location", "")
+        if 300 <= status_code < 400 or status_code == 408:
             raise UseAPIUnconfirmedTaskError(
-                "useapi.net submission returned an unexpected redirect; the "
-                "generation state is unknown: "
-                f"HTTP {status_code}, location={_redact_secret(location, api_token)}"
+                "useapi.net submission state is unknown; request was not replayed: "
+                f"HTTP {status_code}"
             )
         return response
 

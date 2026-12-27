@@ -1,20 +1,16 @@
-import ast
 import io
-import os
 import tempfile
 import wave
 from pathlib import Path
 from unittest.mock import patch
-from uuid import uuid4
 
-from loguru import logger
 
 from app.models.schema import VideoParams
 from app.services import bgm as bgm_service
 from app.utils import utils
+from webui.features.generation import submission
 
 
-WEBUI_MAIN = Path(__file__).parents[2] / "webui" / "Main.py"
 
 
 class _StoppedUpload(Exception):
@@ -49,50 +45,18 @@ def _wav_bytes() -> bytes:
 
 
 def _run_webui_audio_block(uploaded_audio_file, task_dir, stage_dir):
-    """Execute the real generation handler's custom-audio upload branch."""
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    generation = next(
-        node for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name == "_render_generation_controls"
-    )
-    upload_branch = next(
-        node for node in ast.walk(generation)
-        if isinstance(node, ast.If)
-        and isinstance(node.test, ast.Name)
-        and node.test.id == "uploaded_audio_file"
-    )
-    helpers = [
-        node for node in tree.body
-        if isinstance(node, ast.FunctionDef)
-        and node.name in {"_build_uploaded_file_path", "_stage_task_audio"}
-    ]
-    body = ast.fix_missing_locations(
-        ast.Module(body=[*helpers, *upload_branch.body], type_ignores=[])
-    )
+    """Call the real upload staging path without starting a worker."""
     st = _FakeStreamlit()
     params = VideoParams(video_subject="Custom audio test")
-    namespace = {
-        "os": os,
-        "tempfile": tempfile,
-        "uuid4": uuid4,
-        "logger": logger,
-        "utils": utils,
-        "bgm_service": bgm_service,
-        "CUSTOM_AUDIO_EXTENSIONS": {".wav", ".mp3"},
-        "uploaded_audio_file": uploaded_audio_file,
-        "params": params,
-        "st": st,
-        "task_id": "task-1",
-        "_remove_active_generation_task": lambda task_id: None,
-        "tr": lambda value: value,
-    }
     with (
-        patch.object(utils, "task_dir", return_value=task_dir),
+        patch.object(utils, "task_dir", return_value=str(Path(task_dir).parent)),
         patch.object(bgm_service, "uploaded_bgm_dir", return_value=stage_dir),
+        patch.object(submission, "st", st),
+        patch.object(submission, "_remove_active_generation_task"),
+        patch.object(submission, "get_reusable_full_voice_preview", return_value=None),
     ):
         try:
-            exec(compile(body, str(WEBUI_MAIN), "exec"), namespace)
+            submission.stage_generation_uploads("task-1", params, [], uploaded_audio_file, None, "upload", tr=lambda value: value)
         except _StoppedUpload:
             pass
     return params, st
@@ -100,7 +64,7 @@ def _run_webui_audio_block(uploaded_audio_file, task_dir, stage_dir):
 
 def test_webui_rejects_corrupt_custom_audio_before_task_start():
     with tempfile.TemporaryDirectory() as temp_dir:
-        task_dir = Path(temp_dir, "task")
+        task_dir = Path(temp_dir, "task-1")
         stage_dir = Path(temp_dir, "bgm")
         task_dir.mkdir()
         stage_dir.mkdir()
@@ -116,7 +80,7 @@ def test_webui_rejects_corrupt_custom_audio_before_task_start():
 
 def test_webui_enforces_custom_audio_size_limit():
     with tempfile.TemporaryDirectory() as temp_dir:
-        task_dir = Path(temp_dir, "task")
+        task_dir = Path(temp_dir, "task-1")
         stage_dir = Path(temp_dir, "bgm")
         task_dir.mkdir()
         stage_dir.mkdir()
@@ -134,7 +98,7 @@ def test_webui_enforces_custom_audio_size_limit():
 def test_webui_keeps_valid_voiceover_in_the_current_task_directory():
     audio_data = _wav_bytes()
     with tempfile.TemporaryDirectory() as temp_dir:
-        task_dir = Path(temp_dir, "task")
+        task_dir = Path(temp_dir, "task-1")
         stage_dir = Path(temp_dir, "bgm")
         task_dir.mkdir()
         stage_dir.mkdir()
@@ -144,6 +108,6 @@ def test_webui_keeps_valid_voiceover_in_the_current_task_directory():
 
         assert st.errors == []
         saved_path = Path(params.custom_audio_file)
-        assert saved_path.parent == task_dir.resolve()
+        assert saved_path.parent.samefile(task_dir)
         assert saved_path.read_bytes() == audio_data
         assert list(stage_dir.iterdir()) == []

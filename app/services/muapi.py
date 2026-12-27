@@ -121,10 +121,12 @@ def _bounded_float(key: str, default: float, minimum: float, maximum: float) -> 
     return min(max(value, minimum), maximum)
 
 
-def _duration_bounds() -> tuple[int, int]:
+def _duration_bounds(settings=None) -> tuple[int, int]:
+    settings = config.app if settings is None else settings
+
     def read(key: str, default: int) -> int:
         try:
-            value = int(config.app.get(key, default))
+            value = int(settings.get(key, default))
         except (TypeError, ValueError, OverflowError):
             # TOML accepts `inf`; int(inf) raises OverflowError, which is not
             # a provider error and would abort the task with a traceback.
@@ -268,7 +270,7 @@ def generate_videos(
             "state is unknown: "
             f"HTTP {status_code}, location={_redact_secret(location, api_key)}"
         )
-    if status_code >= 500:
+    if status_code >= 500 or status_code == 408:
         raise MuAPIUnconfirmedTaskError(
             f"MuAPI submission failed with HTTP {status_code}; a paid task may "
             "already exist remotely"

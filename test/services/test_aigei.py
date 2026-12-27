@@ -275,6 +275,69 @@ def test_paid_batch_preserves_downloaded_sources_on_later_failure(
     }]
 
 
+def _buy_three_scenes_in_script_order(monkeypatch, tmp_path, unusable, failing=()):
+    """Two results per keyword; ``unusable`` ones are skipped before any charge."""
+    monkeypatch.setattr(material.utils, "task_dir", lambda _: str(tmp_path))
+    monkeypatch.setattr(config, "app", dict(
+        config.app, aigei_api_key="test-key", material_directory=str(tmp_path),
+        material_concurrency=1,
+    ))
+    task_artifacts.write_script_data("task", {"script": "Three scenes"})
+    monkeypatch.setattr(aigei, "search_videos", lambda term, *args, **kwargs: [
+        MaterialInfo(
+            provider="aigei", url=f"{term}-{n}", duration=5,
+            source_info={"asset_id": f"{term}-{n}"},
+        ) for n in (1, 2)
+    ])
+    bought = []
+
+    def save(item, directory, *, key, video_aspect, orientation):
+        if item.url in unusable:
+            return ""
+        if item.url in failing:
+            raise aigei.AigeiError("link_failed", "request-2")
+        bought.append(item.url)
+        return str(tmp_path / f"{item.url}.mp4")
+
+    monkeypatch.setattr(material, "_save_aigei_material", save)
+
+    def run():
+        return material.download_videos(
+            "task", ["city", "coffee", "sunrise"], source="aigei", audio_duration=15,
+            match_script_order=True, video_concat_mode=VideoConcatMode.sequential,
+        )
+
+    def recorded():
+        saved = json.loads((tmp_path / "script.json").read_text(encoding="utf-8"))
+        return [source["asset_id"] for source in saved["material_sources"]]
+
+    return run, bought, recorded
+
+
+def test_skipped_preview_is_replaced_in_its_own_slot_without_an_extra_charge(
+    monkeypatch, tmp_path,
+):
+    run, bought, recorded = _buy_three_scenes_in_script_order(
+        monkeypatch, tmp_path, unusable={"city-1"},
+    )
+    assert [Path(path).stem for path in run()] == ["city-2", "coffee-1", "sunrise-1"]
+    assert sorted(bought) == ["city-2", "coffee-1", "sunrise-1"]
+    assert recorded() == ["city-2", "coffee-1", "sunrise-1"]
+
+
+def test_failed_replacement_keeps_the_record_of_files_bought_before_it(
+    monkeypatch, tmp_path,
+):
+    run, bought, recorded = _buy_three_scenes_in_script_order(
+        monkeypatch, tmp_path, unusable={"city-1"}, failing={"city-2"},
+    )
+    with pytest.raises(aigei.AigeiError) as exc:
+        run()
+    assert exc.value.request_id == "request-2"
+    assert bought == ["coffee-1", "sunrise-1"]
+    assert recorded() == ["coffee-1", "sunrise-1"]
+
+
 def _download_in_process(directory, starting, settling, release):
     def link(file_id, key):
         settling.set()

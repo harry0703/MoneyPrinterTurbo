@@ -8,7 +8,8 @@ from unittest.mock import Mock
 from PIL import Image
 import pytest
 
-from app.services import codex_oauth, material
+from app.providers.material import image as image_provider
+from app.services import codex_oauth
 from scripts import accept_codex_image as acceptance
 
 
@@ -56,7 +57,7 @@ def fake_route(tmp_path, monkeypatch):
     png = tmp_path / "synthetic.png"
     Image.new("RGB", (32, 18), "gold").save(png)
     generate = Mock(return_value=[SimpleNamespace(url=str(png))])
-    monkeypatch.setattr(material, "generate_images_codex", generate)
+    monkeypatch.setattr(image_provider, "generate_images_codex", generate)
     render = Mock(
         side_effect=lambda path, motion: {
             "file": motion + ".mp4",
@@ -141,7 +142,7 @@ def test_http_failure_keeps_safe_diagnostics_without_retry_or_raw_message(
             "message": "SECRET_REMOTE_BODY",
         },
     ]
-    fake_route.generate.side_effect = material.CodexImageMaterialError(
+    fake_route.generate.side_effect = image_provider.CodexImageMaterialError(
         codex_oauth.CodexError("codex.oauth.http_error", status=400)
     )
     report = run(tmp_path)

@@ -111,6 +111,10 @@ _QUEUE_DISPATCH_RETRY_SECONDS = 5.0
 _WORKER_STOPPED_ERROR = "the worker process stopped before the task finished"
 
 
+class _QueuedTaskStartError(RuntimeError):
+    """The worker failed to start and its task is back in the queue."""
+
+
 class RedisTaskManager(TaskManager):
     def __init__(
         self,
@@ -188,7 +192,11 @@ class RedisTaskManager(TaskManager):
         an idle process does not leave old requests stuck in processing.
         """
         for _ in range(max(0, self.max_concurrent_tasks)):
-            self.check_queue()
+            try:
+                self.check_queue()
+            except _QueuedTaskStartError as exc:
+                logger.warning(f"deferring Redis queue recovery to the dispatcher: {exc}")
+                return
 
     def start_queue_dispatcher(self):
         """Keep persisted work moving after a process restart.
@@ -230,7 +238,7 @@ class RedisTaskManager(TaskManager):
                 self.fail_tasks_of_expired_slots()
                 self.check_queue()
                 delay = self._next_queue_dispatch_delay()
-            except redis.RedisError as exc:
+            except (redis.RedisError, _QueuedTaskStartError) as exc:
                 logger.error(f"Redis queue dispatcher failed: {exc}")
                 delay = _QUEUE_DISPATCH_RETRY_SECONDS
             self._dispatcher_stop.wait(delay)
@@ -333,12 +341,14 @@ class RedisTaskManager(TaskManager):
         self._dispatch_context.slot_token = token
         try:
             self.execute_task(func, *args, **kwargs)
-        except Exception:
+        except Exception as exc:
             with self.lock:
                 self.current_tasks -= 1
             self._release_slot(token)
             if restore_on_failure:
                 self.enqueue(task)
+                if isinstance(exc, RuntimeError):
+                    raise _QueuedTaskStartError(str(exc)) from exc
             raise
         finally:
             self._dispatch_context.slot_token = None

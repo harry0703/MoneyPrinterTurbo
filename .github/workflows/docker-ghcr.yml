@@ -25,6 +25,9 @@ env:
 
 jobs:
   publish:
+    # Forks and private development repositories must not publish to the
+    # canonical project's hard-coded GHCR destination.
+    if: github.repository == 'harry0703/MoneyPrinterTurbo'
     name: Build and publish
     runs-on: ubuntu-latest
     timeout-minutes: 90

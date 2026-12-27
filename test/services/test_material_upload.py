@@ -191,7 +191,7 @@ class TestMaterialUploadService(unittest.TestCase):
                         "renamed.png", io.BytesIO(_image_bytes("JPEG"))
                     )
                 with self.assertRaisesRegex(
-                    material_upload.MaterialUploadError, "valid JPEG, PNG, or BMP"
+                    material_upload.MaterialUploadError, "valid JPEG, PNG, BMP, or WebP"
                 ):
                     material_upload.save_material_upload(
                         "broken.jpg", io.BytesIO(b"not-an-image")
@@ -279,6 +279,9 @@ class TestMaterialUploadService(unittest.TestCase):
                 image_name = material_upload.save_material_upload(
                     "photo.bmp", io.BytesIO(_image_bytes("BMP"))
                 )
+                webp_name = material_upload.save_material_upload(
+                    "photo.webp", io.BytesIO(_image_bytes("WEBP"))
+                )
 
                 # The declared extension still has to match the real image format.
                 with self.assertRaisesRegex(
@@ -287,11 +290,18 @@ class TestMaterialUploadService(unittest.TestCase):
                     material_upload.save_material_upload(
                         "renamed.bmp", io.BytesIO(_image_bytes("PNG"))
                     )
+                with self.assertRaisesRegex(
+                    material_upload.MaterialUploadError, "does not match"
+                ):
+                    material_upload.save_material_upload(
+                        "renamed.webp", io.BytesIO(_image_bytes("PNG"))
+                    )
 
             self.assertTrue(video_name.endswith(".webm"))
             self.assertTrue(image_name.endswith(".bmp"))
+            self.assertTrue(webp_name.endswith(".webp"))
             validate_video.assert_called_once()
-            self.assertEqual(len(os.listdir(temp_dir)), 2)
+            self.assertEqual(len(os.listdir(temp_dir)), 3)
 
     def test_supported_extensions_cover_cli_accepted_formats(self):
         cli_accepted_formats = {

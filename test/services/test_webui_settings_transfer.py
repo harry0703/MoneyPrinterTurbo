@@ -1,113 +1,29 @@
-import ast
 import json
-from pathlib import Path
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
 from app.models.llm_provider import LLM_PROVIDER_REGISTRY, get_llm_provider
 from app.models.schema import VideoParams
-from app.services import bgm as bgm_service
-
-
-ROOT_DIR = Path(__file__).parent.parent.parent
-WEBUI_MAIN = ROOT_DIR / "webui" / "Main.py"
-SETTINGS_TRANSFER_HELPERS = {
-    "_is_credential_config_key",
-    "_is_backup_config_key",
-    "_credential_widget_state_keys",
-    "_apply_key_backup",
-    "_normalize_backup_value",
-    "_collect_key_backup",
-    "_count_backup_keys",
-    "_build_key_backup_payload",
-    "_load_transfer_payload",
-    "_parse_key_backup",
-    "_build_settings_preset_payload",
-    "_parse_settings_preset",
-}
-SETTINGS_TRANSFER_CONSTANTS = {
-    "MAX_SETTINGS_TRANSFER_BYTES",
-    "SETTINGS_PRESET_SCHEMA",
-    "SETTINGS_PRESET_VERSION",
-    "SETTINGS_PRESET_FILE_NAME",
-    "KEY_BACKUP_SCHEMA",
-    "KEY_BACKUP_VERSION",
-    "KEY_BACKUP_FILE_NAME",
-    "PRESET_EXCLUDED_PARAM_KEYS",
-    "CREDENTIAL_KEY_SUFFIXES",
-    "CREDENTIAL_COMPANION_KEYS",
-    "CREDENTIAL_WIDGET_STATE_ALIASES",
-    "NON_LLM_COMPANION_KEYS",
-    "KEY_BACKUP_EXCLUDED_SECTIONS",
-}
-
-
-class _FakeStreamlit:
-    """只提供 _apply_key_backup 需要的 session_state 字典。"""
-
-    def __init__(self):
-        self.session_state = {}
-
-
-RUNTIME_CONFIG_UPDATES = []
-
-
-def _record_runtime_config(section_name, key, value):
-    RUNTIME_CONFIG_UPDATES.append((section_name, key, value))
-
-
-def _load_settings_transfer_helpers():
-    """
-    从 WebUI 入口中隔离加载导出导入相关的纯函数。
-
-    与任务历史测试相同，直接导入 Main.py 会执行整套页面渲染。这里只编译目标
-    常量和函数，既验证真实实现，也不需要为测试拆出额外的生产模块。
-    """
-    tree = ast.parse(WEBUI_MAIN.read_text(encoding="utf-8"))
-    selected_nodes = []
-    for node in tree.body:
-        if isinstance(node, ast.Assign) and any(
-            isinstance(target, ast.Name) and target.id in SETTINGS_TRANSFER_CONSTANTS
-            for target in node.targets
-        ):
-            selected_nodes.append(node)
-        elif (
-            isinstance(node, ast.FunctionDef) and node.name in SETTINGS_TRANSFER_HELPERS
-        ):
-            selected_nodes.append(node)
-
-    namespace = {
-        "json": json,
-        "Path": Path,
-        "VideoParams": VideoParams,
-        "bgm_service": bgm_service,
-        "LLM_PROVIDER_REGISTRY": LLM_PROVIDER_REGISTRY,
-        # _apply_key_backup 写配置并清理控件状态，两者都由测试替身记录，
-        # 这样可以验证真实实现而不需要启动 Streamlit 会话。
-        "st": _FakeStreamlit(),
-        "_set_runtime_config": _record_runtime_config,
-    }
-    module = ast.fix_missing_locations(ast.Module(body=selected_nodes, type_ignores=[]))
-    exec(compile(module, str(WEBUI_MAIN), "exec"), namespace)
-    return namespace
-
-
-NAMESPACE = _load_settings_transfer_helpers()
-build_settings_preset_payload = NAMESPACE["_build_settings_preset_payload"]
-parse_settings_preset = NAMESPACE["_parse_settings_preset"]
-build_key_backup_payload = NAMESPACE["_build_key_backup_payload"]
-collect_key_backup = NAMESPACE["_collect_key_backup"]
-count_backup_keys = NAMESPACE["_count_backup_keys"]
-parse_key_backup = NAMESPACE["_parse_key_backup"]
-credential_widget_state_keys = NAMESPACE["_credential_widget_state_keys"]
-apply_key_backup = NAMESPACE["_apply_key_backup"]
-FAKE_STREAMLIT = NAMESPACE["st"]
-is_credential_config_key = NAMESPACE["_is_credential_config_key"]
-SETTINGS_PRESET_SCHEMA = NAMESPACE["SETTINGS_PRESET_SCHEMA"]
-SETTINGS_PRESET_VERSION = NAMESPACE["SETTINGS_PRESET_VERSION"]
-KEY_BACKUP_SCHEMA = NAMESPACE["KEY_BACKUP_SCHEMA"]
-KEY_BACKUP_VERSION = NAMESPACE["KEY_BACKUP_VERSION"]
-MAX_SETTINGS_TRANSFER_BYTES = NAMESPACE.get("MAX_SETTINGS_TRANSFER_BYTES", 2 * 1024 * 1024)
+from webui.settings import transfer
+from webui.settings.transfer import (
+    KEY_BACKUP_SCHEMA,
+    KEY_BACKUP_VERSION,
+    MAX_SETTINGS_TRANSFER_BYTES,
+    SETTINGS_PRESET_SCHEMA,
+    SETTINGS_PRESET_VERSION,
+    _apply_key_backup as apply_key_backup,
+    _build_key_backup_payload as build_key_backup_payload,
+    _build_settings_preset_payload as build_settings_preset_payload,
+    _collect_key_backup as collect_key_backup,
+    _count_backup_keys as count_backup_keys,
+    _credential_widget_state_keys as credential_widget_state_keys,
+    _is_credential_config_key as is_credential_config_key,
+    _parse_key_backup as parse_key_backup,
+    _parse_settings_preset as parse_settings_preset,
+)
 
 
 def _encode(payload):
@@ -315,7 +231,7 @@ def test_key_backup_carries_llm_provider_extra_fields_with_the_key():
 
 
 def test_key_backup_companion_keys_stay_in_sync_with_the_provider_registry():
-    companion_app_keys = set(NAMESPACE["CREDENTIAL_COMPANION_KEYS"]["app"])
+    companion_app_keys = set(transfer.CREDENTIAL_COMPANION_KEYS["app"])
     registry_extra_keys = {
         provider.config_key(field.config_suffix)
         for provider in LLM_PROVIDER_REGISTRY
@@ -420,10 +336,15 @@ def test_credential_widget_state_keys_cover_shared_input_aliases():
     )
 
 
-def test_apply_key_backup_writes_config_and_clears_every_widget_alias():
-    RUNTIME_CONFIG_UPDATES.clear()
-    FAKE_STREAMLIT.session_state.clear()
-    FAKE_STREAMLIT.session_state.update(
+def test_apply_key_backup_writes_config_and_clears_every_widget_alias(monkeypatch):
+    updates = []
+    fake_st = SimpleNamespace(session_state={})
+    monkeypatch.setattr(transfer, "st", fake_st)
+    monkeypatch.setattr(
+        transfer, "_set_runtime_config",
+        lambda section, key, value: updates.append((section, key, value)),
+    )
+    fake_st.session_state.update(
         {
             "gemini_api_key_input": "stale-gemini",
             "gemini_tts_api_key_input": "stale-gemini",
@@ -445,14 +366,14 @@ def test_apply_key_backup_writes_config_and_clears_every_widget_alias():
     )
 
     assert restored_count == 4
-    assert sorted(RUNTIME_CONFIG_UPDATES) == [
+    assert sorted(updates) == [
         ("app", "gemini_api_key", "new-gemini"),
         ("app", "loomloom_api_token", "new-loomloom"),
         ("azure", "speech_key", "new-azure"),
         ("azure", "speech_region", "westeurope"),
     ]
     # 每一个别名控件状态都必须消失，否则旧密钥会在下一次 rerun 写回配置。
-    assert FAKE_STREAMLIT.session_state == {"video_subject": "untouched"}
+    assert fake_st.session_state == {"video_subject": "untouched"}
 
 
 def test_credential_config_key_detection_covers_project_naming():
@@ -462,3 +383,58 @@ def test_credential_config_key_detection_covers_project_naming():
     assert is_credential_config_key("speech_key")
     assert not is_credential_config_key("openai_base_url")
     assert not is_credential_config_key("ffmpeg_path")
+
+@pytest.mark.parametrize("raw", [b"\xff", b'{"bad-json"', b"[]"])
+def test_invalid_preset_does_not_replace_draft_or_retry_the_same_upload(monkeypatch, raw):
+    state = {"settings_preset_payload": {"video_subject": "existing draft"}}
+    ui = Mock(session_state=state)
+    ui.expander.return_value = nullcontext()
+    ui.file_uploader.return_value = SimpleNamespace(file_id="invalid", getvalue=Mock(return_value=raw))
+    monkeypatch.setattr(transfer, "st", ui)
+    params = VideoParams(video_subject="new draft")
+
+    transfer._render_settings_transfer(params, tr=lambda key: key)
+    transfer._render_settings_transfer(params, tr=lambda key: key)
+
+    assert state == {
+        "settings_preset_payload": {"video_subject": "existing draft"},
+        "settings_preset_file_id": "invalid",
+    }
+    ui.file_uploader.return_value.getvalue.assert_called_once()
+    ui.error.assert_called_once_with("Settings Preset Import Failed")
+    ui.rerun.assert_not_called()
+
+
+@pytest.mark.parametrize("valid", [False, True])
+def test_backup_upload_saves_only_valid_credentials_once(monkeypatch, valid):
+    state = {}
+    ui = Mock(session_state=state)
+    raw = _encode({
+        "schema": KEY_BACKUP_SCHEMA, "version": KEY_BACKUP_VERSION,
+        "keys": {"app": {"openai_api_key": "test-credential" if valid else {"invalid": True},
+                         "video_language": "not-a-credential"}},
+    })
+    ui.file_uploader.return_value = SimpleNamespace(file_id="one-upload", getvalue=Mock(return_value=raw))
+    apply = Mock(return_value=1)
+    save = Mock()
+    monkeypatch.setattr(transfer, "st", ui)
+    monkeypatch.setattr(transfer, "runtime_config_sections", _sample_config_sections)
+    monkeypatch.setattr(transfer, "_apply_key_backup", apply)
+    monkeypatch.setattr(transfer, "_save_runtime_config", save)
+    def translate(key):
+        return key if key != "Keys Restored" else "Keys Restored: {count}"
+
+    transfer._render_key_backup_settings(nullcontext(), tr=translate)
+    assert state["key_backup_file_id"] == "one-upload"
+    assert state["key_backup_message"][0] == ("success" if valid else "error")
+    transfer._render_key_backup_settings(nullcontext(), tr=translate)
+
+    ui.file_uploader.return_value.getvalue.assert_called_once()
+    ui.rerun.assert_called_once_with(scope="app")
+    if valid:
+        apply.assert_called_once_with({"app": {"openai_api_key": "test-credential"}})
+        save.assert_called_once()
+    else:
+        apply.assert_not_called()
+        save.assert_not_called()
+        ui.error.assert_called_once_with("Key Restore Failed")

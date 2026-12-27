@@ -9,6 +9,7 @@ import os
 import pytest
 
 from app.config import config
+from app.providers.tts import self_hosted
 from app.services import voice
 
 
@@ -23,7 +24,7 @@ def live_config(monkeypatch):
 
 
 def test_live_voice_discovery(live_config):
-    options = voice.get_kokoro_voices(fallback=False)
+    options = self_hosted.get_kokoro_voices(fallback=False)
     assert "kokoro:af_heart" in options
     assert "kokoro:zf_xiaobei" in options
     assert all(option.startswith("kokoro:") and "{" not in option for option in options)

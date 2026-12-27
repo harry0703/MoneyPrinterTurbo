@@ -31,3 +31,5 @@ audioop-lts==0.2.2; python_version >= "3.13"
 litellm==1.103.1
 # Arabic-script subtitle shaping (HarfBuzz + FreeType wheels, no system libraries)
 khatt[video]==0.4.0
+# WebUI reads SFNT names using the same FreeType dependency as khatt.
+freetype-py==2.5.1

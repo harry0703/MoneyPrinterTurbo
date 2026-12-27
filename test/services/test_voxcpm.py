@@ -13,6 +13,7 @@ import pytest
 import requests
 
 from app.config import config
+from app.providers.tts import voxcpm
 from app.services import voice
 
 
@@ -66,7 +67,7 @@ def voxcpm_config(monkeypatch):
 
 
 def test_voice_helpers_and_dispatch():
-    assert voice.get_voxcpm_voices("default") == ["voxcpm:default"]
+    assert voxcpm.get_voxcpm_voices("default") == ["voxcpm:default"]
     assert voice.is_voxcpm_voice("voxcpm:default")
     assert not voice.is_voxcpm_voice("fish_audio:default")
     assert not voice.is_azure_v1_voice("voxcpm:default")
@@ -74,7 +75,7 @@ def test_voice_helpers_and_dispatch():
     sentinel = object()
     with pytest.MonkeyPatch.context() as monkeypatch:
         implementation = Mock(return_value=sentinel)
-        monkeypatch.setattr(voice, "voxcpm_tts", implementation)
+        monkeypatch.setattr(voxcpm, "voxcpm_tts", implementation)
         result = voice.tts("hello", "voxcpm:default", 1.2, "out.mp3", 0.8)
 
     assert result is sentinel
@@ -96,7 +97,7 @@ def test_voxcpm_tts_assembles_sse_wav_and_converts_to_mp3(
         close=Mock(),
     )
     post = Mock(return_value=response)
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
 
     captured = {}
 
@@ -106,12 +107,12 @@ def test_voxcpm_tts_assembles_sse_wav_and_converts_to_mp3(
         return _FakeSegment()
 
     monkeypatch.setattr("pydub.AudioSegment.from_file", from_file)
-    monkeypatch.setattr(voice, "AudioFileClip", Mock(return_value=SimpleNamespace(
+    monkeypatch.setattr(voxcpm, "AudioFileClip", Mock(return_value=SimpleNamespace(
         duration=1.6, close=lambda: None
     )))
 
     output = tmp_path / "voice.mp3"
-    maker = voice.voxcpm_tts("Hello VoxCPM.", "default", str(output))
+    maker = voxcpm.voxcpm_tts("Hello VoxCPM.", "default", str(output))
 
     assert maker is not None
     assert output.read_bytes() == b"encoded-mp3"
@@ -140,13 +141,13 @@ def test_voxcpm_tts_sends_identity_and_delivery_references_as_data_uris(
         close=lambda: None,
     )
     post = Mock(return_value=response)
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     reference_audio = _wav_bytes()
     prompt_audio = _wav_bytes()
     prompt_text = "准确的演绎示范逐字稿。"
 
     assert (
-        voice.voxcpm_tts(
+        voxcpm.voxcpm_tts(
             "Hello",
             "default",
             str(tmp_path / "voice.mp3"),
@@ -177,10 +178,10 @@ def test_voxcpm_tts_requires_prompt_audio_and_text_together(
     prompt_text,
 ):
     post = Mock()
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
 
     assert (
-        voice.voxcpm_tts(
+        voxcpm.voxcpm_tts(
             "Hello",
             "default",
             str(tmp_path / "voice.mp3"),
@@ -197,10 +198,10 @@ def test_voxcpm_tts_rejects_invalid_reference_audio_without_request(
     monkeypatch, tmp_path, voxcpm_config
 ):
     post = Mock()
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
 
     assert (
-        voice.voxcpm_tts(
+        voxcpm.voxcpm_tts(
             "Hello",
             "default",
             str(tmp_path / "voice.mp3"),
@@ -227,29 +228,29 @@ def test_prepare_voxcpm_reference_audio_bounds_conversion_and_cleans_temps(monke
             wav_file.writeframes(b"\x00\x00" * 160)
         return SimpleNamespace(returncode=0)
 
-    monkeypatch.setattr(voice.subprocess, "run", convert)
+    monkeypatch.setattr(voxcpm.subprocess, "run", convert)
 
-    normalized = voice.prepare_voxcpm_reference_audio(source_audio, ".mp3")
+    normalized = voxcpm.prepare_voxcpm_reference_audio(source_audio, ".mp3")
 
     assert normalized == _wav_bytes()
     assert all(not path.exists() for path in temporary_paths)
 
 
 def test_prepare_voxcpm_reference_audio_rejects_oversized_upload(monkeypatch):
-    monkeypatch.setattr(voice, "VOXCPM_REFERENCE_AUDIO_MAX_UPLOAD_BYTES", 2)
+    monkeypatch.setattr(voxcpm, "VOXCPM_REFERENCE_AUDIO_MAX_UPLOAD_BYTES", 2)
 
     with pytest.raises(ValueError, match="exceeds"):
-        voice.prepare_voxcpm_reference_audio(b"123", ".wav")
+        voxcpm.prepare_voxcpm_reference_audio(b"123", ".wav")
 
 
 def test_prepare_voxcpm_reference_audio_reports_conversion_timeout(monkeypatch):
     def timeout(*_args, **_kwargs):
         raise subprocess.TimeoutExpired("ffmpeg", 15)
 
-    monkeypatch.setattr(voice.subprocess, "run", timeout)
+    monkeypatch.setattr(voxcpm.subprocess, "run", timeout)
 
     with pytest.raises(ValueError, match="timed out"):
-        voice.prepare_voxcpm_reference_audio(b"audio", ".wav")
+        voxcpm.prepare_voxcpm_reference_audio(b"audio", ".wav")
 
 
 @pytest.mark.parametrize(
@@ -271,23 +272,23 @@ def test_voxcpm_tts_failure_never_overwrites_existing_audio(
         close=lambda: None,
     )
     post = Mock(return_value=response)
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     output = tmp_path / "existing.mp3"
     output.write_bytes(b"previous-audio")
 
-    assert voice.voxcpm_tts("Hello", "default", str(output)) is None
+    assert voxcpm.voxcpm_tts("Hello", "default", str(output)) is None
     assert output.read_bytes() == b"previous-audio"
     assert post.call_count == 1
 
 
 def test_voxcpm_requires_key_and_model_without_making_requests(monkeypatch, tmp_path):
     post = Mock()
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     monkeypatch.setattr(config, "voxcpm", {"api_key": "", "model_id": "model"})
-    assert voice.voxcpm_tts("Hello", "default", str(tmp_path / "voice.mp3")) is None
+    assert voxcpm.voxcpm_tts("Hello", "default", str(tmp_path / "voice.mp3")) is None
 
     monkeypatch.setattr(config, "voxcpm", {"api_key": "key", "model_id": ""})
-    assert voice.voxcpm_tts("Hello", "default", str(tmp_path / "voice.mp3")) is None
+    assert voxcpm.voxcpm_tts("Hello", "default", str(tmp_path / "voice.mp3")) is None
     post.assert_not_called()
 
 
@@ -300,13 +301,13 @@ def test_voxcpm_http_error_is_retried_and_preserves_output(
         close=lambda: None,
     )
     post = Mock(return_value=response)
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     sleep = Mock()
-    monkeypatch.setattr(voice.time, "sleep", sleep)
+    monkeypatch.setattr(voxcpm.time, "sleep", sleep)
     output = tmp_path / "existing.mp3"
     output.write_bytes(b"previous-audio")
 
-    assert voice.voxcpm_tts("Hello", "default", str(output)) is None
+    assert voxcpm.voxcpm_tts("Hello", "default", str(output)) is None
     assert output.read_bytes() == b"previous-audio"
     assert post.call_count == 3
     assert sleep.call_args_list == [((1.0,),), ((2.0,),)]
@@ -336,13 +337,13 @@ def test_voxcpm_does_not_repeat_speech_after_ambiguous_transport_failure(
         else None,
         return_value=response,
     )
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     sleep = Mock()
-    monkeypatch.setattr(voice.time, "sleep", sleep)
+    monkeypatch.setattr(voxcpm.time, "sleep", sleep)
     output = tmp_path / "existing.mp3"
     output.write_bytes(b"previous-audio")
 
-    assert voice.voxcpm_tts("Hello", "default", str(output)) is None
+    assert voxcpm.voxcpm_tts("Hello", "default", str(output)) is None
     assert output.read_bytes() == b"previous-audio"
     post.assert_called_once()
     sleep.assert_not_called()
@@ -354,11 +355,11 @@ def test_voxcpm_retries_before_connection_is_established(
     monkeypatch, tmp_path, voxcpm_config
 ):
     post = Mock(side_effect=requests.ConnectTimeout("could not connect"))
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     sleep = Mock()
-    monkeypatch.setattr(voice.time, "sleep", sleep)
+    monkeypatch.setattr(voxcpm.time, "sleep", sleep)
 
-    assert voice.voxcpm_tts("Hello", "default", str(tmp_path / "voice.mp3")) is None
+    assert voxcpm.voxcpm_tts("Hello", "default", str(tmp_path / "voice.mp3")) is None
     assert post.call_count == 3
     assert sleep.call_args_list == [((1.0,),), ((2.0,),)]
 
@@ -373,14 +374,14 @@ def test_voxcpm_auth_and_invalid_parameter_errors_fail_without_retry(
         close=lambda: None,
     )
     post = Mock(return_value=response)
-    monkeypatch.setattr(voice.requests, "post", post)
+    monkeypatch.setattr(requests, "post", post)
     sleep = Mock()
-    monkeypatch.setattr(voice.time, "sleep", sleep)
+    monkeypatch.setattr(voxcpm.time, "sleep", sleep)
 
     output = tmp_path / "existing.mp3"
     output.write_bytes(b"previous-audio")
 
-    assert voice.voxcpm_tts("Hello", "default", str(output)) is None
+    assert voxcpm.voxcpm_tts("Hello", "default", str(output)) is None
     assert output.read_bytes() == b"previous-audio"
     post.assert_called_once()
     sleep.assert_not_called()

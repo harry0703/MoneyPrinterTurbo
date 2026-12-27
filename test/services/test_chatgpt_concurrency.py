@@ -140,7 +140,7 @@ def test_slow_refresh_keeps_ui_recoverable_and_rotates_once(synthetic_store):
         )
         assert token_started.wait(10)
         ui = AppTest.from_string(
-            "from webui.chatgpt_login import render_chatgpt_login\n"
+            "from webui.accounts.chatgpt_login import render_chatgpt_login\n"
             "render_chatgpt_login(lambda key: key)",
             default_timeout=10,
         ).run()

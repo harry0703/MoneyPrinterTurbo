@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from app.services.voice import _write_validated_minimax_audio
+from app.providers.tts.minimax import _write_validated_minimax_audio
 
 
 pytestmark = pytest.mark.skipif(

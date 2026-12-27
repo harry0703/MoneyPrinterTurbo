@@ -12,7 +12,6 @@ import requests
 from loguru import logger
 
 from app.config import config
-from app.models.llm_provider import HIAPI_WEBUI_TRACKING_QUERY
 from app.models.schema import MaterialInfo, VideoAspect
 from app.services import generation_progress
 from app.services.video_task_download import download_content
@@ -20,7 +19,7 @@ from app.utils.request_logging import sanitize_payload, trace_http_call
 
 PROVIDER = "hiapi"
 TASKS_URL = "https://api.hiapi.sh/v1/tasks"
-MODELS_URL = f"https://hiapi.ai/en/models?type=video&{HIAPI_WEBUI_TRACKING_QUERY}&utm_content=video_models"
+MODELS_URL = "https://hiapi.ai/en/models?type=video&utm_source=webui&utm_medium=sponsor&utm_campaign=moneyprinterturbo&utm_content=video_models"
 DEFAULT_MODEL = "seedance-2.0-mini"
 _TASK_PROGRESS = {
     "queued": "queued",
