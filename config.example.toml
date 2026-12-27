@@ -914,6 +914,14 @@ ainestra_api_key = ""
 ainestra_base_url = ""
 ainestra_model_name = ""
 
+# Voight, a prepaid OpenAI-compatible API for open and commercial models (Qwen, GLM, Mistral, Muse Glimmer, gpt-oss and more).
+# API key: https://dashboard.voight.xyz/keys
+# Model list and prices: https://voight.xyz/models
+# Docs: https://docs.voight.xyz/gateway/quickstart
+voight_api_key = ""
+voight_base_url = ""
+voight_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

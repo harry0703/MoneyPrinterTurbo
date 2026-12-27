@@ -947,6 +947,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(ainestra.requires_api_key)
         self.assertEqual(ainestra.api_key_url, "https://ainestracloud.com/")
         self.assertEqual(ainestra.model_docs_url, "https://ainestracloud.com/models/")
+        voight = get_llm_provider("voight")
+        self.assertEqual(voight.default_model, "z-ai/glm-5.3-flash")
+        self.assertEqual(voight.default_base_url, "https://gateway.voight.xyz/v1")
+        self.assertEqual(voight.adapter, "openai_compatible")
+        self.assertTrue(voight.requires_api_key)
+        self.assertEqual(voight.api_key_url, "https://dashboard.voight.xyz/keys")
+        self.assertEqual(voight.model_docs_url, "https://voight.xyz/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1055,6 +1062,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "haryai",
                 "xindu",
                 "ainestra",
+                "voight",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
