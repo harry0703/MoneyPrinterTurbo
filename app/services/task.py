@@ -1281,7 +1281,8 @@ def generate_final_videos(
     # Matching preserves keyword order; batch allocation varies each keyword's candidates.
     if params.match_materials_to_script:
         video_concat_mode = VideoConcatMode.sequential
-    elif params.video_count == 1:
+    elif params.video_count == 1 or allocate_batch_materials:
+        # The allocator can rotate unused sources without shuffling a sequential batch.
         video_concat_mode = params.video_concat_mode
     else:
         video_concat_mode = VideoConcatMode.random
