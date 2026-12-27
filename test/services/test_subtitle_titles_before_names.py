@@ -10,8 +10,8 @@ from app.services import subtitle, voice
 from app.utils import utils
 
 
-@pytest.mark.parametrize("space", ["\u00a0", "\u202f"])
-def test_nonbreaking_spaces_keep_abbreviations_with_the_following_word(space):
+@pytest.mark.parametrize("space", ["\u00a0", "\u202f", "  ", "\t", " \u00a0"])
+def test_spacing_keeps_abbreviations_with_the_following_word(space):
     for line in (
         f"Dr.{space}Lee arrived",
         f"Red vs.{space}Blue",
@@ -22,6 +22,7 @@ def test_nonbreaking_spaces_keep_abbreviations_with_the_following_word(space):
     assert utils.split_string_by_punctuations(f"In the U.S.{space}We left.") == [
         "In the U.S", "We left"
     ]
+    assert utils.split_string_by_punctuations(f"Fig.{space}\n2 examples.") == ["Fig", "2 examples"]
     assert utils.split_string_by_punctuations("Dr.\nLee arrived.") == ["Dr", "Lee arrived"]
 
 
