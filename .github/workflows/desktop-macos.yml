@@ -1,0 +1,44 @@
+name: Desktop macOS (Intel)
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["desktop/**", "pyproject.toml", "uv.lock", ".github/workflows/desktop-macos.yml"]
+permissions:
+  contents: read
+jobs:
+  build-intel:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with: { enable-cache: true }
+      - name: Install Rust + Tauri CLI 2
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo install tauri-cli --version "^2" --locked
+      - name: Fetch standalone x86_64 ffprobe
+        # Maintainer: pin source + SHA-256 if preferred. evermeet.cx static
+        # Intel build; build-macos.sh verifies arch + standalone linkage.
+        run: |
+          mkdir -p "$RUNNER_TEMP/media-tools"
+          curl -fsSL https://evermeet.cx/ffmpeg/getrelease/ffprobe/zip -o "$RUNNER_TEMP/ffprobe.zip"
+          unzip -o "$RUNNER_TEMP/ffprobe.zip" -d "$RUNNER_TEMP/media-tools"
+          chmod +x "$RUNNER_TEMP/media-tools/ffprobe"
+          file "$RUNNER_TEMP/media-tools/ffprobe"
+      - name: Build app
+        env:
+          MPT_MEDIA_TOOLS_DIRECTORY: ${{ runner.temp }}/media-tools
+        run: sh desktop/build-macos.sh
+      - name: Smoke check + package
+        run: |
+          app=storage/desktop/target/release/bundle/macos/MoneyPrinterTurbo.app
+          file "$app/Contents/MacOS/MoneyPrinterTurbo"
+          "$app/Contents/Resources/tools/ffmpeg" -version | head -1
+          "$app/Contents/Resources/tools/ffprobe" -version | head -1
+          "$app/Contents/Resources/python/bin/python3.11" -c "import onnxruntime, cryptography, faster_whisper, av; print('imports ok')"
+          ditto -c -k --keepParent "$app" MoneyPrinterTurbo-Desktop-macos-x64.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MoneyPrinterTurbo-Desktop-macos-x64
+          path: MoneyPrinterTurbo-Desktop-macos-x64.zip
