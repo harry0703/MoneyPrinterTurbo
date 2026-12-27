@@ -1121,10 +1121,30 @@ def generate_video(
     cli_args: list[str],
 ) -> tuple[list[Path], Path, Path, Path]:
     """Run one traceable CLI task and return only its final video files."""
-    uv = shutil.which("uv")
-    if not uv:
-        raise SkillError("uv was not found; reopen the terminal or add uv to PATH")
-    run_checked([uv, "sync", "--frozen"], cwd=root)
+    try:
+        uv = shutil.which("uv")
+        if not uv:
+            raise SkillError("uv was not found; reopen the terminal or add uv to PATH")
+        run_checked([uv, "sync", "--frozen"], cwd=root)
+    except (OSError, SkillError):
+        # Background callers read the latest result even when setup fails
+        # before this run has a task ID or log. Keep uv diagnostics out of it.
+        try:
+            write_result_manifest(
+                root,
+                {
+                    "status": "failed",
+                    "subject": subject,
+                    "video_files": [],
+                    "error": "uv could not prepare the project dependencies",
+                },
+            )
+        except (OSError, UnicodeError):
+            print(
+                "Could not update latest-result.json. Ignore any previous result.",
+                file=sys.stderr,
+            )
+        raise
 
     task_id = str(uuid.uuid4())
     task_dir = runtime_root(root) / "storage" / "tasks" / task_id
