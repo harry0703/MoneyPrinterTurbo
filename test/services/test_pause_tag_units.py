@@ -4,6 +4,18 @@ from app.utils import utils
 
 
 class TestPauseTagUnits(unittest.TestCase):
+    def test_local_milliseconds_use_the_same_scale_as_ms(self):
+        for tag in ("[ポーズ500ミリ秒]", "（一時停止：５００ミリ秒）", "[일시중지: 500밀리초]", "[停顿: 500毫秒]"):
+            with self.subTest(tag=tag):
+                self.assertEqual(
+                    utils.parse_script_with_pauses(f"A{tag}B"),
+                    [("speech", "A"), ("pause", 0.5), ("speech", "B")],
+                )
+
+    def test_local_milliseconds_use_the_existing_pause_limits(self):
+        self.assertEqual(utils.parse_script_with_pauses("[ポーズ: 1ミリ秒]"), [("pause", 0.1)])
+        self.assertEqual(utils.parse_script_with_pauses("[정지: 0밀리초]"), [])
+
     def test_fullwidth_pause_arguments_preserve_surrounding_text(self):
         for tag, seconds in (
             ("（停顿：１．５秒）", 1.5),
