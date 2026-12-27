@@ -363,8 +363,8 @@ _LIST_ITEM_NUMBER = re.compile(
 _LEADING_DECIMAL_DOT = re.compile(
     r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥])\.(?=\d)"
 )
-# Keep the scheme, port and query together. Leave sentence punctuation to the splitter.
-_WEB_ADDRESS = re.compile(r"https?://[\w./:?#%&=+~@-]+", re.IGNORECASE)
+# Commas and semicolons can be part of a path or query. Only trim trailing punctuation.
+_WEB_ADDRESS = re.compile(r"https?://[\w./:?#%&=+~@,;-]+", re.IGNORECASE)
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -488,7 +488,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             continue
 
         if char in "hH" and (address := _WEB_ADDRESS.match(s, i)):
-            url = address.group().rstrip(".:?")
+            url = address.group().rstrip(".:?,;")
             txt += url
             skip_until = i + len(url)
             continue
