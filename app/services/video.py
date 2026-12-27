@@ -624,6 +624,107 @@ def _run_concat_with_heartbeat(command: list[str], output_file: str):
         stop_event.set()
 
 
+def _concat_clips_by_stream_copy(
+    clip_files: List[str],
+    output_file: str,
+    output_dir: str,
+    max_duration: float | None,
+) -> None:
+    """
+    Join the processed clips without encoding them again, or raise.
+
+    Clips after the end of the narration are left out. A copied H.264 stream
+    cannot end at any frame, so the clip in which the narration ends is written
+    once more, with the encoder settings of the other clips.
+    """
+    if _get_effective_video_codec() != _DEFAULT_VIDEO_CODEC:
+        raise ValueError(f"only {_DEFAULT_VIDEO_CODEC} clips are copied")
+    # Imported here like in _use_decoded_frame_rate: without PyAV, re-encode.
+    import av
+
+    expected = None
+
+    def count_frames(path: str) -> int:
+        """Return the number of frames, or raise if a copy cannot join the clip."""
+        nonlocal expected
+        with av.open(path) as container:
+            stream = container.streams.video[0]
+            codec = stream.codec_context
+            # The extradata is the H.264 header: profile, level, size, sample
+            # aspect ratio, color tags and reference frames.
+            parameters = (
+                codec.name, codec.extradata, codec.pix_fmt,
+                stream.average_rate, stream.time_base,
+            )
+            expected = expected or (*parameters[:2], "yuv420p", fps, parameters[4])
+            if parameters != expected:
+                raise ValueError(f"stream parameters differ: {os.path.basename(path)}")
+            return stream.frames
+
+    remaining = math.inf
+    if max_duration is not None and max_duration > 0:
+        # The number of frames that "-t" keeps when the clips are re-encoded.
+        remaining = math.ceil(round(max_duration, 3) * fps - 1e-6)
+    parts = []
+    frame_total = 0
+    temp_files = []
+
+    def create_temp_file(suffix: str) -> str:
+        descriptor, path = tempfile.mkstemp(
+            prefix="stream-copy-", suffix=suffix, dir=output_dir or "."
+        )
+        os.close(descriptor)
+        temp_files.append(path)
+        return path
+
+    try:
+        for clip_file in clip_files:
+            if remaining <= 0:
+                break
+            frames = count_frames(clip_file)
+            if frames > remaining:
+                last_clip_file = create_temp_file(".mp4")
+                with _open_video_clip_quietly(clip_file) as clip:
+                    _write_videofile_with_codec_fallback(
+                        # Half a frame more, as MoviePy rounds the count down.
+                        clip.subclipped(0, (remaining + 0.5) / fps),
+                        last_clip_file,
+                        codec=_DEFAULT_VIDEO_CODEC,
+                        logger=None,
+                        fps=fps,
+                    )
+                clip_file = last_clip_file
+                frames = count_frames(clip_file)
+            parts.append(clip_file)
+            frame_total += frames
+            remaining -= frames
+
+        list_file = create_temp_file(".txt")
+        with open(list_file, "w", encoding="utf-8") as fp:
+            fp.writelines(f"file '{_format_ffmpeg_concat_path(part)}'\n" for part in parts)
+        # The concat demuxer rounds the length of every clip to a microsecond, which
+        # adds up over many clips. Put each frame back on the frame grid. libx264
+        # reorders at most two frames here, so decoding starts two frames earlier.
+        frame_grid = (
+            f"setts=pts=round(PTS*TB*{fps})/{fps}/TB:dts=(N-2)/{fps}/TB"
+        )
+        result = _run_concat_with_heartbeat(
+            [
+                utils.get_ffmpeg_binary(), "-nostdin", "-y", "-f", "concat", "-safe", "0",
+                "-i", list_file, "-map", "0:v:0", "-c", "copy", "-bsf:v", frame_grid,
+                output_file,
+            ],
+            output_file,
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or "").strip() or "ffmpeg concat failed")
+        # FFmpeg can skip an unreadable clip and still report success.
+        if count_frames(output_file) != frame_total:
+            raise RuntimeError("the copied video does not match its clips")
+    finally:
+        delete_files(temp_files)
+
+
 def concat_video_clips_with_ffmpeg(
     clip_files: List[str],
     output_file: str,
@@ -694,6 +795,17 @@ def concat_video_clips_with_ffmpeg(
             dir=os.path.dirname(os.path.abspath(output_file)),
         )
         os.close(descriptor)
+        if config.app.get("video_concat_stream_copy", False):
+            try:
+                _concat_clips_by_stream_copy(
+                    clip_files, staged_output, output_dir, max_duration
+                )
+            except Exception as exc:
+                logger.warning(f"stream copy concat not possible, re-encoding: {exc}")
+            else:
+                logger.info("concatenated clips by stream copy")
+                os.replace(staged_output, output_file)
+                return _DEFAULT_VIDEO_CODEC
         effective_codec = _get_effective_video_codec()
         try:
             result_codec = run_concat(effective_codec)
