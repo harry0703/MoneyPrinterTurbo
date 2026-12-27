@@ -792,7 +792,7 @@ def _normalize_hashtags(raw, count: int) -> List[str]:
         tag = "".join(characters)
         if not tag:
             continue
-        key = tag.lower()
+        key = unicodedata.normalize("NFC", tag.lower())
         if key in seen:
             continue
         seen.add(key)
