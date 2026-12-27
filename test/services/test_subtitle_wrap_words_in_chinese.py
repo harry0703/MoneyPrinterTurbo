@@ -122,3 +122,53 @@ def test_wrap_still_fills_lines_of_chinese_text():
     wrapped, _ = wrap_text(text, MAX_WIDTH, font=FONT_PATH, fontsize=60)
 
     assert wrapped.splitlines() == [text[:16], text[16:]]
+
+
+@pytest.mark.parametrize(
+    "text, lines",
+    [
+        (
+            "AI 正在改变我们的生活方式和工作方式以及学习方式",
+            ["AI 正在改变我们的生活方式和工作", "方式以及学习方式"],
+        ),
+        (
+            "很多人不知道 Python 其实诞生于一九八九年的圣诞节假期期间",
+            ["很多人不知道 Python 其实诞生于一", "九八九年的圣诞节假期期间"],
+        ),
+        (
+            "人工知能は 私たちの生活を大きく変えつつあると言われています",
+            ["人工知能は 私たちの生活を大きく", "変えつつあると言われています"],
+        ),
+    ],
+)
+def test_wrap_starts_long_chinese_or_japanese_text_on_the_current_line(text, lines):
+    # The text after the space is wider than a line and is split anyway, so a
+    # short word before it must not be left alone on a line.
+    wrapped, height = wrap_text(text, MAX_WIDTH, font=FONT_PATH, fontsize=60)
+
+    assert wrapped.splitlines() == lines
+    assert all(_width(line, 60) <= MAX_WIDTH for line in lines)
+    ascent, descent = ImageFont.truetype(FONT_PATH, 60).getmetrics()
+    assert height == len(lines) * (ascent + descent)
+
+
+@pytest.mark.parametrize(
+    "text, first_line",
+    [
+        # Chinese text that fits a line of its own is not split.
+        ("今天我们来聊一聊人工智能 它正在改变我们的世界", "今天我们来聊一聊人工智能"),
+        # The English word after the space does not fit the line and stays whole.
+        (
+            "我每天早上都会去公司楼下 Starbucks买一杯拿铁咖啡再开始一天的工作",
+            "我每天早上都会去公司楼下",
+        ),
+        # A long word without Chinese characters still starts a line.
+        ("他说 Supercalifragilisticexpialidocious-extraordinarily", "他说"),
+    ],
+)
+def test_wrap_still_ends_the_line_at_the_space(text, first_line):
+    wrapped, _ = wrap_text(text, MAX_WIDTH, font=FONT_PATH, fontsize=60)
+
+    lines = wrapped.splitlines()
+    assert lines[0] == first_line
+    assert "".join(lines[1:]) == text.removeprefix(f"{first_line} ")

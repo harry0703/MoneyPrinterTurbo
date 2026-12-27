@@ -35,7 +35,9 @@ from app.services import (
     generation_progress,
     infistar_video,
     hiapi_video,
+    hotapi_video,
     jalapeno_video,
+    loopling_video,
     material_cache,
     material_upload,
     metaso_minimax,
@@ -47,8 +49,11 @@ from app.services import (
     video,
     video_orientation,
     imagineart_video,
+    beatapi_video,
+    studiorouter_video,
     yir_video,
     pixelrouter_video,
+    martllm_video,
     volcengine_seedance,
 )
 from app.services.material_billing import coverage_reached
@@ -559,6 +564,13 @@ def _download_videos_openai_image_on_demand(
                     raise image.CodexImageMaterialError(
                         codex_image.CodexImageError("codex.image.render_failed")
                     )
+                if provider == "clipcloud_image":
+                    creation_id = item.source_info["asset_id"]
+                    raise image.ClipCloudImageMaterialError(
+                        "ClipCloud image was made but could not be rendered locally: "
+                        f"id={creation_id}",
+                        task_id=creation_id,
+                    )
                 raise image.OpenAIImagePaidResultError(
                     "generated image could not be rendered locally"
                 )
@@ -1043,6 +1055,7 @@ def download_videos(
     jalapeno_video_endpoint: volcengine_seedance.SeedanceEndpoint | None = None,
     codex_image_context=None,
     hiapi_video_settings: hiapi_video.VideoSettings | None = None,
+    hotapi_video_settings: hotapi_video.VideoSettings | None = None,
 ) -> List[str]:
     """
     搜索并下载覆盖配音时长所需的素材，返回本地文件路径。
@@ -1112,6 +1125,23 @@ def download_videos(
             error_type=infistar_video.InfistarVideoError, label="Infistar",
             clip_speed=clip_speed,
         )
+    if source == "hotapi":
+        settings = hotapi_video_settings or hotapi_video.video_settings()
+        prompts = [hotapi_video.prepare_prompt(settings.model, term) for term in search_terms]
+        # 同一任务重跑时复用每段的幂等键，重复出现的关键词也能分别生成。
+        clip_indices = iter(range(len(prompts)))
+
+        def generate_hotapi_clip(**kwargs):
+            return hotapi_video.generate_video(
+                settings=settings, request_id=f"{task_id}:{next(clip_indices)}", **kwargs,
+            )
+
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=generate_hotapi_clip, error_type=hotapi_video.HotAPIVideoError,
+            label="HotAPI", clip_speed=clip_speed,
+        )
     if source == "hiapi":
         settings = hiapi_video_settings or hiapi_video.video_settings()
         # 本地可发现的参数错误要在第一段付费提交之前处理。
@@ -1151,6 +1181,16 @@ def download_videos(
             error_type=pixelrouter_video.PixelRouterVideoError, label="Pixel Router",
             clip_speed=clip_speed,
         )
+    if source == "martllm":
+        # 本地可发现的提示词错误要在第一段付费提交之前处理。
+        prompts = [martllm_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(martllm_video.generate_video, settings=martllm_video.video_settings()),
+            error_type=martllm_video.MartLLMVideoError, label="MartLLM",
+            clip_speed=clip_speed,
+        )
     if source == "imagineart":
         # 本地可发现的提示词错误要在第一段付费提交之前处理。
         prompts = [imagineart_video.prepare_prompt(term) for term in search_terms]
@@ -1161,6 +1201,39 @@ def download_videos(
                 imagineart_video.generate_video, settings=imagineart_video.video_settings()
             ),
             error_type=imagineart_video.ImagineArtVideoError, label="ImagineArt",
+            clip_speed=clip_speed,
+        )
+    if source == "loopling":
+        # A prompt that fails the local check must fail before the first paid clip.
+        prompts = [loopling_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(loopling_video.generate_video, settings=loopling_video.video_settings()),
+            error_type=loopling_video.LooplingVideoError, label="loopling",
+            clip_speed=clip_speed,
+        )
+    if source == "beatapi":
+        # 本地可发现的配置与提示词错误要在第一段付费提交之前处理。
+        settings = beatapi_video.video_settings()
+        prompts = [beatapi_video.prepare_prompt(settings.model, term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(beatapi_video.generate_video, settings=settings),
+            error_type=beatapi_video.BeatAPIVideoError, label="BeatAPI",
+            clip_speed=clip_speed,
+        )
+    if source == "studiorouter":
+        # 本地可发现的提示词错误要在第一段付费提交之前处理。
+        prompts = [studiorouter_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(
+                studiorouter_video.generate_video, settings=studiorouter_video.video_settings()
+            ),
+            error_type=studiorouter_video.StudioRouterVideoError, label="Studio Router",
             clip_speed=clip_speed,
         )
     # These generators already share exactly the same task-level contract.
@@ -1196,7 +1269,7 @@ def download_videos(
             source=source,
             endpoint_snapshot=jalapeno_video_endpoint,
         )
-    if source in {"openai_image", "codex_image", "useapi_image"}:
+    if source in {"openai_image", "codex_image", "useapi_image", "clipcloud_image"}:
         # 与 WaveSpeed 相同的按需付费语义：文生图按张计费，逐段生成、凑够
         # 所需时长立即停止。生成结果是一次性的本地图片文件，也不参与 24
         # 小时搜索缓存——缓存会让不同任务反复拿到同一张图。
@@ -1210,6 +1283,12 @@ def download_videos(
         elif source == "useapi_image":
             image_options = {
                 "image_generator": image.generate_images_useapi,
+                "provider": source,
+            }
+        elif source == "clipcloud_image":
+            image.log_clipcloud_price(video_aspect)
+            image_options = {
+                "image_generator": image.generate_images_clipcloud,
                 "provider": source,
             }
         return _download_videos_openai_image_on_demand(
@@ -2202,7 +2281,9 @@ def _download_videos_by_script_order(
             attempts = next_candidates(failed_positions)
 
         # 按关键词位置还原顺序，补下载的素材留在原关键词的位置上。
-        for _, (search_term, item, saved_video_path) in sorted(saved_materials.items()):
+        for group_position, (search_term, item, saved_video_path) in sorted(
+            saved_materials.items()
+        ):
             try:
                 source_info = (
                     item.source_info if isinstance(item.source_info, dict) else {}
@@ -2215,8 +2296,11 @@ def _download_videos_by_script_order(
                     logger.info(f"video saved: {saved_video_path}")
                     video_paths.append(saved_video_path)
                     try:
+                        # The search term alone cannot tell apart two places where
+                        # the script returns to the same topic.
                         material_sources.append(
                             _material_source_record(item, saved_video_path)
+                            | {"keyword_position": group_position}
                         )
                     except Exception as source_error:
                         logger.warning(

@@ -9,7 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from pathlib import Path
 from threading import Barrier
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from pydantic import ValidationError
 
@@ -33,6 +33,7 @@ from app.providers.llm.transport import (
     sanitize_error_message,
 )
 from app.services import llm
+from app.utils import utils
 
 RUN_INTEGRATION_TESTS = os.environ.get("MPT_RUN_INTEGRATION_TESTS", "").lower() in {
     "1",
@@ -65,6 +66,13 @@ class TestScriptPromptOptions(unittest.TestCase):
         )
 
         self.assertEqual(result, "测试成功")
+
+    def test_normalize_text_response_preserves_text_around_spaced_think_close(self):
+        result = _normalize_text_response(
+            "First paragraph.\n\n<think>draft</think >Second paragraph.",
+            "ollama",
+        )
+        self.assertEqual(result, "First paragraph.\n\nSecond paragraph.")
 
     def test_normalize_text_response_rejects_think_only_response(self):
         """
@@ -257,6 +265,39 @@ class TestScriptPromptOptions(unittest.TestCase):
         self.assertNotIn(")", result)
         self.assertIn("A beautiful day at the", result)
         self.assertIn("10% of your income", result)
+
+    def test_generate_script_keeps_the_pause_tags_a_prompt_asks_for(self):
+        """Edge TTS turns tags such as [pause: 2s] into silence, so they must survive."""
+        response = "[Scene: Beach] Welcome. [pause: 2s] Let's begin (softly). (pause: 1s)"
+        prompts = (
+            {"video_script_prompt": "Put [pause: 2s] after the greeting."},
+            {"custom_system_prompt": "Write narration with tags like [silence: 1s]."},
+        )
+        for prompt in prompts:
+            with (
+                self.subTest(prompt=prompt),
+                patch.object(llm, "_generate_response", return_value=response),
+            ):
+                result = llm.generate_script("Tea", **prompt)
+
+            self.assertEqual(
+                utils.parse_script_with_pauses(result),
+                [
+                    ("speech", "Welcome."),
+                    ("pause", 2.0),
+                    ("speech", "Let's begin ."),
+                    ("pause", 1.0),
+                ],
+            )
+
+    def test_generate_script_removes_pause_tags_no_prompt_asks_for(self):
+        """A model can also write "[pause]" as a stage direction of its own."""
+        with patch.object(
+            llm, "_generate_response", return_value="Welcome. [pause] Let's begin."
+        ):
+            result = llm.generate_script("Tea", video_script_prompt="Keep it calm.")
+
+        self.assertEqual(result, "Welcome.  Let's begin.")
 
     def test_generate_terms_can_request_script_ordered_keywords(self):
         """
@@ -826,6 +867,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(beatapi.requires_api_key)
         self.assertEqual(beatapi.api_key_url, "https://beatapi.io/dashboard/apikeys")
         self.assertEqual(beatapi.model_docs_url, "https://docs.beatapi.io/text-api")
+        droprouter = get_llm_provider("droprouter")
+        self.assertEqual(droprouter.default_model, "gemini-3-5-flash-lite")
+        self.assertEqual(droprouter.default_base_url, "https://droprouter.com/v1")
+        self.assertEqual(droprouter.adapter, "openai_compatible")
+        self.assertTrue(droprouter.requires_api_key)
+        self.assertEqual(droprouter.api_key_url, "https://droprouter.com/")
+        self.assertEqual(droprouter.model_docs_url, "https://droprouter.com/models")
         sidehop = get_llm_provider("sidehop")
         self.assertEqual(sidehop.default_model, "glm-5.3")
         self.assertEqual(sidehop.default_base_url, "https://api.sidehop.com/v1")
@@ -854,12 +902,58 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(bullmodel.requires_api_key)
         self.assertEqual(bullmodel.api_key_url, "https://www.bullmodel.com/console/")
         self.assertEqual(bullmodel.model_docs_url, "https://www.bullmodel.com/models")
+        scenepond = get_llm_provider("scenepond")
+        self.assertEqual(scenepond.default_model, "deepseek-flash")
+        self.assertEqual(scenepond.default_base_url, "https://open.scenepond.ai/v1")
+        self.assertEqual(scenepond.adapter, "openai_compatible")
+        self.assertTrue(scenepond.requires_api_key)
+        self.assertEqual(scenepond.api_key_url, "https://open.scenepond.ai/keys")
+        self.assertEqual(scenepond.model_docs_url, "https://open.scenepond.ai/models")
+        haryai = get_llm_provider("haryai")
+        self.assertEqual(haryai.default_model, "deepseek-flash")
+        self.assertEqual(haryai.default_base_url, "https://api.haryai.com/v1")
+        self.assertEqual(haryai.adapter, "openai_compatible")
+        self.assertTrue(haryai.requires_api_key)
+        self.assertEqual(
+            haryai.api_key_url,
+            "https://haryai.com/signup?utm_source=moneyprinterturbo",
+        )
+        self.assertEqual(
+            haryai.model_docs_url,
+            "https://haryai.com/pricing?utm_source=moneyprinterturbo",
+        )
         rapid_mlx = get_llm_provider("rapid_mlx")
         self.assertEqual(rapid_mlx.default_model, "")
         self.assertEqual(rapid_mlx.default_base_url, "http://127.0.0.1:8000/v1")
         self.assertEqual(rapid_mlx.adapter, "openai_compatible")
         self.assertFalse(rapid_mlx.requires_api_key)
         self.assertTrue(rapid_mlx.requires_model_name)
+        dory2_metal = get_llm_provider("dory2_metal")
+        self.assertEqual(dory2_metal.default_model, "dory2-4b")
+        self.assertEqual(dory2_metal.default_base_url, "http://127.0.0.1:8427/v1")
+        self.assertEqual(dory2_metal.adapter, "openai_compatible")
+        self.assertFalse(dory2_metal.requires_api_key)
+        xindu = get_llm_provider("xindu")
+        self.assertEqual(xindu.default_model, "gpt-5.4-mini")
+        self.assertEqual(xindu.default_base_url, "https://xindu.xyz/v1")
+        self.assertEqual(xindu.adapter, "openai_compatible")
+        self.assertTrue(xindu.requires_api_key)
+        self.assertEqual(xindu.api_key_url, "https://xindu.xyz")
+        self.assertEqual(xindu.model_docs_url, "https://xindu.xyz")
+        ainestra = get_llm_provider("ainestra")
+        self.assertEqual(ainestra.default_model, "deepseek-v4-pro")
+        self.assertEqual(ainestra.default_base_url, "https://api.ainestracloud.com/v1")
+        self.assertEqual(ainestra.adapter, "openai_compatible")
+        self.assertTrue(ainestra.requires_api_key)
+        self.assertEqual(ainestra.api_key_url, "https://ainestracloud.com/")
+        self.assertEqual(ainestra.model_docs_url, "https://ainestracloud.com/models/")
+        voight = get_llm_provider("voight")
+        self.assertEqual(voight.default_model, "z-ai/glm-5.3-flash")
+        self.assertEqual(voight.default_base_url, "https://gateway.voight.xyz/v1")
+        self.assertEqual(voight.adapter, "openai_compatible")
+        self.assertTrue(voight.requires_api_key)
+        self.assertEqual(voight.api_key_url, "https://dashboard.voight.xyz/keys")
+        self.assertEqual(voight.model_docs_url, "https://voight.xyz/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -893,7 +987,7 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertIn(DEFAULT_LLM_PROVIDER_ID, LLM_PROVIDERS)
 
     def test_provider_registry_preserves_product_group_order(self):
-        """下拉顺序按推荐、原厂、聚合平台、本地部署和其它服务排列。"""
+        """下拉顺序按推荐、常用 API、聚合平台、本地部署和其它服务排列。"""
         self.assertEqual(
             [provider.provider_id for provider in LLM_PROVIDER_REGISTRY],
             [
@@ -905,24 +999,25 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "anthropic",
                 "gemini",
                 "shengsuanyun",
+                "volcengine",
+                "apimart",
+                "modelgo",
+                "modelflare",
+                "jalapeno",
+                "hiapi",
+                "hotapi",
+                "88api",
+                "a6api",
                 "muse_spark",
                 "deepseek",
                 "qwen",
                 "azure",
-                "volcengine",
                 "grok",
                 "minimax",
                 "mimo",
-                "hiapi",
-                "88api",
-                "a6api",
                 "apixo",
                 "apinebula",
-                "jalapeno",
-                "modelflare",
-                "modelgo",
                 "infistar",
-                "apimart",
                 "cloudflare",
                 "modelscope",
                 "aihubmix",
@@ -958,13 +1053,20 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "atlara",
                 "hopscotch",
                 "beatapi",
+                "droprouter",
                 "sidehop",
                 "gutsverse",
                 "aigrow",
                 "bullmodel",
+                "scenepond",
+                "haryai",
+                "xindu",
+                "ainestra",
+                "voight",
                 "anubis_router",
                 "ollama",
                 "rapid_mlx",
+                "dory2_metal",
                 "claude_code",
                 "oneapi",
                 "litellm",
@@ -1639,6 +1741,245 @@ class TestLiteLLMProvider(unittest.TestCase):
         )
         self.assertEqual(result, "hello\ngutsverse")
 
+    def test_scenepond_requires_its_own_api_key(self):
+        """Scenepond 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "scenepond",
+                "scenepond_api_key": "",
+                "scenepond_base_url": "",
+                "scenepond_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_scenepond_uses_default_base_url_and_model_id(self):
+        """Scenepond 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "scenepond",
+                "scenepond_api_key": "scenepond-test-key",
+                "scenepond_base_url": "",
+                "scenepond_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nscenepond")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="scenepond-test-key",
+            base_url="https://open.scenepond.ai/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nscenepond")
+
+    def test_ainestra_requires_its_own_api_key(self):
+        """Ainestra Cloud 缺少 Key 时直接报错，不得回退到 OpenAI 配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "ainestra",
+                "ainestra_api_key": "",
+                "ainestra_base_url": "",
+                "ainestra_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_ainestra_uses_default_base_url_and_model_id(self):
+        """Ainestra Cloud 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "ainestra",
+                "ainestra_api_key": "ainestra-test-key",
+                "ainestra_base_url": "",
+                "ainestra_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nainestra")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="ainestra-test-key",
+            base_url="https://api.ainestracloud.com/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-v4-pro",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nainestra")
+
+    def test_ainestra_preserves_route_slug_model_id(self):
+        """Ainestra Cloud 多分组 <route_slug>/<model> 模型 ID 原样透传给官方网关。"""
+        config.app.update(
+            {
+                "llm_provider": "ainestra",
+                "ainestra_api_key": "ainestra-test-key",
+                "ainestra_base_url": "",
+                "ainestra_model_name": "claude-max/claude-sonnet-5-6",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nslug")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Write script")
+
+        openai_client.assert_called_once_with(
+            api_key="ainestra-test-key",
+            base_url="https://api.ainestracloud.com/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "claude-max/claude-sonnet-5-6",
+                "messages": [{"role": "user", "content": "Write script"}],
+            },
+        )
+        self.assertEqual(result, "hello\nslug")
+
+    def test_haryai_requires_its_own_api_key(self):
+        """HaryAI 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "haryai",
+                "haryai_api_key": "",
+                "haryai_base_url": "",
+                "haryai_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_haryai_uses_default_base_url_and_model_id(self):
+        """HaryAI 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "haryai",
+                "haryai_api_key": "haryai-test-key",
+                "haryai_base_url": "",
+                "haryai_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nharyai")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="haryai-test-key",
+            base_url="https://api.haryai.com/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nharyai")
+
     def test_rapid_mlx_uses_local_default_without_api_key(self):
         """Rapid-MLX 默认连接本机服务，无需 Key，也不得改用 OpenAI 的配置或环境变量中的 Key。"""
         config.app.update(
@@ -1701,6 +2042,49 @@ class TestLiteLLMProvider(unittest.TestCase):
 
         openai_client.assert_not_called()
         self.assertIn("model_name is not set", result)
+
+    def test_dory2_metal_uses_local_defaults_without_api_key(self):
+        """dory2-metal 默认连接本机服务和默认模型，无需 Key，也不得改用 OpenAI 的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "dory2_metal",
+                "dory2_metal_api_key": "",
+                "dory2_metal_base_url": "",
+                "dory2_metal_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+        create = MagicMock(
+            return_value=types.SimpleNamespace(
+                choices=[
+                    types.SimpleNamespace(
+                        message=types.SimpleNamespace(content="hello")
+                    )
+                ]
+            )
+        )
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=types.SimpleNamespace(create=create))
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="",
+            base_url="http://127.0.0.1:8427/v1",
+        )
+        create.assert_called_once_with(
+            model="dory2-4b",
+            messages=[{"role": "user", "content": "Say hello"}],
+        )
+        self.assertEqual(result, "hello")
 
     def test_infer_requires_its_own_api_key(self):
         """Infer 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""

@@ -209,6 +209,33 @@ class TestSubtitleService(unittest.TestCase):
             ],
         )
 
+    def test_create_preserves_timing_after_quoted_sentence_endings(self):
+        words = [
+            SimpleNamespace(start=0.0, end=0.4, word='“Ready?”'),
+            SimpleNamespace(start=0.6, end=1.0, word=' 「出発！」'),
+            SimpleNamespace(start=1.2, end=1.5, word=' (Wait.)'),
+            SimpleNamespace(start=1.7, end=1.9, word=' "3.14"'),
+            SimpleNamespace(start=1.9, end=2.2, word=' works.'),
+        ]
+        fake_model = SimpleNamespace(
+            transcribe=lambda *_args, **_kwargs: (
+                [SimpleNamespace(start=0.0, end=2.2, words=words)],
+                SimpleNamespace(language="en", language_probability=0.99),
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output = Path(tmp_dir) / "quotes.srt"
+            with patch.object(subtitle, "model", fake_model), patch.object(
+                subtitle, "WhisperModel", object()
+            ):
+                subtitle.create("audio.mp3", str(output))
+            self.assertEqual(subtitle.file_to_subtitles(str(output)), [
+                (1, "00:00:00,000 --> 00:00:00,400", '“Ready?”'),
+                (2, "00:00:00,600 --> 00:00:01,000", '「出発！」'),
+                (3, "00:00:01,200 --> 00:00:01,500", '(Wait.)'),
+                (4, "00:00:01,700 --> 00:00:02,200", '"3.14" works'),
+            ])
+
     def test_create_removes_only_trailing_sentence_punctuation(self):
         words = [
             SimpleNamespace(start=0.0, end=0.3, word="3.14?!"),
@@ -507,6 +534,49 @@ class TestSubtitleService(unittest.TestCase):
                 [
                     (1, "00:00:00,000 --> 00:00:01,000", "Hello"),
                     (2, "00:00:01,000 --> 00:00:02,200", "World"),
+                ],
+            )
+
+    def test_correct_keeps_original_when_split_would_empty_one_cue(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            for script, text in (
+                ("Hello. World.", "Hello world"),
+                ("Good morning. Hi.", "Good morning Hi"),
+            ):
+                with self.subTest(script=script):
+                    original = f"1\n00:00:01,000 --> 00:00:01,001\n{text}\n\n"
+                    path.write_text(original, encoding="utf-8")
+                    subtitle.correct(str(path), script)
+                    self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_correct_can_split_a_two_millisecond_cue(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text("1\n00:00:01,000 --> 00:00:01,002\nHello world\n\n", encoding="utf-8")
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, "00:00:01,000 --> 00:00:01,001", "Hello"),
+                    (2, "00:00:01,001 --> 00:00:01,002", "World"),
+                ],
+            )
+
+    def test_correct_preserves_position_fields_on_both_parts_of_a_split_cue(self):
+        position = " X1:40 X2:240 Y1:20 Y2:60"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text(
+                f"1\n00:00:00,000 --> 00:00:02,200{position}\nHello world\n\n",
+                encoding="utf-8",
+            )
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, f"00:00:00,000 --> 00:00:01,000{position}", "Hello"),
+                    (2, f"00:00:01,000 --> 00:00:02,200{position}", "World"),
                 ],
             )
 

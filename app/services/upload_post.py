@@ -13,6 +13,7 @@ from loguru import logger
 
 from app.utils.request_logging import trace_http_call
 from app.config import config
+from app.utils import utils
 
 
 _UPLOAD_STATUS_POLL_INTERVAL_SECONDS = 10
@@ -225,7 +226,7 @@ class UploadPostService:
                 data = [
                     ('user', self.username),
                     ('request_id', client_request_id),
-                    ('title', title[:2200]),
+                    ('title', utils.cut_at_word(title, 2200)),
                     ('privacy_level', privacy_level),
                 ]
 
@@ -245,7 +246,7 @@ class UploadPostService:
 
                 if youtube_extra and has_youtube:
                     if "youtube_title" in youtube_extra:
-                        data.append(('youtube_title', youtube_extra["youtube_title"][:100]))
+                        data.append(('youtube_title', utils.cut_at_word(youtube_extra["youtube_title"], 100)))
                     if "youtube_description" in youtube_extra:
                         data.append(('youtube_description', youtube_extra["youtube_description"]))
                     for tag in youtube_extra.get("tags", []):

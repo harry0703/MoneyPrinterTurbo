@@ -114,12 +114,17 @@ MPT_OFOX_API_KEY
 MPT_METASO_MINIMAX_API_KEY
 MPT_MUAPI_API_KEY
 MPT_USEAPI_TOKEN
+MPT_CLIPCLOUD_API_KEY
 MPT_INFISTAR_VIDEO_API_KEY
 MPT_MODELFLARE_VIDEO_API_KEY
 MPT_HIAPI_VIDEO_API_KEY
+MPT_HOTAPI_VIDEO_API_KEY
 MPT_JALAPENO_VIDEO_API_KEY
 MPT_YIR_API_KEY
 MPT_IMAGINEART_API_KEY
+MPT_LOOPLING_API_KEY
+MPT_STUDIOROUTER_API_KEY
+MPT_BEATAPI_VIDEO_API_KEY
 ```
 
 When `SEEDANCE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
@@ -131,6 +136,12 @@ Pixel Router can charge for multiple generated clips to cover one voiceover.
 Wait for explicit approval before adding `--confirm-pixelrouter-charge`.
 Use `pixelrouter_api_key` in the local configuration or `PIXELROUTER_API_KEY`
 in the environment. Keep the key out of chat and command arguments.
+
+When `MARTLLM_CHARGE_CONFIRMATION_REQUIRED` is present, explain that MartLLM
+can charge for multiple generated clips to cover one voiceover, each at most
+`martllm_video_max_usd`. Wait for explicit approval before adding
+`--confirm-martllm-charge`. Use `martllm_api_key` in the local configuration or
+`MARTLLM_API_KEY` in the environment. Keep the key out of chat and command arguments.
 
 When `WAVESPEED_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated WaveSpeed clip is billed per request by WaveSpeed. Only after the user
@@ -182,6 +193,12 @@ TemPolor uses tracks of the TemPolor plan, so mention that before choosing them 
 `--video-music-prompt` longer than the chosen service and model accepts (512 to
 2000 characters) is refused before anything is requested.
 
+When `CLIPCLOUD_CHARGE_CONFIRMATION_REQUIRED` is present, explain that
+`clipcloud_image` makes one ClipCloud image per segment, and that by default
+the key's paid balance is used before its 25 free images a day. Only after the
+user explicitly confirms, rerun with `--confirm-clipcloud-charge`; never add
+this flag silently.
+
 When `INFISTAR_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Infistar clip creates a paid task. Only after the user explicitly
 confirms, rerun with `--confirm-infistar-charge`; never add this flag silently.
@@ -195,6 +212,10 @@ For `--video-source hiapi`, use `--confirm-hiapi-charge` once the user confirms
 the generation charges. The video key falls back to `HIAPI_VIDEO_API_KEY` and
 then to the configured HiAPI LLM key. [HiAPI video models](https://hiapi.ai/en/models?type=video)
 
+For `--video-source hotapi`, use `--confirm-hotapi-charge` once the user confirms
+the generation charges. The video key falls back to `HOTAPI_VIDEO_API_KEY` and
+then to the configured HotAPI LLM key. [HotAPI video models](https://hotapi.ai/en/pricing)
+
 When `YIR_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each Yir clip
 creates a paid job. Use `--confirm-yir-charge` after the user confirms. The key
 falls back to `YIR_API_KEY`. [Yir video models](https://yir.ai/models)
@@ -203,6 +224,22 @@ When `IMAGINEART_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
 ImagineArt clip creates a paid generation. Use `--confirm-imagineart-charge`
 after the user confirms. The key falls back to `IMAGINE_API_KEY`.
 [ImagineArt docs](https://platform.imagine.art/docs)
+
+When `LOOPLING_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+loopling clip is billed. Use `--confirm-loopling-charge` after the user
+confirms. The key falls back to `LOOPLING_API_KEY`.
+[loopling models and prices](https://loopling.ai/developers)
+
+When `STUDIOROUTER_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+Studio Router clip creates a paid job. Use `--confirm-studiorouter-charge` after
+the user confirms. The key falls back to `STUDIOROUTER_API_KEY`.
+[Studio Router video models](https://studiorouter.com/models)
+
+When `BEATAPI_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+BeatAPI clip creates a paid task. Use `--confirm-beatapi-charge` after the user
+confirms. The video key falls back to `BEATAPI_VIDEO_API_KEY`, `BEATAPI_API_KEY`,
+and then to the configured `beatapi_api_key`.
+[BeatAPI video docs](https://beatapi.io/docs/video-api)
 
 When `JALAPENO_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Jalapeno Cloud clip creates a paid task. After the user confirms,

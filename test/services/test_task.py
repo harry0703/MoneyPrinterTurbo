@@ -1248,6 +1248,50 @@ class TestTaskService(unittest.TestCase):
             subtitle_file=created_path, video_script="Hello world."
         )
 
+    def test_generate_subtitle_keeps_the_words_of_an_uploaded_voiceover(self):
+        """
+        用户只上传配音、没有填写文案时，文案由 LLM 生成，与配音内容无关。
+        字幕应保留 Whisper 识别的原话，不能被校正成 LLM 文案。
+        """
+        task_id = "test-custom-audio-generated-script"
+        task_dir = utils.task_dir(task_id)
+        audio_file = os.path.join(task_dir, "custom-audio.mp3")
+        Path(audio_file).write_bytes(b"fake audio")
+        params = VideoParams(
+            video_subject="running",
+            video_script="",
+            subtitle_enabled=True,
+            subtitle_display_mode="sentence",
+        )
+
+        def fake_whisper_create(audio_file, subtitle_file, word_level=False):
+            Path(subtitle_file).write_text(
+                "1\n00:00:00,000 --> 00:00:01,000\nI hated running for years.\n\n",
+                encoding="utf-8",
+            )
+
+        try:
+            with (
+                patch.object(
+                    tm.config,
+                    "app",
+                    dict(tm.config.app, subtitle_provider="whisper"),
+                ),
+                patch.object(tm.subtitle, "create", side_effect=fake_whisper_create),
+            ):
+                subtitle_path = tm.generate_subtitle(
+                    task_id=task_id,
+                    params=params,
+                    video_script="Good shoes protect your knees.",
+                    sub_maker=None,
+                    audio_file=audio_file,
+                )
+            captions = [cue[2] for cue in tm.subtitle.file_to_subtitles(subtitle_path)]
+        finally:
+            shutil.rmtree(task_dir, ignore_errors=True)
+
+        self.assertEqual(captions, ["I hated running for years."])
+
     def test_generate_subtitle_uses_whisper_word_timing_without_correction(self):
         """
         逐词模式必须把 word_level 传给 Whisper，并跳过按整句文案纠正。

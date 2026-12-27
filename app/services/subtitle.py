@@ -2,6 +2,7 @@ import json
 import os.path
 import tempfile
 import threading
+import unicodedata
 from timeit import default_timer as timer
 
 from loguru import logger
@@ -86,6 +87,17 @@ def _ensure_model_loaded() -> bool:
             )
             return False
     return True
+
+
+def _ends_sentence(word: str) -> bool:
+    # Look past attached closing marks without removing them from the caption.
+    end = len(word)
+    while end:
+        char = word[end - 1]
+        if not (char.isspace() or char in "\"'" or unicodedata.category(char) in {"Pe", "Pf"}):
+            break
+        end -= 1
+    return word.endswith(tuple(const.PUNCTUATIONS), 0, end)
 
 
 def create(
@@ -180,7 +192,7 @@ def create(
                 # Accumulate words; only trailing punctuation ends a sentence.
                 seg_text += word.word
 
-                if word.word.rstrip().endswith(tuple(const.PUNCTUATIONS)):
+                if _ends_sentence(word.word):
                     # Punctuation inside a word (3.14, 1,000, 12:30) is not a
                     # sentence boundary. Remove only actual trailing delimiters.
                     seg_text = seg_text.rstrip().rstrip("".join(const.PUNCTUATIONS))
@@ -413,7 +425,8 @@ def _cut_cues(subtitle_items, first, last, cut_at):
 
     Return the time of the cut and the index of the first cue after it. When the
     cut is inside a cue, the rest of that cue replaces it, from the time of the
-    cut, which is in proportion to the characters before it.
+    cut, which is in proportion to the characters before it. Return None if
+    rounding to SRT milliseconds would leave either part with no duration.
     """
     offset = 0
     index = first
@@ -432,13 +445,17 @@ def _cut_cues(subtitle_items, first, last, cut_at):
     if not rest:
         return end, index + 1
 
+    # SRT positioning fields follow the end timestamp and apply to both parts.
+    end_timestamp = end.split(maxsplit=1)[0]
+    settings = end[len(end_timestamp):]
     start_seconds = _srt_time_to_seconds(start)
-    cut_seconds = start_seconds + (
-        _srt_time_to_seconds(end) - start_seconds
-    ) * position / len(text)
+    end_seconds = _srt_time_to_seconds(end_timestamp)
+    cut_seconds = start_seconds + (end_seconds - start_seconds) * position / len(text)
     cut = utils.time_convert_seconds_to_hmsm(cut_seconds)
+    if not start_seconds < _srt_time_to_seconds(cut) < end_seconds:
+        return None
     subtitle_items[index] = (number, f"{cut} --> {end}", rest)
-    return cut, index
+    return cut + settings, index
 
 
 def similarity(a, b):
@@ -515,9 +532,13 @@ def _align(script_lines, subtitle_items, cut_cues):
                 )
                 tied = tied or tie
                 if line_end is not None:
-                    end_time, next_subtitle_index = _cut_cues(
+                    cut = _cut_cues(
                         subtitle_items, subtitle_index, next_subtitle_index, line_end
                     )
+                    if cut is None:
+                        # An incomplete cut alignment falls back to the uncut one.
+                        break
+                    end_time, next_subtitle_index = cut
                     combined_subtitle = combined_subtitle[:line_end].strip()
 
             new_subtitle_items.append(
