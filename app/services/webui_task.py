@@ -310,8 +310,6 @@ def _run_generation(
                    if hiapi_video_settings is not None else {}),
                 **({"hotapi_video_settings": hotapi_video_settings}
                    if hotapi_video_settings is not None else {}),
-                **({"studiorouter_charge_signature": studiorouter_charge_signature}
-                   if studiorouter_charge_signature is not None else {}),
             )
     except Exception as exc:
         # tm.start 已负责把流水线异常转换成失败状态；这里额外保护日志 sink、

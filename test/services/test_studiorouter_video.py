@@ -251,6 +251,22 @@ def test_confirmed_charge_reaches_the_queued_task(monkeypatch, settings):
     assert [item.args[:2] for item in failed.call_args_list] == [("other", "preflight")]
 
 
+def test_confirmed_charge_starts_the_pipeline(monkeypatch, settings):
+    # Keep the real task.start: a Mock would accept arguments its signature rejects.
+    monkeypatch.setattr(provider, "video_settings", lambda: settings)
+    monkeypatch.setattr(webui_task.sm, "state", webui_task.sm.MemoryState())
+    pipeline = Mock(return_value={"videos": ["final-1.mp4"]})
+    monkeypatch.setattr(webui_task.tm, "_run_pipeline", pipeline)
+
+    result = webui_task._run_generation(
+        task_id="confirmed", params=VideoParams(video_subject="boat", video_source="studiorouter"),
+        capture_logs=False, studiorouter_charge_signature=settings.charge_signature(),
+    )
+
+    assert result == {"videos": ["final-1.mp4"]}
+    pipeline.assert_called_once()
+
+
 def test_material_entry_buys_only_the_clips_it_needs(monkeypatch, tmp_path, settings):
     monkeypatch.setattr(provider, "video_settings", lambda: settings)
     submitted = []
