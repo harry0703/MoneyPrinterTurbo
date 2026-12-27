@@ -2,6 +2,7 @@ import json
 import os.path
 import tempfile
 import threading
+import unicodedata
 from timeit import default_timer as timer
 
 from loguru import logger
@@ -86,6 +87,17 @@ def _ensure_model_loaded() -> bool:
             )
             return False
     return True
+
+
+def _ends_sentence(word: str) -> bool:
+    # Look past attached closing marks without removing them from the caption.
+    end = len(word)
+    while end:
+        char = word[end - 1]
+        if not (char.isspace() or char in "\"'" or unicodedata.category(char) in {"Pe", "Pf"}):
+            break
+        end -= 1
+    return word.endswith(tuple(const.PUNCTUATIONS), 0, end)
 
 
 def create(
@@ -180,7 +192,7 @@ def create(
                 # Accumulate words; only trailing punctuation ends a sentence.
                 seg_text += word.word
 
-                if word.word.rstrip().endswith(tuple(const.PUNCTUATIONS)):
+                if _ends_sentence(word.word):
                     # Punctuation inside a word (3.14, 1,000, 12:30) is not a
                     # sentence boundary. Remove only actual trailing delimiters.
                     seg_text = seg_text.rstrip().rstrip("".join(const.PUNCTUATIONS))

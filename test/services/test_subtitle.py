@@ -209,6 +209,33 @@ class TestSubtitleService(unittest.TestCase):
             ],
         )
 
+    def test_create_preserves_timing_after_quoted_sentence_endings(self):
+        words = [
+            SimpleNamespace(start=0.0, end=0.4, word='“Ready?”'),
+            SimpleNamespace(start=0.6, end=1.0, word=' 「出発！」'),
+            SimpleNamespace(start=1.2, end=1.5, word=' (Wait.)'),
+            SimpleNamespace(start=1.7, end=1.9, word=' "3.14"'),
+            SimpleNamespace(start=1.9, end=2.2, word=' works.'),
+        ]
+        fake_model = SimpleNamespace(
+            transcribe=lambda *_args, **_kwargs: (
+                [SimpleNamespace(start=0.0, end=2.2, words=words)],
+                SimpleNamespace(language="en", language_probability=0.99),
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output = Path(tmp_dir) / "quotes.srt"
+            with patch.object(subtitle, "model", fake_model), patch.object(
+                subtitle, "WhisperModel", object()
+            ):
+                subtitle.create("audio.mp3", str(output))
+            self.assertEqual(subtitle.file_to_subtitles(str(output)), [
+                (1, "00:00:00,000 --> 00:00:00,400", '“Ready?”'),
+                (2, "00:00:00,600 --> 00:00:01,000", '「出発！」'),
+                (3, "00:00:01,200 --> 00:00:01,500", '(Wait.)'),
+                (4, "00:00:01,700 --> 00:00:02,200", '"3.14" works'),
+            ])
+
     def test_create_removes_only_trailing_sentence_punctuation(self):
         words = [
             SimpleNamespace(start=0.0, end=0.3, word="3.14?!"),
