@@ -33,6 +33,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("modelflare", "ai_video", "Modelflare", featured=True),
     MaterialProviderSpec("hiapi", "ai_video", "HiAPI", featured=True),
     MaterialProviderSpec("jalapeno", "ai_video", "Jalapeno Cloud", featured=True),
+    MaterialProviderSpec("hotapi", "ai_video", "HotAPI", featured=True),
     MaterialProviderSpec("wavespeed", "ai_video", "WaveSpeed", "wavespeed_api_keys"),
     MaterialProviderSpec("muapi", "ai_video", "MuAPI"),
     MaterialProviderSpec("useapi", "ai_video", "useapi.net AI Video", label_key="useapi.net AI Video"),
@@ -42,12 +43,20 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec(
         "imagineart", "ai_video", "ImagineArt AI Video", label_key="ImagineArt AI Video",
     ),
+    MaterialProviderSpec("loopling", "ai_video", "loopling"),
+    MaterialProviderSpec(
+        "beatapi", "ai_video", "BeatAPI AI Video", label_key="BeatAPI AI Video",
+    ),
+    MaterialProviderSpec(
+        "studiorouter", "ai_video", "Studio Router AI Video", label_key="Studio Router AI Video",
+    ),
     MaterialProviderSpec(
         "openai_image", "ai_image", "OpenAI-compatible Image API",
         label_key="OpenAI Compatible Text-to-Image",
     ),
     MaterialProviderSpec("codex_image", "ai_image", "OpenAI Codex Images", label_key="codex.image.label"),
     MaterialProviderSpec("useapi_image", "ai_image", "useapi.net AI Image", label_key="useapi.net AI Image"),
+    MaterialProviderSpec("clipcloud_image", "ai_image", "ClipCloud AI Images", label_key="ClipCloud AI Images"),
     MaterialProviderSpec("local", "local", "Local Files", label_key="Local file"),
 )
 

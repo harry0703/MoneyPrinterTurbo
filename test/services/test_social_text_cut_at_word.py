@@ -26,6 +26,8 @@ def _title(title):
     "title,expected",
     [
         (LEAD + "Forever", LEAD.strip()),
+        (LEAD + "caffe\u0300 now", LEAD.strip()),
+        (LEAD + "किताबी", LEAD.strip()),
         (LEAD + "I don't know", LEAD + "I"),
         (LEAD + "to $1,000", LEAD + "to"),
         (LEAD + "a $1,000 car", LEAD + "a"),
@@ -42,6 +44,7 @@ def test_a_long_title_leaves_out_the_word_that_does_not_fit(title, expected):
     "title,expected",
     [
         (LEAD + "Tokyo now", LEAD + "Tokyo"),
+        (LEAD + "cafe\u0301 now", LEAD + "cafe\u0301"),
         (LEAD + "early!", LEAD + "early"),
         (LEAD + "Tokyo", LEAD + "Tokyo"),
         ("早" * 130, "早" * 100),

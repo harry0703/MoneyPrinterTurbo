@@ -36,6 +36,7 @@ from app.services import bgm as bgm_service
 from app.services import material_upload as material_upload_service
 from app.services import state as sm
 from app.services import task as tm
+from app.services import video as video_service
 from app.utils import file_security, utils
 
 # 统一在 V1 视频路由入口执行鉴权。verify_token 会在 api_key 为空时
@@ -164,14 +165,9 @@ def _parse_byte_range(
     if not range_header:
         return 0, file_size - 1
 
-    if file_size <= 0:
-        raise HttpException(
-            task_id=request_id,
-            status_code=416,
-            message=f"{request_id}: requested range is not satisfiable",
-        )
-
     try:
+        if file_size <= 0:
+            raise ValueError("empty file")
         # 视频播放器这里只需要单段 bytes range。拒绝多段请求可以避免返回体
         # 与 Content-Range 不一致，也避免异常字符串落入 int() 产生 500。
         unit, separator, positions = range_header.strip(" \t").partition("=")
@@ -206,6 +202,8 @@ def _parse_byte_range(
             task_id=request_id,
             status_code=416,
             message=f"{request_id}: requested range is not satisfiable",
+            # RFC 9110 §15.5.17 lets a client compare its resume offset to EOF.
+            headers={"Content-Range": f"bytes */{file_size}"},
         ) from exc
 
     return start, end
@@ -250,6 +248,15 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "clipcloud_image"
+            and not body.confirm_clipcloud_charge
+        ):
+            raise ValueError(
+                "confirm_clipcloud_charge must be true with video_source=clipcloud_image"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.video_source == "modelflare"
             and not body.confirm_modelflare_charge
         ):
@@ -261,6 +268,13 @@ def create_task(
             and not body.confirm_hiapi_charge
         ):
             raise ValueError("confirm_hiapi_charge must be true with video_source=hiapi")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "hotapi"
+            and not body.confirm_hotapi_charge
+        ):
+            raise ValueError("confirm_hotapi_charge must be true with video_source=hotapi")
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
@@ -290,6 +304,31 @@ def create_task(
         ):
             raise ValueError(
                 "confirm_imagineart_charge must be true with video_source=imagineart"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "loopling"
+            and not body.confirm_loopling_charge
+        ):
+            raise ValueError("confirm_loopling_charge must be true with video_source=loopling")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "beatapi"
+            and not body.confirm_beatapi_charge
+        ):
+            raise ValueError(
+                "confirm_beatapi_charge must be true with video_source=beatapi"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
+            and body.video_source == "studiorouter"
+            and not body.confirm_studiorouter_charge
+        ):
+            raise ValueError(
+                "confirm_studiorouter_charge must be true with video_source=studiorouter"
             )
         if (
             stop_at == "video"
@@ -511,6 +550,7 @@ def upload_bgm_file(request: Request, file: UploadFile = File(...)):
     "/video_materials", response_model=VideoMaterialRetrieveResponse, summary="Retrieve local video materials"
 )
 def get_video_materials_list(request: Request):
+    """List local source files, excluding copies and clips made during image processing."""
     allowed_suffixes = material_upload_service.SUPPORTED_MATERIAL_EXTENSIONS
     local_videos_dir = utils.storage_dir("local_videos", create=True)
     video_materials_list = []
@@ -519,6 +559,7 @@ def get_video_materials_list(request: Request):
             if (
                 entry.name.startswith(".")
                 or pathlib.Path(entry.name).suffix.lower() not in allowed_suffixes
+                or video_service.is_image_render_intermediate(entry.name)
             ):
                 continue
             try:

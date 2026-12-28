@@ -5,6 +5,7 @@ import io
 import math
 import os
 import random
+import re
 import gc
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import threading
 import time
 import unicodedata
 from contextlib import ExitStack, contextmanager, redirect_stdout
+from fractions import Fraction
 from functools import lru_cache
 from typing import Callable, List
 from loguru import logger
@@ -42,6 +44,7 @@ from app.models.schema import (
     VideoTransitionMode,
 )
 from app.services import bgm as bgm_service
+from app.services import voice
 from app.services.utils import subtitle_shaping, video_effects
 from app.utils import file_security, logging_utils, utils
 from app.utils.subtitle_reader import moviepy_subtitles
@@ -623,6 +626,122 @@ def _run_concat_with_heartbeat(command: list[str], output_file: str):
         stop_event.set()
 
 
+def _concat_clips_by_stream_copy(
+    clip_files: List[str],
+    output_file: str,
+    threads: int,
+    output_dir: str,
+    max_duration: float | None,
+) -> None:
+    """
+    Join the processed clips without encoding them again, or raise.
+
+    Clips after the end of the narration are left out. A copied H.264 stream
+    cannot end at any frame, so the clip in which the narration ends is written
+    once more, with the encoder settings of the other clips.
+    """
+    if _get_effective_video_codec() != _DEFAULT_VIDEO_CODEC:
+        raise ValueError(f"only {_DEFAULT_VIDEO_CODEC} clips are copied")
+    # Imported here like in _use_decoded_frame_rate: without PyAV, re-encode.
+    import av
+
+    expected = None
+
+    def count_frames(path: str) -> int:
+        """Return the number of frames, or raise if a copy cannot join the clip."""
+        nonlocal expected
+        with av.open(path) as container:
+            stream = container.streams.video[0]
+            codec = stream.codec_context
+            # The extradata is the H.264 header: profile, level, size, sample
+            # aspect ratio and reference frames.
+            parameters = (
+                codec.name, codec.extradata, stream.time_base,
+                codec.pix_fmt, stream.average_rate, codec.color_range,
+                codec.color_primaries, codec.color_trc, codec.colorspace,
+            )
+            # What the re-encode would write: limited range (1) BT.709 (1, 1, 1).
+            expected = expected or (*parameters[:3], "yuv420p", fps, 1, 1, 1, 1)
+            if parameters != expected:
+                raise ValueError(f"stream parameters differ: {os.path.basename(path)}")
+            return stream.frames
+
+    remaining = math.inf
+    if max_duration is not None and max_duration > 0:
+        # The number of frames that "-t" keeps when the clips are re-encoded.
+        remaining = math.ceil(round(max_duration, 3) * fps - 1e-6)
+    parts = []
+    frame_total = 0
+    temp_files = []
+
+    def create_temp_file(suffix: str) -> str:
+        descriptor, path = tempfile.mkstemp(
+            prefix="stream-copy-", suffix=suffix, dir=output_dir or "."
+        )
+        os.close(descriptor)
+        temp_files.append(path)
+        return path
+
+    try:
+        for clip_file in clip_files:
+            if remaining <= 0:
+                break
+            frames = count_frames(clip_file)
+            if frames > remaining:
+                last_clip_file = create_temp_file(".mp4")
+                with _open_video_clip_quietly(clip_file) as clip:
+                    _write_videofile_with_codec_fallback(
+                        # Half a frame more, as MoviePy rounds the count down.
+                        clip.subclipped(0, (remaining + 0.5) / fps),
+                        last_clip_file,
+                        codec=_DEFAULT_VIDEO_CODEC,
+                        threads=threads or 2,
+                        logger=None,
+                        fps=fps,
+                    )
+                clip_file = last_clip_file
+                frames = count_frames(clip_file)
+            # Without its length FFmpeg takes that of the container, which can be
+            # longer than the frames and would move every later clip.
+            parts.append(
+                f"file '{_format_ffmpeg_concat_path(clip_file)}'\n"
+                f"duration {frames / fps:.6f}\n"
+            )
+            frame_total += frames
+            remaining -= frames
+
+        list_file = create_temp_file(".txt")
+        with open(list_file, "w", encoding="utf-8") as fp:
+            fp.writelines(parts)
+        # The microseconds lost in these lengths add up over many clips. Put each
+        # frame back on the frame grid. libx264 reorders at most two frames here,
+        # so decoding starts two frames earlier.
+        frame_grid = (
+            f"setts=pts=round(PTS*TB*{fps})/{fps}/TB:dts=(N-2)/{fps}/TB"
+        )
+        result = _run_concat_with_heartbeat(
+            [
+                utils.get_ffmpeg_binary(), "-nostdin", "-y", "-loglevel", "error",
+                "-f", "concat", "-safe", "0", "-i", list_file,
+                "-map", "0:v:0", "-c", "copy", "-bsf:v", frame_grid, output_file,
+            ],
+            output_file,
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or "").strip() or "ffmpeg concat failed")
+        # FFmpeg can skip an unreadable clip and still report success.
+        count_frames(output_file)
+        with av.open(output_file) as container:
+            times = sorted(
+                packet.pts * packet.time_base * fps
+                for packet in container.demux(video=0) if packet.pts is not None
+            )
+        if times != list(range(frame_total)):
+            raise RuntimeError("the copied video does not match its clips")
+    finally:
+        delete_files(temp_files)
+
+
 def concat_video_clips_with_ffmpeg(
     clip_files: List[str],
     output_file: str,
@@ -693,6 +812,17 @@ def concat_video_clips_with_ffmpeg(
             dir=os.path.dirname(os.path.abspath(output_file)),
         )
         os.close(descriptor)
+        if config.app.get("video_concat_stream_copy", False):
+            try:
+                _concat_clips_by_stream_copy(
+                    clip_files, staged_output, threads, output_dir, max_duration
+                )
+            except Exception as exc:
+                logger.warning(f"stream copy concat not possible, re-encoding: {exc}")
+            else:
+                logger.info("concatenated clips by stream copy")
+                os.replace(staged_output, output_file)
+                return _DEFAULT_VIDEO_CODEC
         effective_codec = _get_effective_video_codec()
         try:
             result_codec = run_concat(effective_codec)
@@ -798,9 +928,30 @@ def _open_image_clip_with_fallback(image_path: str):
         return ImageClip(sanitized_path), sanitized_path
 
 
-def _use_decoded_frame_rate(clip, video_path: str) -> None:
+def _video_stream_end(stream, container, units_per_second: int) -> float | None:
+    """Return the picture end, including its start delay, if the container runs longer."""
+    if container.start_time is None or container.duration is None:
+        return None
+    if stream.start_time is None or not stream.time_base or (stream.duration or 0) <= 0:
+        return None
+    duration = stream.duration * stream.time_base
+    # A short duration tag must not cut off frames known to be in the stream.
+    if stream.guessed_rate and round(duration * stream.guessed_rate) < stream.frames:
+        return None
+    container_start = Fraction(container.start_time, units_per_second)
+    end = stream.start_time * stream.time_base - container_start + duration
+    # MoviePy rounds to hundredths of a second. Compare in the container's
+    # own units so a rounded duration cannot look like an audio tail.
+    if math.ceil(end * units_per_second) >= container.duration:
+        return None
+    # MoviePy truncates duration * fps. Rounding 245/30 down loses frame 245.
+    seconds = float(end)
+    return math.nextafter(seconds, math.inf) if seconds < end else seconds
+
+
+def _use_decoded_video_timing(clip, video_path: str) -> None:
     """
-    Read variable frame rate footage at the rate FFmpeg decodes it.
+    Read footage at the rate FFmpeg decodes it and stop at the end of the picture.
 
     MoviePy finds a frame by its number, counted at the average rate of the
     file. FFmpeg sends it a constant rate instead, repeating frames where the
@@ -809,25 +960,36 @@ def _use_decoded_frame_rate(clip, video_path: str) -> None:
     applies FFmpeg's own rule for that rate. It is not always the "tbr" value
     MoviePy can read, which is 90000 for some files with uneven timestamps.
     """
+    reader = getattr(clip, "reader", None)
+    if reader is None:
+        return
     try:
-        # Imported here like faster-whisper, which installs PyAV: without it,
-        # or for a file it cannot read, the rate MoviePy found is kept.
         import av
 
         with av.open(video_path) as container:
-            rate = float(container.streams.best("video").guessed_rate)
+            stream = container.streams.best("video")
+            rate = float(stream.guessed_rate or 0)
+            video_end = None
+            # MoviePy uses the container duration even with audio=False. A longer
+            # discarded soundtrack would repeat the last frame over the next clip.
+            if clip.audio is None and container.streams.audio:
+                video_end = _video_stream_end(stream, container, av.time_base)
     except Exception as exc:
-        logger.debug(f"keep the average frame rate of {video_path}: {exc}")
+        logger.debug(f"keep MoviePy timing for {video_path}: {exc}")
         return
-    reader = getattr(clip, "reader", None)
-    if reader is None or rate <= 0 or rate == reader.fps:
-        return
-    logger.debug(
-        f"variable frame rate video: path={video_path}, "
-        f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
-    )
-    reader.fps = clip.fps = rate
-    reader.n_frames = int(reader.duration * rate)
+
+    trim_audio_tail = video_end is not None and 0 < video_end < reader.duration
+    change_rate = rate > 0 and rate != reader.fps
+    if trim_audio_tail:
+        reader.duration = clip.duration = clip.end = video_end
+    if change_rate:
+        logger.debug(
+            f"variable frame rate video: path={video_path}, "
+            f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
+        )
+        reader.fps = clip.fps = rate
+    if trim_audio_tail or change_rate:
+        reader.n_frames = int(reader.duration * reader.fps)
 
 
 _moviepy_reader_open_lock = threading.Lock()
@@ -864,7 +1026,7 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
             f"{video_path}, chars: {len(moviepy_stdout)}"
         )
 
-    _use_decoded_frame_rate(clip, video_path)
+    _use_decoded_video_timing(clip, video_path)
     return clip
 
 
@@ -2107,15 +2269,31 @@ def generate_video(
         bgm_mix_succeeded = True
         if bgm_file:
             try:
+                bgm_source_file = bgm_file
                 bgm_effects = [afx.MultiplyVolume(params.bgm_volume)]
                 # 服务内解析的随机/自定义音乐可能比成片短，需要循环铺满；任务层
                 # 通过 override 传入的文件表示提供商已经完成时长适配。这里依据
                 # 文件来源决定是否循环，避免今后每增加一个提供商都修改名称白名单。
                 if bgm_file_override is None:
+                    # AudioLoop repeats the music by its length, so an estimated
+                    # length leaves gaps. The stack removes the folder after it
+                    # has closed the clip, which Windows needs.
+                    bgm_temp_dir = clip_stack.enter_context(
+                        tempfile.TemporaryDirectory(
+                            prefix=".bgm-decoded-",
+                            dir=_get_temp_audio_dir(output_dir),
+                            ignore_cleanup_errors=True,
+                        )
+                    )
+                    bgm_source_file = voice.ensure_stored_duration(
+                        bgm_file, os.path.join(bgm_temp_dir, "bgm.wav")
+                    )
                     bgm_effects.append(afx.AudioLoop(duration=video_clip.duration))
                 # Fade the complete playback timeline, not each source loop.
                 bgm_effects.append(afx.AudioFadeOut(3))
-                bgm_source_clip = clip_stack.enter_context(AudioFileClip(bgm_file))
+                bgm_source_clip = clip_stack.enter_context(
+                    AudioFileClip(bgm_source_file)
+                )
                 bgm_clip = bgm_source_clip.with_effects(bgm_effects)
                 audio_clip = CompositeAudioClip([audio_clip, bgm_clip])
             except Exception:
@@ -2152,6 +2330,27 @@ def generate_video(
 # 放大模式的渲染方式已改为亚像素插值，输出像素与旧版本不同。文件名带上这个
 # 标记，避免复用旧版本按整数尺寸缩放、带抖动的缓存片段。
 _ZOOM_CACHE_TAG = "-smooth"
+
+
+def is_image_render_intermediate(filename: str) -> bool:
+    """Recognize the upright copies and clips written beside local source images."""
+    digest, _, suffix = filename.partition(".")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return False
+    if suffix == "sanitized.png":
+        return True
+
+    motion_and_size, _, duration = suffix.rpartition("-")
+    if not re.fullmatch(r"[0-9a-f]{16}\.mp4", duration):
+        return False
+    if motion_and_size == ImageMotion.zoom.value:
+        # Before smooth zoom, clips had no motion tag or output size.
+        return True
+    return re.fullmatch(
+        rf"(?:{ImageMotion.static.value}|{ImageMotion.zoom.value}{re.escape(_ZOOM_CACHE_TAG)})"
+        r"(?:-[1-9][0-9]*x[1-9][0-9]*)?",
+        motion_and_size,
+    ) is not None
 
 
 def _smooth_zoom_clip(clip, zoom_amount: float):

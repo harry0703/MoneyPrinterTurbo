@@ -62,6 +62,11 @@ def _button_by_key(app, key):
 def test_duration_estimator_is_local_and_respects_voice_rate():
     """本地估算应覆盖中英文，并随用户选择的语速合理缩短。"""
     estimate = estimate_voiceover_duration_range
+    # Hindi, Tamil and Arabic vowel signs are part of the word they stand in.
+    words = estimate("one two three four five six seven", 1.0)
+    assert estimate("हिन्दी में यह एक छोटा वाक्य है", 1.0) == words
+    assert estimate("இது ஒரு சிறிய வாக்கியம் இது ஒரு சிறிய", 1.0) == words
+    assert estimate("مَرْحَبًا one two three four five six", 1.0) == words
     script = "人工智能正在改变日常生活。它可以帮助我们整理信息，也能提高效率。"
 
     normal_range = estimate(script, 1.0)
@@ -73,6 +78,20 @@ def test_duration_estimator_is_local_and_respects_voice_rate():
     assert fast_range[0] < normal_range[0]
     assert estimate("", 1.0) is None
     assert estimate("AI tools can simplify repetitive work.", 1.0) is not None
+
+
+def test_duration_estimator_adds_edge_pause_tags_at_full_length():
+    """停顿标签只在 Edge TTS 下生效，时长固定，标签文字本身不计入估算。"""
+    estimate = estimate_voiceover_duration_range
+    plain = "First tip. Second tip."
+    paused = "First tip. [pause: 10s] Second tip."
+    low, high = estimate(plain, 2.0)
+
+    assert estimate(paused, 2.0, "en-US-JennyNeural-Female") == (
+        round(low + 10, 1),
+        round(high + 10, 1),
+    )
+    assert estimate(paused, 2.0, "gemini:Zephyr-Bright") == (low, high)
 
 
 def test_provider_signature_changes_when_api_key_changes(monkeypatch):

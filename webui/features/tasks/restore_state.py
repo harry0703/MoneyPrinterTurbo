@@ -115,6 +115,10 @@ def _apply_restored_params(params, *, tr):
     _set_stable_widget_value("voice_rate_select", params.get("voice_rate", 1.0))
     bgm_type = params.get("bgm_type") or ""
     _set_stable_widget_value("bgm_type_select", bgm_type)
+    # The music panel reloads the saved prompt and file after a source change.
+    # Presets leave out custom files, so those keep the saved file.
+    if bgm_type != "custom" or params.get("bgm_file"):
+        st.session_state["last_rendered_bgm_type"] = bgm_type
     _set_stable_widget_value("bgm_volume_select", params.get("bgm_volume", 0.2))
     if bgm_type == "preset" and params.get("bgm_file"):
         # 预设歌曲控件使用文件名作为稳定业务值。历史任务可能保存绝对路径或

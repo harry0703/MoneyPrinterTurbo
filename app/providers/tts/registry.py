@@ -21,6 +21,8 @@ MINIMAX_TTS_MODELS = (
 # replaced by "s3-pro-free"; it stays accepted for existing configs.
 FISH_AUDIO_MODELS = ("s3-pro-free", "s3-pro", "s2.1-pro-free", "s2.1-pro", "s2-pro")
 FISH_AUDIO_DEFAULT_MODEL = "s3-pro-free"
+ANIWAFFLE_DEFAULT_MODEL = "waffle:0.1-flash-preview"
+ANIWAFFLE_STEREO_MODEL = "waffle:0.1-stereo-preview"
 
 
 @dataclass(frozen=True, slots=True)
@@ -85,6 +87,13 @@ TTS_PROVIDER_REGISTRY = (
         "voxcpm", "VoxCPM", "TTS Cloud Providers", "voxcpm",
         required_fields=(("voxcpm", "api_key"), ("voxcpm", "model_id")),
         model_field=("voxcpm", "model_id"), speed_help="VoxCPM Speed Not Supported",
+    ),
+    TTSProviderSpec(
+        "aniwaffle", "Aniwaffle", "TTS Cloud Providers", "aniwaffle",
+        credential_fields=(("aniwaffle", "api_key"),), credential_env="ANIWAFFLE_API_KEY",
+        model_field=("aniwaffle", "model_id"), default_model=ANIWAFFLE_DEFAULT_MODEL,
+        model_choices=(ANIWAFFLE_DEFAULT_MODEL, "waffle:0.1-preview", ANIWAFFLE_STEREO_MODEL),
+        speed_help="Aniwaffle Speed Not Supported",
     ),
     # All four run on the user's own accounts through useapi.net with one token,
     # shared with the useapi.net video, image and background music sources.

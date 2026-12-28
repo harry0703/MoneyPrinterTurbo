@@ -320,6 +320,9 @@ def _render_tts_provider_form(provider, *, tr):
         _render_tts_text_field("voxcpm", "base_url", "VoxCPM Base URL", "voxcpm_base_url_input",
                                tr=tr, default=DEFAULT_VOXCPM_BASE_URL, placeholder=DEFAULT_VOXCPM_BASE_URL,
                                transform=lambda value: (value.strip() or DEFAULT_VOXCPM_BASE_URL).rstrip("/"))
+    elif provider == "aniwaffle":
+        _render_tts_text_field("aniwaffle", "api_key", "Aniwaffle API Key", "aniwaffle_api_key_input", tr=tr, password=True)
+        _render_provider_model_choice("aniwaffle", "Aniwaffle Model", "aniwaffle_model_select", tr=tr)
     elif provider in {"useapi-kling", "useapi-vids", "useapi-minimax", "useapi-mureka"}:
         # One token for all four voices; the useapi.net material sources and
         # background music read the same setting.

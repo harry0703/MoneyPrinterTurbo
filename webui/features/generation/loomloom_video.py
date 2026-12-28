@@ -183,7 +183,10 @@ def _loomloom_video_coverage_plan(params):
         duration_min = duration_max = actual_duration
         basis_key = "AI Video Duration Basis Actual"
     else:
-        estimated = estimate_voiceover_duration_range(script, voice_rate)
+        # 素材面板先于配音面板渲染，音色从已保存的界面设置读取。
+        estimated = estimate_voiceover_duration_range(
+            script, voice_rate, config.ui.get("voice_name", "")
+        )
         if not estimated:
             return None
         duration_min, duration_max = estimated

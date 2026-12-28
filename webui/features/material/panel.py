@@ -16,13 +16,15 @@ from webui.features.loomloom import effective_loomloom_api_token
 from webui.features.material.video_providers import (
     MATERIAL_CHARGE_LABELS,
     render_hiapi_charge_confirmation,
-    render_hiapi_model_selector,
+    render_video_model_selector,
     render_infistar_charge_confirmation,
     render_infistar_model_selector,
     render_modelflare_charge_confirmation,
     render_modelflare_model_selector,
     render_imagineart_charge_confirmation,
     render_imagineart_model_selector,
+    render_studiorouter_model_selector,
+    render_beatapi_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
     render_pixelrouter_model_selector,
@@ -167,8 +169,8 @@ def render_video_settings(
                 selected_infistar_model = render_infistar_model_selector(tr=tr)
             if params.video_source == "modelflare":
                 modelflare_profile = render_modelflare_model_selector(tr=tr)
-            if params.video_source == "hiapi":
-                hiapi_profile = render_hiapi_model_selector(tr=tr)
+            if params.video_source in {"hiapi", "hotapi", "loopling"}:
+                video_profile = render_video_model_selector(params.video_source, tr=tr)
             if params.video_source == "yir":
                 yir_profile = render_yir_model_selector(tr=tr)
             if params.video_source == "pixelrouter":
@@ -177,6 +179,10 @@ def render_video_settings(
                 martllm_profile = render_martllm_model_selector(tr=tr)
             if params.video_source == "imagineart":
                 imagineart_profile = render_imagineart_model_selector(tr=tr)
+            if params.video_source == "studiorouter":
+                studiorouter_profile = render_studiorouter_model_selector(tr=tr)
+            if params.video_source == "beatapi":
+                beatapi_profile = render_beatapi_model_selector(tr=tr)
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
                 video_model, _ = jalapeno_video.video_defaults(source_settings)
@@ -198,6 +204,8 @@ def render_video_settings(
                 st.caption(tr("useapi.net AI Video Help"))
             if params.video_source == "useapi_image":
                 st.caption(tr("useapi.net Nano Banana Images Help"))
+            if params.video_source == "clipcloud_image":
+                st.caption(tr("ClipCloud AI Images Help"))
             if params.video_source == "local":
                 uploaded_files = render_local_material_upload(tr=tr)
 
@@ -274,7 +282,7 @@ def render_video_settings(
                 (tr("Portrait"), VideoAspect.portrait.value),
                 (tr("Landscape"), VideoAspect.landscape.value),
             ]
-            if params.video_source == "hiapi" and hiapi_profile.supports_square:
+            if params.video_source == "hotapi" or (params.video_source == "hiapi" and video_profile.supports_square):
                 video_aspect_ratios.append((tr("Square"), VideoAspect.square.value))
             if loomloom_video_capability is not None:
                 ratio_labels = {value: label for label, value in video_aspect_ratios}
@@ -333,7 +341,7 @@ def render_video_settings(
             )
 
             if params.video_source in {
-                "local", "openai_image", "codex_image", "useapi_image"
+                "local", "openai_image", "codex_image", "useapi_image", "clipcloud_image"
             }:
                 image_motion_labels = {
                     ImageMotion.static.value: tr("Static Image"),
@@ -364,8 +372,8 @@ def render_video_settings(
             elif params.video_source == "modelflare":
                 default_profile = modelflare_video.MODELS[modelflare_video.DEFAULT_MODEL]
                 video_clip_durations = [(modelflare_profile or default_profile).seconds]
-            elif params.video_source == "hiapi":
-                video_clip_durations = [hiapi_profile.seconds]
+            elif params.video_source in {"hiapi", "hotapi", "loopling"}:
+                video_clip_durations = [video_profile.seconds]
             elif params.video_source == "yir":
                 video_clip_durations = [yir_profile.seconds]
             elif params.video_source == "pixelrouter":
@@ -374,6 +382,10 @@ def render_video_settings(
                 video_clip_durations = [martllm_profile.seconds]
             elif params.video_source == "imagineart":
                 video_clip_durations = [imagineart_profile.seconds]
+            elif params.video_source == "studiorouter":
+                video_clip_durations = [studiorouter_profile.seconds]
+            elif params.video_source == "beatapi":
+                video_clip_durations = [beatapi_profile.seconds]
             elif params.video_source == "metaso_minimax":
                 video_clip_durations = list(
                     range(
@@ -533,12 +545,16 @@ def render_video_settings(
                 render_hiapi_charge_confirmation(params, tr=tr)
             if params.video_source == "yir":
                 render_yir_charge_confirmation(params, tr=tr)
-            if params.video_source == "pixelrouter":
+            if params.video_source in {"hotapi", "pixelrouter"}:
                 charge_panel = st.container()
             if params.video_source == "martllm":
                 charge_panel = st.container()
             if params.video_source == "imagineart":
                 render_imagineart_charge_confirmation(params, tr=tr)
+            if params.video_source == "studiorouter":
+                charge_panel = st.container()
+            if params.video_source == "beatapi":
+                charge_panel = st.container()
             if params.video_source in MATERIAL_CHARGE_LABELS and (
                 params.video_source != "useapi_image"
                 or useapi.image_spends_credits(useapi_selected_image_model())

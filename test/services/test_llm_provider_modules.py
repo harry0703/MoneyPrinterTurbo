@@ -40,7 +40,7 @@ def test_selector_covers_every_registered_provider_in_registry_order():
     assert set(LLM_PROVIDER_CATEGORIES) == set(ids)
     groups = llm_selector_sections(ids)
     featured_gateways = [
-        "apimart", "modelgo", "modelflare", "jalapeno", "hiapi", "88api", "a6api",
+        "apimart", "modelgo", "modelflare", "jalapeno", "hiapi", "hotapi", "88api", "a6api",
     ]
     assert all(LLM_PROVIDER_CATEGORIES[key] == "gateway" for key in featured_gateways)
     display_groups = dict.fromkeys(featured_gateways, "official")

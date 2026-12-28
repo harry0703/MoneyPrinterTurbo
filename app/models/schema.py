@@ -312,6 +312,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         exclude=True,
         description="Allow Aigei to charge copper coins for this task's video downloads.",
     )
+    confirm_clipcloud_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow ClipCloud to create paid images for this request.",
+    )
     confirm_modelflare_charge: StrictBool = Field(
         default=False,
         exclude=True,
@@ -321,6 +326,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         default=False,
         exclude=True,
         description="Allow HiAPI to create paid video generation tasks for this request.",
+    )
+    confirm_hotapi_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow HotAPI to create paid video generation tasks for this request.",
     )
     confirm_yir_charge: StrictBool = Field(
         default=False,
@@ -341,6 +351,21 @@ class TaskVideoRequest(VideoParams, BaseModel):
         default=False,
         exclude=True,
         description="Allow ImagineArt to create paid video generations for this request.",
+    )
+    confirm_loopling_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow loopling to create paid video generations for this request.",
+    )
+    confirm_beatapi_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow BeatAPI to create paid video generation tasks for this request.",
+    )
+    confirm_studiorouter_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Studio Router to create paid video generations for this request.",
     )
 
     # A request without voice_name uses the same Edge voice as /audio and

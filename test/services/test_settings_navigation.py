@@ -29,6 +29,7 @@ FIELDS = {
     "modelflare": ("ai_video", "modelflare_video_api_key_input"),
     "hiapi": ("ai_video", "hiapi_video_api_key_input"),
     "jalapeno": ("ai_video", "jalapeno_video_api_key_input"),
+    "hotapi": ("ai_video", "hotapi_video_api_key_input"),
     "infistar": ("ai_video", "infistar_video_api_key_input"),
     "wavespeed": ("ai_video", "wavespeed_api_keys_input"),
     "muapi": ("ai_video", "muapi_api_key_input"),
@@ -37,9 +38,13 @@ FIELDS = {
     "pixelrouter": ("ai_video", "pixelrouter_api_key_input"),
     "martllm": ("ai_video", "martllm_api_key_input"),
     "imagineart": ("ai_video", "imagineart_api_key_input"),
+    "loopling": ("ai_video", "loopling_api_key_input"),
+    "beatapi": ("ai_video", "beatapi_video_api_key_input"),
+    "studiorouter": ("ai_video", "studiorouter_api_key_input"),
     "openai_image": ("ai_image", "openai_image_base_url_input"),
     "codex_image": ("ai_image", "codex_image_timeout_input"),
     "useapi_image": ("ai_image", "useapi_image_api_token_input"),
+    "clipcloud_image": ("ai_image", "clipcloud_api_key_input"),
 }
 
 

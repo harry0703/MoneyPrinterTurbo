@@ -696,12 +696,12 @@ def _encode_narration(source_file: str, output_file: str) -> bool:
     return voice._publish_tts_ffmpeg_output(command, output_file, "useapi.net audio encode")
 
 
-def _join_narration(part_files: list[str], output_file: str) -> bool:
+def _join_narration(part_files: list[str], output_file: str, channels: int) -> bool:
     # The pause-tag path already joins parts sample-accurately. voice.py imports
     # every provider, so its helpers are imported at call time.
     from app.services import voice
 
-    return voice._concat_audio_files(part_files, output_file)
+    return voice._concat_audio_files(part_files, output_file, channels=channels)
 
 
 def _audio_duration(file_path: str) -> float:
@@ -718,6 +718,8 @@ def _chunked_tts(
     request_speech: Callable[[str, str], None],
     chunk_suffix: str,
     voice_file: str,
+    *,
+    channels: int = 1,
 ) -> Union[SubMaker, None]:
     """Read script parts in order, join them and build the subtitle timing.
 
@@ -747,7 +749,7 @@ def _chunked_tts(
 
             staged_file = os.path.join(temp_dir, f"narration{output_suffix}")
             if len(chunk_files) > 1:
-                written = _join_narration(chunk_files, staged_file)
+                written = _join_narration(chunk_files, staged_file, channels)
             elif chunk_suffix.lower() == output_suffix.lower():
                 shutil.copyfile(chunk_files[0], staged_file)
                 written = True
