@@ -312,10 +312,12 @@ _ABBREVIATION_SPACE = re.compile(r"[ \t\u00a0\u202f]+")
 # "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
 # The second row has ranks and offices, as in "Gen. Patton" and "Sen. Warren".
 # The third row is Portuguese and Spanish, as in "a Dra. Ana", "la Srta. López" and "Sto. Antônio".
+# The fourth row is Italian, as in "il Sig. Rossi", "il Dott. Bianchi" and "l'Avv. Greco".
 _TITLE_BEFORE_NAME = re.compile(
     r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt"
     r"|Gen|Lt|Col|Maj|Capt|Sgt|Adm|Sen|Gov|Rep|Rev"
-    r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña)$"
+    r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña"
+    r"|Sig|Sigg|Dott|Avv|Ing)$"
 )
 # "Sr." is a title before a name in Portuguese and Spanish, as in "O Sr. Silva" and "El Sr.
 # García", but in English it stands after one and can end a sentence: "He met Ken Griffey Sr. He
