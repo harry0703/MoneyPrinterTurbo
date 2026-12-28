@@ -1,3 +1,4 @@
+import unicodedata
 from datetime import timedelta
 
 import pytest
@@ -22,6 +23,8 @@ from app.utils import utils
         ("Er kommt bald, d. h. am Montag.", ["Er kommt bald", "d. h. am Montag"]),
         ("Das kostet ca. 50 Euro.", ["Das kostet ca. 50 Euro"]),
         ("Im Jahr 2019 ca. 360 Millionen Euro.", ["Im Jahr 2019 ca. 360 Millionen Euro"]),
+        ("Es gab 2019 ca. 591.600 Personen.", ["Es gab 2019 ca. 591.600 Personen"]),
+        ("Nimm 2 ca. 50 cm lange Stäbe.", ["Nimm 2 ca. 50 cm lange Stäbe"]),
         ("Iss mehr Obst, z. B. ca. 50 Gramm.", ["Iss mehr Obst", "z. B. ca. 50 Gramm"]),
         ("Ca. 50 km weiter.", ["Ca. 50 km weiter"]),
         ("Platz Nr. 5 ist frei.", ["Platz Nr. 5 ist frei"]),
@@ -43,19 +46,36 @@ def test_script_split_keeps_german_abbreviations_and_ordinals_in_one_line(script
         ("Das war 1900. Jahrhunderte vergingen.", ["Das war 1900", "Jahrhunderte vergingen"]),
         ("Er rief die Nr. Fünf Leute kamen.", ["Er rief die Nr", "Fünf Leute kamen"]),
         ("i am 5. August was hot.", ["i am 5", "August was hot"]),
-        # In Vietnamese "ca" is a case or a song, and a number before it is a count.
+        # In Vietnamese "ca" is a case or a song and can end a sentence before a number.
         ("Hôm nay có 5 ca. 2 ca COVID-19.", ["Hôm nay có 5 ca", "2 ca COVID-19"]),
         ("Hôm nay có 1000 ca. 2 ca COVID-19.", ["Hôm nay có 1000 ca", "2 ca COVID-19"]),
         ("Hôm nay có hai ca. 20 người khỏi.", ["Hôm nay có hai ca", "20 người khỏi"]),
         ("Bà hát dân ca. 20 năm sau bà vẫn hát.", ["Bà hát dân ca", "20 năm sau bà vẫn hát"]),
         ("Có 5 ca. 20 người khỏi.", ["Có 5 ca", "20 người khỏi"]),
-        # A number before "ca" is read as a count, so this German line breaks as on main.
-        ("Nimm 2 ca. 50 cm lange Stäbe.", ["Nimm 2 ca", "50 cm lange Stäbe"]),
+        ("Hôm nay có hai ca. 2 ca COVID-19.", ["Hôm nay có hai ca", "2 ca COVID-19"]),
+        ("Hôm nay có 5\u00a0 ca. 2 ca COVID-19.", ["Hôm nay có 5\u00a0 ca", "2 ca COVID-19"]),
+        ("Hôm nay có (5) ca. 2 ca COVID-19.", ["Hôm nay có (5) ca", "2 ca COVID-19"]),
         ("3. 2. 1. Los!", ["3", "2", "1", "Los"]),
     ],
 )
 def test_script_split_still_ends_a_line_where_a_sentence_can_end(script, lines):
     assert utils.split_string_by_punctuations(script) == lines
+
+
+def test_vietnamese_with_separate_accents_still_ends_a_line_after_ca():
+    script = unicodedata.normalize("NFD", "Có hai ca. 2 ca COVID-19.")
+    first = unicodedata.normalize("NFD", "Có hai ca")
+
+    assert utils.split_string_by_punctuations(script) == [first, "2 ca COVID-19"]
+    assert llm._first_social_title_sentence(script) == first + "."
+
+
+def test_ca_is_german_only_in_a_script_without_vietnamese_letters():
+    letters = "àáâãèéêìíĩòóôõùúũýăđơưạảấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ"
+    for letter in letters + letters.upper():
+        assert not utils.find_german_dots(f"5 ca. 2 ca. {letter}")
+    for letter in "äöüßÄÖÜẞ":
+        assert utils.find_german_dots(f"{letter} ca. 2") == {4}
 
 
 # Word boundaries de-DE-KatjaNeural (edge-tts) returned for these scripts, with their start
@@ -144,6 +164,7 @@ def test_a_voice_without_word_times_gives_a_german_date_one_subtitle(tmp_path):
         ("Hôm nay có 1000 ca. 2 ca COVID-19.", "Hôm nay có 1000 ca."),
         ("Im Jahr 2019 ca. 360 Millionen Euro. Mehr nicht.", "Im Jahr 2019 ca. 360 Millionen Euro."),
         ("Hôm nay có hai ca. 20 người khỏi.", "Hôm nay có hai ca."),
+        ("Hôm nay có hai ca. 2 ca COVID-19.", "Hôm nay có hai ca."),
     ],
 )
 def test_fallback_social_title_keeps_german_abbreviations_and_ordinals(script, title):
