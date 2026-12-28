@@ -328,6 +328,11 @@ _PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
     r"|(?<![\w.])(?P<example>[Pp]\.[ \u00a0\u202f]?e[xj]\.)(?=[ \u00a0\u202f])",
     re.MULTILINE,
 )
+# Russian "т. е." ("i.e.") and "т. к." ("because") have more after them. "и т. д." and "и т. п."
+# ("etc.") can end a sentence, so only their first dot is inside one.
+_RUSSIAN_ABBREVIATION = re.compile(
+    r"(?<![\w.])[Тт]\.(?:[ \u00a0\u202f](?:[ек]\.(?=[ \u00a0\u202f])|(?=[дп]\.)))"
+)
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
 # "U.S." are left out: they can end a sentence.
@@ -402,6 +407,16 @@ def _find_portuguese_or_spanish_dots(s):
         index
         for match in _PORTUGUESE_OR_SPANISH_ABBREVIATION.finditer(s)
         for index in range(*match.span("sr" if match["sr"] else "example"))
+        if s[index] == "."
+    }
+
+
+def _find_russian_dots(s):
+    """Return the positions of the dots inside "т. е.", "т. к.", "т. д." and "т. п."."""
+    return {
+        index
+        for match in _RUSSIAN_ABBREVIATION.finditer(s)
+        for index in range(*match.span())
         if s[index] == "."
     }
 
@@ -482,6 +497,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
+    russian_dots = _find_russian_dots(s)
     leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
@@ -551,6 +567,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in portuguese_or_spanish_dots:
             # "O Sr. Silva" and "p. ex. banana" stay in one line: a line break at the dot showed
             # "O Sr", "p" and "ex" alone as subtitles for a fraction of a second.
+            txt += char
+            continue
+
+        if i in russian_dots:
+            # "т. е. воду" stays in one line: a line break at each dot showed "т" and "е" alone as
+            # subtitles.
             txt += char
             continue
 
