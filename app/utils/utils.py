@@ -336,20 +336,17 @@ _RUSSIAN_ABBREVIATION = re.compile(
 _GERMAN_MONTH = (
     r"(?:Januar|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember)"
 )
-# German dots with more of their sentence after them: "z. B." and "d. h.", "ca. 50", "Nr. 5",
+# German dots with more of their sentence after them: "z. B." and "d. h.", "Nr. 5",
 # "im 19. Jahrhundert", "im 18. und 19. Jahrhundert", "am 3. Oktober" and "Montag, 3. Oktober".
 # Another number before a month can end a sentence, as in "Er wurde 18. Mai war sein Monat." and
 # "I am 5. August was hot."
 _GERMAN_DOTS_INSIDE_SENTENCE = re.compile(
     r"(?<![\w.])(?:[Zz]\.[^\S\n]?B|[Dd]\.[^\S\n]?h)\.(?=[^\S\n])"
-    r"|(?<!\w)(?:Nr|(?P<ca>[Cc]a))\.(?=[^\S\n]\d)"
+    r"|(?<!\w)Nr\.(?=[^\S\n]\d)"
     r"|(?<!\w)\d{1,2}\.(?=[^\S\n](?:(?:und|bis)[^\S\n]\d{1,2}\.[^\S\n])?Jahrhunderts?\b)"
     r"|(?:(?<!\w)(?:(?<!\b[Ii][ ])[Aa]m|[Vv]om|[Zz]um|[Dd]e[mnr])|(?:tag|woch),)"
     rf"[^\S\n]\d{{1,2}}\.(?=[^\S\n]{_GERMAN_MONTH}\b)"
 )
-# Vietnamese letters that German does not use. In Vietnamese "ca" is a word for a case or a song
-# and can end a sentence before a number, as in "Hôm nay có 5 ca. 2 ca COVID-19."
-_VIETNAMESE_LETTER = re.compile("[À-ÃÈ-ÊÌÍÒ-ÕÙÚÝà-ãè-êìíò-õùúýĂăĐđĨĩŨũƠơƯưẠ-ỹ]")
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
 # "U.S." are left out: they can end a sentence.
@@ -439,16 +436,10 @@ def _find_russian_dots(s):
 
 
 def find_german_dots(s):
-    """
-    Return the positions of the dots in German abbreviations, ordinals and dates.
-
-    "ca." counts as German only when ``s``, the whole script, has no Vietnamese letter in it.
-    """
-    is_vietnamese = _VIETNAMESE_LETTER.search(unicodedata.normalize("NFC", s))
+    """Return the positions of the dots in German abbreviations, ordinals and dates."""
     return {
         index
         for match in _GERMAN_DOTS_INSIDE_SENTENCE.finditer(s)
-        if not (is_vietnamese and match["ca"])
         for index in range(*match.span())
         if s[index] == "."
     }
