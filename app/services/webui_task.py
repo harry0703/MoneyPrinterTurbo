@@ -19,6 +19,7 @@ from app.services import (
     aigei, beatapi_video, codex_image, hiapi_video, hotapi_video, infistar_video, jalapeno_video,
     imagineart_video, material_billing, modelflare_video, pixelrouter_video, martllm_video,
     studiorouter_video,
+    apimodels_video,
     useapi_audio_billing, volcengine_seedance, yir_video,
 )
 from app.services.loomloom import LoomLoomConfirmedVideoRequest
@@ -71,6 +72,7 @@ def _submission_signature(
     hotapi_video_settings=None,
     beatapi_charge_signature=None,
     studiorouter_charge_signature=None,
+    apimodels_charge_signature=None,
 ):
     # 仅保留摘要，不保存凭据或上传内容。不同 Key/模型/输入是不同请求，
     # 相同内容在完成后允许再次生成；只合并仍在排队或执行的重复提交。
@@ -129,6 +131,8 @@ def _submission_signature(
         payload["beatapi_charge_signature"] = beatapi_charge_signature
     if studiorouter_charge_signature is not None:
         payload["studiorouter_charge_signature"] = studiorouter_charge_signature
+    if apimodels_charge_signature is not None:
+        payload["apimodels_charge_signature"] = apimodels_charge_signature
     if preview and not preview.get("audio_digest"):
         # 旧调用方没有内容摘要时，不能仅凭同一时长推断两个文件相同。
         # 不在校验前读取任意路径；宁可保留不同文件的独立请求。
@@ -183,6 +187,7 @@ def _run_generation(
     hotapi_video_settings: hotapi_video.VideoSettings | None = None,
     beatapi_charge_signature: str | None = None,
     studiorouter_charge_signature: str | None = None,
+    apimodels_charge_signature: str | None = None,
 ) -> dict:
     """
     在后台线程中执行现有视频流水线。
@@ -294,6 +299,14 @@ def _run_generation(
                         )
                 except studiorouter_video.StudioRouterVideoError as exc:
                     return tm._mark_task_failed(task_id, "preflight", str(exc))
+            if apimodels_charge_signature is not None:
+                try:
+                    if apimodels_charge_signature != apimodels_video.video_settings().charge_signature():
+                        raise apimodels_video.ApimodelsVideoError(
+                            "APIMODELS billing settings changed; confirm the charge again"
+                        )
+                except apimodels_video.ApimodelsVideoError as exc:
+                    return tm._mark_task_failed(task_id, "preflight", str(exc))
             return tm.start(
                 task_id=task_id,
                 params=params,
@@ -374,6 +387,7 @@ def submit_generation(
     hotapi_video_settings: hotapi_video.VideoSettings | None = None,
     beatapi_charge_signature: str | None = None,
     studiorouter_charge_signature: str | None = None,
+    apimodels_charge_signature: str | None = None,
 ) -> str:
     """
     登记并提交 WebUI 视频生成任务，调用后立即返回。
@@ -439,6 +453,7 @@ def submit_generation(
         hotapi_video_settings=hotapi_video_settings,
         beatapi_charge_signature=beatapi_charge_signature,
         studiorouter_charge_signature=studiorouter_charge_signature,
+        apimodels_charge_signature=apimodels_charge_signature,
     )
     # 同一锁内查重并预占，两个标签页同时点击也只会真正入队一次。
     with _submission_lock:
@@ -485,6 +500,8 @@ def submit_generation(
                if beatapi_charge_signature is not None else {}),
             **({"studiorouter_charge_signature": studiorouter_charge_signature}
                if studiorouter_charge_signature is not None else {}),
+            **({"apimodels_charge_signature": apimodels_charge_signature}
+               if apimodels_charge_signature is not None else {}),
         )
     except Exception:
         with _submission_lock:
@@ -519,6 +536,7 @@ def _enqueue_generation(
     imagineart_charge_signature=None,
     beatapi_charge_signature=None,
     studiorouter_charge_signature=None,
+    apimodels_charge_signature=None,
 ):
     submitted_at = time.time()
     sm.state.update_task(
@@ -578,6 +596,8 @@ def _enqueue_generation(
                if beatapi_charge_signature is not None else {}),
             **({"studiorouter_charge_signature": studiorouter_charge_signature}
                if studiorouter_charge_signature is not None else {}),
+            **({"apimodels_charge_signature": apimodels_charge_signature}
+               if apimodels_charge_signature is not None else {}),
         )
     except Exception as exc:
         # 调度失败与流水线失败一样必须成为可查询状态，避免任务管理器永久显示

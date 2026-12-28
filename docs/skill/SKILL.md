@@ -125,6 +125,7 @@ MPT_IMAGINEART_API_KEY
 MPT_LOOPLING_API_KEY
 MPT_STUDIOROUTER_API_KEY
 MPT_BEATAPI_VIDEO_API_KEY
+MPT_APIMODELS_VIDEO_API_KEY
 ```
 
 When `SEEDANCE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
@@ -234,6 +235,12 @@ When `STUDIOROUTER_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
 Studio Router clip creates a paid job. Use `--confirm-studiorouter-charge` after
 the user confirms. The key falls back to `STUDIOROUTER_API_KEY`.
 [Studio Router video models](https://studiorouter.com/models)
+
+When `APIMODELS_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+APIMODELS clip creates a paid task (failed tasks cost $0.00). Use
+`--confirm-apimodels-charge` after the user confirms. The video key falls back
+to `APIMODELS_VIDEO_API_KEY` and `APIMODELS_API_KEY`.
+[APIMODELS video pricing](https://apimodels.app/access/kling-api-pricing)
 
 When `BEATAPI_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
 BeatAPI clip creates a paid task. Use `--confirm-beatapi-charge` after the user

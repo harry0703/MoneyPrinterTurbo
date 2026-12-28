@@ -140,6 +140,7 @@ def initialize_creation_session(locales, *, recover_cross_posts):
         "loopling_confirm_charge": False,
         "studiorouter_confirm_charge": False,
         "beatapi_confirm_charge": False,
+        "apimodels_confirm_charge": False,
         # AI 视频按素材段计费，默认只生成一段，用户确认效果后再主动增加数量。
         "loomloom_video_scene_count": _saved_ui_number(
             "loomloom_video_scene_count",

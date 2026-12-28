@@ -25,6 +25,7 @@ from webui.features.material.video_providers import (
     render_imagineart_model_selector,
     render_studiorouter_model_selector,
     render_beatapi_model_selector,
+    render_apimodels_model_selector,
     render_yir_charge_confirmation,
     render_yir_model_selector,
     render_pixelrouter_model_selector,
@@ -183,6 +184,9 @@ def render_video_settings(
                 studiorouter_profile = render_studiorouter_model_selector(tr=tr)
             if params.video_source == "beatapi":
                 beatapi_profile = render_beatapi_model_selector(tr=tr)
+            if params.video_source == "apimodels":
+                st.caption(tr("APIMODELS AI Video Help"))
+                apimodels_profile = render_apimodels_model_selector(tr=tr)
             if params.video_source == "jalapeno":
                 st.caption(tr("Jalapeno Cloud Video Help"))
                 video_model, _ = jalapeno_video.video_defaults(source_settings)
@@ -386,6 +390,8 @@ def render_video_settings(
                 video_clip_durations = [studiorouter_profile.seconds]
             elif params.video_source == "beatapi":
                 video_clip_durations = [beatapi_profile.seconds]
+            elif params.video_source == "apimodels":
+                video_clip_durations = [apimodels_profile.seconds]
             elif params.video_source == "metaso_minimax":
                 video_clip_durations = list(
                     range(
@@ -554,6 +560,8 @@ def render_video_settings(
             if params.video_source == "studiorouter":
                 charge_panel = st.container()
             if params.video_source == "beatapi":
+                charge_panel = st.container()
+            if params.video_source == "apimodels":
                 charge_panel = st.container()
             if params.video_source in MATERIAL_CHARGE_LABELS and (
                 params.video_source != "useapi_image"

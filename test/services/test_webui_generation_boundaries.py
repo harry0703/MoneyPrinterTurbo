@@ -22,7 +22,7 @@ def settings(monkeypatch):
         "JALAPENO_VIDEO_API_KEY", "INFISTAR_VIDEO_API_KEY", "HIAPI_VIDEO_API_KEY", "HOTAPI_VIDEO_API_KEY",
         "MODELFLARE_VIDEO_API_KEY", "VOLCENGINE_ARK_API_KEY", "METASO_MINIMAX_API_KEY",
         "MUAPI_API_KEY", "OFOX_API_KEY", "USEAPI_TOKEN", "LOOPLING_API_KEY",
-        "BEATAPI_VIDEO_API_KEY", "BEATAPI_API_KEY",
+        "BEATAPI_VIDEO_API_KEY", "BEATAPI_API_KEY", "APIMODELS_VIDEO_API_KEY", "APIMODELS_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
     state = {}
@@ -185,6 +185,8 @@ def test_aigei_does_not_accept_consent_from_a_different_key(settings):
      "Confirm Modelflare Charge Required", "modelflare_charge_scope", "modelflare_charge_signature"),
     ("beatapi", "beatapi_video_api_key", "BeatAPI video generation requires an API key",
      "Confirm BeatAPI Charge Required", "beatapi_charge_scope", "beatapi_charge_signature"),
+    ("apimodels", "apimodels_video_api_key", "APIMODELS video generation requires an API key",
+     "Confirm APIMODELS Charge Required", "apimodels_charge_scope", "apimodels_charge_signature"),
 ])
 def test_scoped_video_consent_does_not_carry_to_a_different_task_or_account(
     settings, source, key, missing, confirm, scope_key, handoff_key,
@@ -208,6 +210,9 @@ def test_scoped_video_consent_does_not_carry_to_a_different_task_or_account(
         state[scope_key] = admission.hiapi_charge_scope(parsed, params)
     elif source == "beatapi":
         parsed = admission.beatapi_video.video_settings(values).charge_signature()
+        state[scope_key] = video_providers.material_charge_scope(parsed, params, "none", None)
+    elif source == "apimodels":
+        parsed = admission.apimodels_video.video_settings(values).charge_signature()
         state[scope_key] = video_providers.material_charge_scope(parsed, params, "none", None)
     else:
         modelflare_settings = admission.modelflare_video.video_settings(values)

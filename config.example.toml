@@ -94,7 +94,7 @@ tls_verify = true
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
 # "volcengine_seedance", "ofox", "modelflare", "hiapi", "hotapi", "metaso_minimax", "muapi", "useapi",
-# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "loomloom", "openai_image", "useapi_image",
+# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "apimodels", "loomloom", "openai_image", "useapi_image",
 # "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
@@ -385,6 +385,15 @@ studiorouter_api_key = ""
 studiorouter_video_model = "muse-video-2"
 studiorouter_video_poll_interval = 5
 studiorouter_video_run_timeout = 1800
+
+# APIMODELS (apimodels.app) AI video material source (Kling 4.0 Flash, Kling 4.0, HappyWan, Grok Video 1.5 Lite).
+# Independent from LLM provider; when empty, APIMODELS_VIDEO_API_KEY and APIMODELS_API_KEY are checked.
+# Failed tasks are billed $0.00. Key & pricing: https://apimodels.app/access/kling-api-pricing
+apimodels_video_api_key = ""
+apimodels_video_base_url = ""
+apimodels_video_model = "kling-4.0-flash"
+apimodels_video_poll_interval = 5
+apimodels_video_run_timeout = 1800
 
 # BeatAPI generates clips through one async task API (POST /v1/videos/tasks).
 # Create a key at https://beatapi.io/dashboard/apikeys (docs:
@@ -921,6 +930,13 @@ ainestra_model_name = ""
 voight_api_key = ""
 voight_base_url = ""
 voight_model_name = ""
+
+# apimodels.app, a transparent pay-as-you-go OpenAI-compatible API for chat, image, video and speech models.
+# API key: https://apimodels.app/console/api-keys
+# Model list: https://apimodels.app/docs/llm
+apimodels_api_key = ""
+apimodels_base_url = ""
+apimodels_model_name = ""
 
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
