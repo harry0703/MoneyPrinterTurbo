@@ -45,6 +45,7 @@ def test_script_split_keeps_german_abbreviations_and_ordinals_in_one_line(script
         ("i am 5. August was hot.", ["i am 5", "August was hot"]),
         # In Vietnamese "ca" is a case or a song, and a number before it is a count.
         ("Hôm nay có 5 ca. 2 ca COVID-19.", ["Hôm nay có 5 ca", "2 ca COVID-19"]),
+        ("Hôm nay có 1000 ca. 2 ca COVID-19.", ["Hôm nay có 1000 ca", "2 ca COVID-19"]),
         ("Hôm nay có hai ca. 20 người khỏi.", ["Hôm nay có hai ca", "20 người khỏi"]),
         ("Bà hát dân ca. 20 năm sau bà vẫn hát.", ["Bà hát dân ca", "20 năm sau bà vẫn hát"]),
         ("Có 5 ca. 20 người khỏi.", ["Có 5 ca", "20 người khỏi"]),
@@ -140,6 +141,8 @@ def test_a_voice_without_word_times_gives_a_german_date_one_subtitle(tmp_path):
         ("Das kostet ca. 50 Euro. Mehr nicht.", "Das kostet ca. 50 Euro."),
         ("Er wurde 18. Mai war sein Monat.", "Er wurde 18."),
         ("Hôm nay có 5 ca. 2 ca COVID-19.", "Hôm nay có 5 ca."),
+        ("Hôm nay có 1000 ca. 2 ca COVID-19.", "Hôm nay có 1000 ca."),
+        ("Im Jahr 2019 ca. 360 Millionen Euro. Mehr nicht.", "Im Jahr 2019 ca. 360 Millionen Euro."),
         ("Hôm nay có hai ca. 20 người khỏi.", "Hôm nay có hai ca."),
     ],
 )

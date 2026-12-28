@@ -340,12 +340,12 @@ _GERMAN_MONTH = (
 # "im 19. Jahrhundert", "im 18. und 19. Jahrhundert", "am 3. Oktober" and "Montag, 3. Oktober".
 # Another number before a month can end a sentence, as in "Er wurde 18. Mai war sein Monat." and
 # "I am 5. August was hot." So can the Vietnamese "ca": a number before it counts cases, as in
-# "Hôm nay có 5 ca. 2 ca COVID-19." (a four-digit year before it is a date, as in "im Jahr 2019
+# "Hôm nay có 5 ca. 2 ca COVID-19." (after "Jahr" the number is a year, as in "im Jahr 2019
 # ca. 360 Millionen"), and Vietnamese letters after it mark the next sentence, as in
 # "Có hai ca. 20 người khỏi.".
 _GERMAN_DOTS_INSIDE_SENTENCE = re.compile(
     r"(?<![\w.])(?:[Zz]\.[^\S\n]?B|[Dd]\.[^\S\n]?h)\.(?=[^\S\n])"
-    r"|(?<!\w)(?:Nr|(?:(?<!\d[^\S\n])|(?<=\d{4}[^\S\n])(?<!\d{5}[^\S\n]))"
+    r"|(?<!\w)(?:Nr|(?:(?<!\d[^\S\n])|(?<=Jahr[^\S\n]\d{4}[^\S\n]))"
     r"[Cc]a(?!\.[^\n]{0,40}[ăđơưạ-ỹ]))\.(?=[^\S\n]\d)"
     r"|(?<!\w)\d{1,2}\.(?=[^\S\n](?:(?:und|bis)[^\S\n]\d{1,2}\.[^\S\n])?Jahrhunderts?\b)"
     r"|(?:(?<!\w)(?:(?<!\b[Ii][ ])[Aa]m|[Vv]om|[Zz]um|[Dd]e[mnr])|(?:tag|woch),)"
