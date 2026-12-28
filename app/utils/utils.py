@@ -345,11 +345,11 @@ _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
 # "9 a.m.-5 p.m." and "the U.S.'s economy".
 _ABBREVIATION_SUFFIX = re.compile(r"[-‐‑–'’](?=\w)")
 # Abbreviations that stand before a number, as in "the No. 1 seller", "Fig. 3",
-# "Vol. 2", "pp. 10" and the date "Jan. 5, 2026". They only count before a
-# digit, and apart from "pp." only capitalised, so a sentence can still end
+# "Vol. 2", "p. 10", "approx. 50" and the date "Jan. 5, 2026". They only count before a
+# digit, and apart from "p.", "pp." and "approx." only capitalised, so a sentence can still end
 # with "He said no. 5 people had already left." or "It happened in Jan. Snow fell."
 _ABBREVIATION_BEFORE_NUMBER = re.compile(
-    r"(?<!\w)(?:No|Fig|Vol|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp)$"
+    r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
 )
 # Two or more initials before a name, as in "J. K. Rowling" and "George R. R. Martin". One
 # initial counts only at the start of a line, as in "J. Robert Oppenheimer": elsewhere a letter
