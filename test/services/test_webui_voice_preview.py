@@ -75,6 +75,20 @@ def test_duration_estimator_is_local_and_respects_voice_rate():
     assert estimate("AI tools can simplify repetitive work.", 1.0) is not None
 
 
+def test_duration_estimator_adds_edge_pause_tags_at_full_length():
+    """停顿标签只在 Edge TTS 下生效，时长固定，标签文字本身不计入估算。"""
+    estimate = estimate_voiceover_duration_range
+    plain = "First tip. Second tip."
+    paused = "First tip. [pause: 10s] Second tip."
+    low, high = estimate(plain, 2.0)
+
+    assert estimate(paused, 2.0, "en-US-JennyNeural-Female") == (
+        round(low + 10, 1),
+        round(high + 10, 1),
+    )
+    assert estimate(paused, 2.0, "gemini:Zephyr-Bright") == (low, high)
+
+
 def test_provider_signature_changes_when_api_key_changes(monkeypatch):
     """只修改 API Key 也必须让试听缓存失效，不能伪装成新凭证验证成功。"""
     test_config = SimpleNamespace(

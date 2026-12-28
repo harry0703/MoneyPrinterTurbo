@@ -286,6 +286,7 @@ def render_voice_preview(params, voice_options, selected_tts_server, voice_name,
     estimated_range = estimate_voiceover_duration_range(
         script_content,
         params.voice_rate,
+        voice_name,
     )
     if estimated_range:
         st.caption(

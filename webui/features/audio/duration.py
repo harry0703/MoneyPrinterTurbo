@@ -6,6 +6,8 @@ import re
 import streamlit as st
 
 from app.config import config
+from app.services import voice
+from app.utils import utils
 from webui.core.widgets import localized_widget_key
 
 
@@ -23,7 +25,7 @@ def effective_voice_rate_before_audio_panel():
 
 
 def estimate_voiceover_duration_range(
-    text: str, voice_rate: float
+    text: str, voice_rate: float, voice_name: str = ""
 ) -> tuple[float, float] | None:
     """
     在本地估算完整配音时长，返回保守的上下界秒数。
@@ -33,7 +35,9 @@ def estimate_voiceover_duration_range(
     再计入常见标点停顿。不同 Provider、音色和语气会造成实际偏差，因此界面
     必须展示区间而不是伪精确的单一结果。
     """
-    normalized_text = re.sub(r"\s+", " ", str(text or "")).strip()
+    normalized_text = re.sub(
+        r"\s+", " ", utils.remove_pause_tags(str(text or ""))
+    ).strip()
     if not normalized_text:
         return None
 
@@ -58,7 +62,15 @@ def estimate_voiceover_duration_range(
 
     normalized_rate = max(float(voice_rate or 1.0), 0.1)
     estimated_seconds = base_seconds / normalized_rate
+    # 只有 Edge TTS 按停顿标签插入静音；时长固定，不随语速或误差区间缩放。
+    pause_seconds = 0.0
+    if voice.is_azure_v1_voice(voice_name):
+        pause_seconds = sum(
+            value
+            for kind, value in utils.parse_script_with_pauses(str(text))
+            if kind == "pause"
+        )
     return (
-        round(max(estimated_seconds * 0.85, 1.0), 1),
-        round(max(estimated_seconds * 1.15, 1.0), 1),
+        round(max(estimated_seconds * 0.85, 1.0) + pause_seconds, 1),
+        round(max(estimated_seconds * 1.15, 1.0) + pause_seconds, 1),
     )
