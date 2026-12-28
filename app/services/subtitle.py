@@ -47,6 +47,25 @@ def _resolve_language() -> str | None:
     return _normalize_whisper_language(configured)
 
 
+def validate_language() -> str | None:
+    """Return the active language, or raise ValueError for a code Whisper would reject."""
+    code = _resolve_language()
+    # English-only models ignore the setting, so any value works with them.
+    if code is None or str(model_size).endswith(".en"):
+        return code
+    try:
+        # Imported on first use, like WhisperModel below.
+        from faster_whisper.tokenizer import _LANGUAGE_CODES
+    except ImportError:
+        return code
+    if code not in _LANGUAGE_CODES:
+        raise ValueError(
+            f"invalid [whisper].language setting: {code!r}; use a Whisper code such as "
+            '"en" for English or "zh" for Chinese, or leave it blank for auto-detection'
+        )
+    return code
+
+
 def _ensure_model_loaded() -> bool:
     """Load the large Whisper model once, even when jobs start concurrently."""
     global model, WhisperModel
@@ -106,6 +125,7 @@ def create(
     word_level: bool = False,
     log_details: bool = True,
 ):
+    whisper_language = validate_language()
     if not _ensure_model_loaded():
         if WhisperModel is None:
             logger.warning("faster_whisper not available, skipping whisper subtitle generation")
@@ -117,7 +137,6 @@ def create(
     if not subtitle_file:
         subtitle_file = f"{audio_file}.srt"
 
-    whisper_language = _resolve_language()
     segments, info = model.transcribe(
         audio_file,
         beam_size=5,
