@@ -363,6 +363,9 @@ _INITIALS_BEFORE_NAME = re.compile(
 _LIST_ITEM_NUMBER = re.compile(
     r"^[^\S\n]*\d{1,2}(?:\.(?!\d)|、)(?=[^\S\n]*(?!\d{1,2}[.、]\D)\S)", re.MULTILINE
 )
+# A name that ends in a digit, as in "Web3.js" and "mp3.com". A plain number, as in "42.", can
+# end a sentence.
+_NAME_WITH_DIGIT = re.compile(r"[A-Za-z][A-Za-z0-9-]*[0-9]$")
 # The dot of a decimal without a leading zero, as in ".5 kg", "$.99" and "(-.75 percent)". In
 # "Sales rose 50%.2025 was better" the dot ends the sentence.
 _LEADING_DECIMAL_DOT = re.compile(
@@ -520,6 +523,16 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         ):
             # Edge TTS usually returns "No.1", "Vol.2" and "Fig.3" as one word. After a Chinese,
             # Japanese or Korean character the dot still ends the sentence, as in "很好.2025年".
+            txt += char
+            continue
+
+        if (
+            char == "."
+            and next_char.isascii()
+            and next_char.islower()
+            and _NAME_WITH_DIGIT.search(txt)
+        ):
+            # "Web3.js" is one name like "Vue.js": a line break there showed "js" on the next line.
             txt += char
             continue
 
