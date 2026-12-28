@@ -30,7 +30,7 @@ class FakeClip:
 def render_batch(tmp_path):
     def run(*, sources, duration=5.9, match=True, count=3, speed=1,
             source="pexels", subtitle_enabled=True, voice_name="test-voice",
-            fail_first=False, material_sources=None):
+            fail_first=False, material_sources=None, mode=video.VideoConcatMode.random):
         task_id = "allocation-test"
         manifest = tmp_path / "script.json"
         manifest.write_text(json.dumps({"material_sources": material_sources or [
@@ -39,7 +39,7 @@ def render_batch(tmp_path):
         ]}), encoding="utf-8")
         params = VideoParams(
             video_subject="test", video_source=source, video_count=count,
-            match_materials_to_script=match, video_clip_duration=3,
+            match_materials_to_script=match, video_clip_duration=3, video_concat_mode=mode,
             video_clip_speed=speed, bgm_type="", subtitle_enabled=subtitle_enabled,
             voice_name=voice_name,
         )
@@ -139,6 +139,22 @@ def test_random_batch_uses_new_sources_before_reuse(render_batch, source):
     result = render_batch(sources=sources, match=False, source=source)
     selected = [name for item in result.selections for name in item["local_files"]]
     assert len(selected) == len(set(selected)) == 6
+    assert result.warnings == []
+
+
+@pytest.mark.parametrize("mode,order", [
+    ("sequential", [0, 1, 2, 3]),
+    ("random", [3, 2, 1, 0]),
+    (None, [3, 2, 1, 0]),
+])
+def test_batch_honors_clip_order_without_script_matching(render_batch, mode, order):
+    sources = {f"{i}.mp4": ("room", 3) for i in range(4)}
+    # A real shuffle could leave the clips in their original order.
+    with patch.object(video.random, "shuffle", list.reverse):
+        result = render_batch(sources=sources, source="local", match=False, count=2, mode=mode)
+    assert [item["local_files"] for item in result.selections] == [
+        [f"{i}.mp4" for i in order[:2]], [f"{i}.mp4" for i in order[2:]],
+    ]
     assert result.warnings == []
 
 
