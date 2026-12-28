@@ -685,6 +685,37 @@ def test_different_silent_durations_do_not_collide(native):
     assert 1.45 <= _duration(rendered["export"]["path"]) <= 1.65
 
 
+@pytest.mark.parametrize("offset", ["0.4", "0.8"])
+def test_scene_starts_at_first_picture_when_source_audio_starts_earlier(native, offset):
+    project, request, _, root = native
+    source = root / "delayed-video.mp4"
+    _media(
+        [
+            "-itsoffset", offset, "-i", str(root / "red.mp4"),
+            "-i", str(root / "voice.wav"),
+            "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", str(source),
+        ]
+    )
+    request.pop("bgm")
+    request["scenes"] = [{"id": "shot", "footage": source.name, "duration": 0.6}]
+    project.create_revision(request, relative_to=root)
+    rendered = project.render()
+
+    scene = rendered["scene_clips"][0]["path"]
+    frames = json.loads(
+        subprocess.check_output(
+            [
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "frame=pts_time", "-of", "json", scene,
+            ]
+        )
+    )["frames"]
+    assert [float(frame["pts_time"]) for frame in frames] == pytest.approx(
+        [0, 0.1, 0.2, 0.3, 0.4, 0.5]
+    )
+    assert _pixel(rendered["export"]["path"], 0.5)[0] > 200
+
+
 @pytest.mark.parametrize(("samples", "fps"), [(5760, 10), (9600, 10), (3200, 30)])
 def test_short_narrated_scene_keeps_video_through_the_frame_boundary(native, samples, fps):
     project, request, _, root = native

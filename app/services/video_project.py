@@ -27,6 +27,8 @@ AUDIO_SAMPLE_RATE = 48_000
 SCHEMA_VERSION = 1
 RENDERER_VERSION = "local-ffmpeg-v3"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+# Start at the first picture even if the discarded source audio starts earlier.
+_SCENE_PTS_FILTER = "setpts=PTS-STARTPTS"
 
 
 class ProjectError(ValueError):
@@ -204,6 +206,7 @@ def stage_graph(spec: dict) -> list[Stage]:
                 settings.width,
                 settings.height,
                 settings.fps,
+                _SCENE_PTS_FILTER,
             ]
         )
         stages.extend(
@@ -758,6 +761,7 @@ class VideoProject:
                 width, height = settings.width, settings.height
                 display_aspect = "if(gt(sar,0),dar,a)"
                 vf = (
+                    f"{_SCENE_PTS_FILTER},"
                     f"scale=w='max({width},2*ceil({height}*{display_aspect}/2))':"
                     f"h='max({height},2*ceil({width}/{display_aspect}/2))',"
                     f"crop={width}:{height},setsar=1,fps={settings.fps}"
