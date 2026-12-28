@@ -1733,9 +1733,9 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     if current:
         lines.append(current)
 
-    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整；泰文字母互不
-    # 连写，仍需调整。
-    keep_words = shaped and not subtitle_shaping.is_thai(text)
+    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整；泰文字母和韩文
+    # 音节互不连写，仍需调整。
+    keep_words = shaped and not subtitle_shaping.can_split_words(text)
     for index in range(1, 1 if keep_words else len(lines)):
         # 中文长句按字符拆分时，最后一个句号、逗号等闭合标点可能被单独
         # 放到下一行，导致字幕背景被异常撑高，视觉上像一个小点掉在正文
