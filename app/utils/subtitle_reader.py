@@ -21,11 +21,12 @@ def _read_cues(filename):
                 # Even a complete timing example can be part of the caption.
                 lines.append(line)
             else:
-                yield header, "".join(lines).strip()
+                if lines:
+                    yield header, "".join(lines).strip()
                 header = None
                 lines = []
 
-    if header is not None:
+    if header is not None and lines:
         yield header, "".join(lines).strip()
 
 
