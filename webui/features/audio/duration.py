@@ -50,7 +50,13 @@ def estimate_voiceover_duration_range(
         " ",
         normalized_text,
     )
-    words = re.findall(r"\b[\w]+(?:[-'’][\w]+)*\b", remaining_text, re.UNICODE)
+    # \w leaves out vowel signs, so "हिन्दी" was three words. These ranges have the signs of
+    # Hebrew, Arabic and the Indic scripts, and the accents of decomposed Latin letters.
+    words = re.findall(
+        r"\w[\w\u0300-\u036f\u0591-\u06ff\u0900-\u0dff]*"
+        r"(?:[-'’]\w[\w\u0300-\u036f\u0591-\u06ff\u0900-\u0dff]*)*",
+        remaining_text,
+    )
     punctuation_count = len(re.findall(r"[,，.。!?！？;；:：]", normalized_text))
 
     # 4.2 字/秒和 2.6 词/秒接近日常解说语速；标点按 0.12 秒加入轻微停顿。

@@ -62,6 +62,11 @@ def _button_by_key(app, key):
 def test_duration_estimator_is_local_and_respects_voice_rate():
     """本地估算应覆盖中英文，并随用户选择的语速合理缩短。"""
     estimate = estimate_voiceover_duration_range
+    # Hindi, Tamil and Arabic vowel signs are part of the word they stand in.
+    words = estimate("one two three four five six seven", 1.0)
+    assert estimate("हिन्दी में यह एक छोटा वाक्य है", 1.0) == words
+    assert estimate("இது ஒரு சிறிய வாக்கியம் இது ஒரு சிறிய", 1.0) == words
+    assert estimate("مَرْحَبًا one two three four five six", 1.0) == words
     script = "人工智能正在改变日常生活。它可以帮助我们整理信息，也能提高效率。"
 
     normal_range = estimate(script, 1.0)
