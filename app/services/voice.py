@@ -532,25 +532,22 @@ def _tts_with_pauses(
             if seg_type == "pause":
                 pause_duration = float(seg_val)
                 silence_wav = os.path.join(temp_dir, f"silence_{idx}.wav")
-                num_silent_samples = int(round(pause_duration * SAMPLE_RATE))
-                with wave.open(silence_wav, "wb") as wf:
-                    wf.setnchannels(1)
-                    wf.setsampwidth(2)
-                    wf.setframerate(SAMPLE_RATE)
-                    wf.writeframes(b"\x00\x00" * num_silent_samples)
-
-                # 同样触发 generate_silent_audio，保证单测中若 mock 了该方法依然能被捕获调用
-                generate_silent_audio(pause_duration, silence_wav)
-
-                actual_pause_duration = pause_duration
-                # 如果单测 mock 了 get_audio_duration，优先读取 mock 实际返回的时长
-                mock_check_duration = get_audio_duration(silence_wav)
-                if mock_check_duration > 0 and abs(mock_check_duration - pause_duration) > 0.05:
-                    actual_pause_duration = mock_check_duration
-                    num_silent_samples = int(round(actual_pause_duration * SAMPLE_RATE))
+                try:
+                    if not generate_silent_audio(pause_duration, silence_wav):
+                        logger.error("failed to generate pause audio")
+                        return None
+                    # 静音与语音片段的采样率相同，直接读取 WAV 帧数，无需启动 FFmpeg 探测时长。
+                    with wave.open(silence_wav, "rb") as wf:
+                        pause_samples = wf.getnframes()
+                except (OSError, EOFError, wave.Error) as e:
+                    logger.error(f"failed to prepare pause audio: {e}")
+                    return None
+                if pause_samples <= 0:
+                    logger.error("pause audio has no samples")
+                    return None
 
                 audio_chunk_files.append(silence_wav)
-                cumulative_samples += num_silent_samples
+                cumulative_samples += pause_samples
 
             elif seg_type == "speech":
                 speech_text = str(seg_val).strip()
