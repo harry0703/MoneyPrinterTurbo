@@ -62,6 +62,15 @@ def test_correct_merges_a_title_separated_by_a_nonbreaking_space(tmp_path):
             ["Prof. Stephen Hawking wrote A Brief History of Time"],
         ),
         ("El Dr. García trabaja en Madrid.", ["El Dr. García trabaja en Madrid"]),
+        (
+            "In 1944 Gen. Patton led the army. Lt. Col. James Smith was with him.",
+            ["In 1944 Gen. Patton led the army", "Lt. Col. James Smith was with him"],
+        ),
+        (
+            "Sen. Warren met Gov. Newsom and Rep. Lee.",
+            ["Sen. Warren met Gov. Newsom and Rep. Lee"],
+        ),
+        ("Capt. Cook sailed with Sgt. Evans.", ["Capt. Cook sailed with Sgt. Evans"]),
     ],
 )
 def test_script_split_keeps_a_title_with_the_name_after_it(script, lines):
@@ -86,6 +95,7 @@ def test_script_split_keeps_a_title_with_the_name_after_it(script, lines):
             ["The delay is only 5 ms", "That is fast"],
         ),
         ("Thank you for watching, Dr.", ["Thank you for watching", "Dr"]),
+        ("Do one more rep. Then rest.", ["Do one more rep", "Then rest"]),
     ],
 )
 def test_script_split_still_ends_a_line_where_a_sentence_can_end(script, lines):
