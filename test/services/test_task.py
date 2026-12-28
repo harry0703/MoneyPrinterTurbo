@@ -1389,6 +1389,52 @@ class TestTaskService(unittest.TestCase):
         create_subtitle.assert_not_called()
         whisper_create.assert_not_called()
 
+    def test_generate_subtitle_without_voiceover_does_not_use_whisper(self):
+        """
+        无配音模式的音轨是静音占位，Whisper 识别不到任何内容。
+        即使配置了 Whisper，也应使用按文案估算的时间轴，避免视频丢失字幕。
+        """
+        script = "Hello world. Second sentence."
+        task_id = "test-no-voice-whisper-subtitle"
+        task_dir = utils.task_dir(task_id)
+        audio_file = os.path.join(task_dir, "audio.mp3")
+        params = VideoParams(
+            video_subject="no voiceover",
+            video_script=script,
+            voice_name=tm.voice.NO_VOICE_NAME,
+            subtitle_enabled=True,
+        )
+
+        try:
+            with (
+                patch.object(
+                    tm.config,
+                    "app",
+                    dict(tm.config.app, subtitle_provider="whisper"),
+                ),
+                patch.object(tm.voice, "generate_silent_audio", return_value=True),
+                patch.object(tm.subtitle, "create") as whisper_create,
+            ):
+                sub_maker = tm.voice.tts(
+                    text=script,
+                    voice_name=params.voice_name,
+                    voice_rate=1.0,
+                    voice_file=audio_file,
+                )
+                subtitle_path = tm.generate_subtitle(
+                    task_id=task_id,
+                    params=params,
+                    video_script=script,
+                    sub_maker=sub_maker,
+                    audio_file=audio_file,
+                )
+            captions = [cue[2] for cue in tm.subtitle.file_to_subtitles(subtitle_path)]
+        finally:
+            shutil.rmtree(task_dir, ignore_errors=True)
+
+        self.assertEqual(captions, ["Hello world", "Second sentence"])
+        whisper_create.assert_not_called()
+
     def test_generate_subtitle_does_not_fallback_to_whisper_when_edge_fails(self):
         """
         Edge 没有生成字幕文件时应保留无字幕结果，不能自动下载 Whisper 模型。
