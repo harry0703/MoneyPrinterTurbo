@@ -74,6 +74,7 @@ from app.providers.llm.definitions import (
     xindu,
     ainestra,
     voight,
+    flatkey,
     ollama,
     rapid_mlx,
     dory2_metal,
@@ -176,6 +177,7 @@ _PROVIDER_ENTRIES = (
     (xindu.PROVIDER, "gateway"),
     (ainestra.PROVIDER, "gateway"),
     (voight.PROVIDER, "gateway"),
+    (flatkey.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (rapid_mlx.PROVIDER, "local"),

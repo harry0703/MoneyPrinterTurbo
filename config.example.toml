@@ -922,6 +922,14 @@ voight_api_key = ""
 voight_base_url = ""
 voight_model_name = ""
 
+# Flatkey, a prepaid OpenAI-compatible API (DeepSeek, GLM, Kimi, Qwen, MiniMax and Gemini models).
+# API key: https://console.flatkey.ai/sign-up?redirect=/keys&utm_source=moneyprinterturbo
+# Model list and prices: https://flatkey.ai/models?utm_source=moneyprinterturbo
+# Docs: https://docs.flatkey.ai/quickstart
+flatkey_api_key = ""
+flatkey_base_url = ""
+flatkey_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
