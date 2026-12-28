@@ -527,6 +527,10 @@ def _download_videos_openai_image_on_demand(
     if clip_duration <= 0:
         raise ValueError("image clip duration must be a positive integer")
 
+    # One image must fill a whole clip at the playback speed, so that faster
+    # playback does not order more images.
+    source_duration = video.image_source_duration(clip_duration, clip_speed)
+
     if image_generator is None:
         image_generator = image.generate_images_openai
     generation_options = {}
@@ -546,7 +550,7 @@ def _download_videos_openai_image_on_demand(
         try:
             items = image_generator(
                 search_term=search_term,
-                minimum_duration=clip_duration,
+                minimum_duration=math.ceil(source_duration),
                 video_aspect=video_aspect,
                 save_dir=material_directory,
                 **generation_options,
@@ -556,7 +560,7 @@ def _download_videos_openai_image_on_demand(
             raise
         for item in items:
             video_file = _render_openai_image_video(
-                item.url, clip_duration, image_motion=image_motion
+                item.url, source_duration, image_motion=image_motion
             )
             if not video_file:
                 _persist_material_sources(task_id, material_sources)

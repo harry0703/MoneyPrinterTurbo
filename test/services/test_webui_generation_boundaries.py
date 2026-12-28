@@ -103,6 +103,8 @@ def test_uploaded_narration_change_requires_new_confirmation(settings):
     ("wavespeed", 2.0, {}, (4, 4)),
     ("wavespeed", 2.0, {"wavespeed_max_duration": 4}, (5, 5)),
     ("useapi", 2.0, {"useapi_video_model": "veo-3.1-lite"}, (3, 3)),
+    ("useapi_image", 2.0, {}, (2, 2)),
+    ("clipcloud_image", 0.5, {}, (2, 2)),
 ])
 def test_estimated_paid_clip_count_uses_actual_request_length_and_speed(source, speed, settings, expected, monkeypatch):
     monkeypatch.setattr(video_providers, "estimate_voiceover_duration_range", lambda *_: (10, 10))

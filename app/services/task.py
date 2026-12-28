@@ -891,6 +891,7 @@ def get_video_materials(
             image_motion=params.image_motion,
             video_aspect=params.video_aspect,
             video_fit_mode=params.video_fit_mode,
+            clip_speed=params.video_clip_speed,
         )
         if not materials:
             _mark_task_failed(
