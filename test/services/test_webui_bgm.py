@@ -209,6 +209,32 @@ class TestWebuiBackgroundMusic(unittest.TestCase):
             self.assertEqual(len(app.get("audio")), 1)
             self.assertEqual([str(item.value) for item in app.exception], [])
 
+    def test_task_restore_keeps_the_original_music_prompt_and_file(self):
+        """Saved page settings must not replace the restored prompt or file."""
+        cases = (
+            ("sonilo", "video_music_prompt", "sonilo_bgm_prompt_input"),
+            ("elevenlabs", "video_music_prompt", "elevenlabs_music_prompt_input"),
+            ("useapi", "video_music_prompt", "useapi_music_prompt_input"),
+            ("custom", "bgm_file", "custom_bgm_file_input"),
+        )
+        for bgm_type, param, widget_key in cases:
+            test_ui = dict(config.ui, language="en", bgm_type="random")
+            with (
+                self.subTest(bgm_type=bgm_type),
+                patch.object(config, "ui", test_ui),
+                patch.object(config, "try_save_config", return_value=True),
+            ):
+                app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=30)
+                app.session_state["ui_language"] = "en"
+                app.session_state["task_restore_payload"] = {
+                    "task_id": "bgm-restore-test",
+                    "params": {"bgm_type": bgm_type, param: "from-the-task.mp3"},
+                }
+                app.run()
+
+                restored = self._widget_by_key(app.text_input, widget_key)
+                self.assertEqual(restored.value, "from-the-task.mp3")
+
     def test_missing_preset_song_does_not_interrupt_the_page(self):
         """枚举后文件失效时应显示提示，并且不能创建损坏的播放器。"""
         missing_song = Path(tempfile.gettempdir()) / "mpt-missing-preset.wav"
