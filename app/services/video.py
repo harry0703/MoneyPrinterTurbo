@@ -5,6 +5,7 @@ import io
 import math
 import os
 import random
+import re
 import gc
 import subprocess
 import sys
@@ -2169,6 +2170,27 @@ def generate_video(
 # 放大模式的渲染方式已改为亚像素插值，输出像素与旧版本不同。文件名带上这个
 # 标记，避免复用旧版本按整数尺寸缩放、带抖动的缓存片段。
 _ZOOM_CACHE_TAG = "-smooth"
+
+
+def is_image_render_intermediate(filename: str) -> bool:
+    """Recognize the upright copies and clips written beside local source images."""
+    digest, _, suffix = filename.partition(".")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return False
+    if suffix == "sanitized.png":
+        return True
+
+    motion_and_size, _, duration = suffix.rpartition("-")
+    if not re.fullmatch(r"[0-9a-f]{16}\.mp4", duration):
+        return False
+    if motion_and_size == ImageMotion.zoom.value:
+        # Before smooth zoom, clips had no motion tag or output size.
+        return True
+    return re.fullmatch(
+        rf"(?:{ImageMotion.static.value}|{ImageMotion.zoom.value}{re.escape(_ZOOM_CACHE_TAG)})"
+        r"(?:-[1-9][0-9]*x[1-9][0-9]*)?",
+        motion_and_size,
+    ) is not None
 
 
 def _smooth_zoom_clip(clip, zoom_amount: float):

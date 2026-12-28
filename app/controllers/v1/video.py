@@ -36,6 +36,7 @@ from app.services import bgm as bgm_service
 from app.services import material_upload as material_upload_service
 from app.services import state as sm
 from app.services import task as tm
+from app.services import video as video_service
 from app.utils import file_security, utils
 
 # 统一在 V1 视频路由入口执行鉴权。verify_token 会在 api_key 为空时
@@ -549,6 +550,7 @@ def upload_bgm_file(request: Request, file: UploadFile = File(...)):
     "/video_materials", response_model=VideoMaterialRetrieveResponse, summary="Retrieve local video materials"
 )
 def get_video_materials_list(request: Request):
+    """List local source files, excluding copies and clips made during image processing."""
     allowed_suffixes = material_upload_service.SUPPORTED_MATERIAL_EXTENSIONS
     local_videos_dir = utils.storage_dir("local_videos", create=True)
     video_materials_list = []
@@ -557,6 +559,7 @@ def get_video_materials_list(request: Request):
             if (
                 entry.name.startswith(".")
                 or pathlib.Path(entry.name).suffix.lower() not in allowed_suffixes
+                or video_service.is_image_render_intermediate(entry.name)
             ):
                 continue
             try:
