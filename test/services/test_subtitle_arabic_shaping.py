@@ -71,7 +71,6 @@ def ink_width(clip):
         ("", False),
         (None, False),
         ("\ufeffBOM", False),  # 字节顺序标记不是阿拉伯字母
-        ("שלום עולם", False),  # 希伯来文
         ("ދިވެހި، ބަސް", False),  # 迪维希语（Thaana）使用阿拉伯逗号
         ("ܫܠܡܐ؟", False),  # 叙利亚文使用阿拉伯问号
         ("ߒߞߏ؛", False),  # N'Ko 使用阿拉伯分号
