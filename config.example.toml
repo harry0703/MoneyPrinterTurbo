@@ -1206,6 +1206,28 @@ upload_post_youtube_made_for_kids = false
 # Cross-post jobs run in the current process and are not resumed after restart.
 upload_post_max_pending_tasks = 10
 
+# SupaBird (https://supabird.io) saves generated videos as drafts, or schedules
+# them, on X, LinkedIn, Threads, Bluesky, Instagram and TikTok. It is a paid app
+# with a free trial. Create an API key in SupaBird under Profile, API & Apps.
+# It uses the same publishing queue as above (upload_post_max_pending_tasks).
+# API documentation: https://api.supabird.io/v1/docs
+supabird_enabled = false
+supabird_api_key = ""
+# Social set name, ID or handle. Leave empty for your default set.
+supabird_social_set = ""
+# Available values: "x", "linkedin", "threads", "bluesky", "instagram", "tiktok".
+supabird_networks = ["x"]
+# Automatically send successful video outputs to SupaBird after generation.
+supabird_auto_upload = false
+# "draft" only saves a draft. "next_slot" schedules it in your next free slot.
+supabird_publish_mode = "draft"
+# Needed only to schedule TikTok posts: who can see them ("PUBLIC_TO_EVERYONE",
+# "MUTUAL_FOLLOW_FRIENDS", "FOLLOWER_OF_CREATOR" or "SELF_ONLY"), and your
+# agreement to TikTok's Music Usage Confirmation:
+# https://www.tiktok.com/legal/page/global/music-usage-confirmation/en
+supabird_tiktok_privacy = ""
+supabird_tiktok_music_consent = false
+
 # =============================================================================
 # Whisper Subtitles / Whisper 字幕
 # =============================================================================

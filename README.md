@@ -319,6 +319,7 @@
 
 - [x] 支持竖屏 `9:16（1080×1920）`、横屏 `16:9（1920×1080）` 和方形 `1:1（1080×1080）`
 - [x] 支持一键 **跨平台发布**，生成完成后可自动上传至 **TikTok、Instagram 和 YouTube Shorts**
+- [x] 支持把成片上传到 [SupaBird](https://supabird.io)，保存为草稿或排期发布到 X、LinkedIn、Threads、Bluesky、Instagram 和 TikTok（付费应用，提供免费试用）
 - [x] 发布时可由 LLM 生成标题、文案和话题标签，并配置 YouTube 可见性与是否面向儿童
 - [x] 提供独立 CLI 的[本地视频项目](docs/video-projects.md)，支持场景修改、版本比较和复用未变更的渲染产物
 
