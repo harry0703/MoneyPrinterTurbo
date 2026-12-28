@@ -14,6 +14,7 @@ import threading
 import time
 import unicodedata
 from contextlib import ExitStack, contextmanager, redirect_stdout
+from fractions import Fraction
 from functools import lru_cache
 from typing import Callable, List
 from loguru import logger
@@ -927,9 +928,30 @@ def _open_image_clip_with_fallback(image_path: str):
         return ImageClip(sanitized_path), sanitized_path
 
 
-def _use_decoded_frame_rate(clip, video_path: str) -> None:
+def _video_stream_end(stream, container, units_per_second: int) -> float | None:
+    """Return the picture end, including its start delay, if the container runs longer."""
+    if container.start_time is None or container.duration is None:
+        return None
+    if stream.start_time is None or not stream.time_base or (stream.duration or 0) <= 0:
+        return None
+    duration = stream.duration * stream.time_base
+    # A short duration tag must not cut off frames known to be in the stream.
+    if stream.guessed_rate and round(duration * stream.guessed_rate) < stream.frames:
+        return None
+    container_start = Fraction(container.start_time, units_per_second)
+    end = stream.start_time * stream.time_base - container_start + duration
+    # MoviePy rounds to hundredths of a second. Compare in the container's
+    # own units so a rounded duration cannot look like an audio tail.
+    if math.ceil(end * units_per_second) >= container.duration:
+        return None
+    # MoviePy truncates duration * fps. Rounding 245/30 down loses frame 245.
+    seconds = float(end)
+    return math.nextafter(seconds, math.inf) if seconds < end else seconds
+
+
+def _use_decoded_video_timing(clip, video_path: str) -> None:
     """
-    Read variable frame rate footage at the rate FFmpeg decodes it.
+    Read footage at the rate FFmpeg decodes it and stop at the end of the picture.
 
     MoviePy finds a frame by its number, counted at the average rate of the
     file. FFmpeg sends it a constant rate instead, repeating frames where the
@@ -938,25 +960,36 @@ def _use_decoded_frame_rate(clip, video_path: str) -> None:
     applies FFmpeg's own rule for that rate. It is not always the "tbr" value
     MoviePy can read, which is 90000 for some files with uneven timestamps.
     """
+    reader = getattr(clip, "reader", None)
+    if reader is None:
+        return
     try:
-        # Imported here like faster-whisper, which installs PyAV: without it,
-        # or for a file it cannot read, the rate MoviePy found is kept.
         import av
 
         with av.open(video_path) as container:
-            rate = float(container.streams.best("video").guessed_rate)
+            stream = container.streams.best("video")
+            rate = float(stream.guessed_rate or 0)
+            video_end = None
+            # MoviePy uses the container duration even with audio=False. A longer
+            # discarded soundtrack would repeat the last frame over the next clip.
+            if clip.audio is None and container.streams.audio:
+                video_end = _video_stream_end(stream, container, av.time_base)
     except Exception as exc:
-        logger.debug(f"keep the average frame rate of {video_path}: {exc}")
+        logger.debug(f"keep MoviePy timing for {video_path}: {exc}")
         return
-    reader = getattr(clip, "reader", None)
-    if reader is None or rate <= 0 or rate == reader.fps:
-        return
-    logger.debug(
-        f"variable frame rate video: path={video_path}, "
-        f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
-    )
-    reader.fps = clip.fps = rate
-    reader.n_frames = int(reader.duration * rate)
+
+    trim_audio_tail = video_end is not None and 0 < video_end < reader.duration
+    change_rate = rate > 0 and rate != reader.fps
+    if trim_audio_tail:
+        reader.duration = clip.duration = clip.end = video_end
+    if change_rate:
+        logger.debug(
+            f"variable frame rate video: path={video_path}, "
+            f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
+        )
+        reader.fps = clip.fps = rate
+    if trim_audio_tail or change_rate:
+        reader.n_frames = int(reader.duration * reader.fps)
 
 
 _moviepy_reader_open_lock = threading.Lock()
@@ -993,7 +1026,7 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
             f"{video_path}, chars: {len(moviepy_stdout)}"
         )
 
-    _use_decoded_frame_rate(clip, video_path)
+    _use_decoded_video_timing(clip, video_path)
     return clip
 
 
