@@ -38,6 +38,7 @@ from app.services import (
     hiapi_video,
     hotapi_video,
     jalapeno_video,
+    loopling_video,
     material_cache,
     material_upload,
     metaso_minimax,
@@ -49,6 +50,8 @@ from app.services import (
     video,
     video_orientation,
     imagineart_video,
+    beatapi_video,
+    studiorouter_video,
     yir_video,
     pixelrouter_video,
     martllm_video,
@@ -1201,6 +1204,39 @@ def download_videos(
             error_type=imagineart_video.ImagineArtVideoError, label="ImagineArt",
             clip_speed=clip_speed,
         )
+    if source == "loopling":
+        # A prompt that fails the local check must fail before the first paid clip.
+        prompts = [loopling_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(loopling_video.generate_video, settings=loopling_video.video_settings()),
+            error_type=loopling_video.LooplingVideoError, label="loopling",
+            clip_speed=clip_speed,
+        )
+    if source == "beatapi":
+        # 本地可发现的配置与提示词错误要在第一段付费提交之前处理。
+        settings = beatapi_video.video_settings()
+        prompts = [beatapi_video.prepare_prompt(settings.model, term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(beatapi_video.generate_video, settings=settings),
+            error_type=beatapi_video.BeatAPIVideoError, label="BeatAPI",
+            clip_speed=clip_speed,
+        )
+    if source == "studiorouter":
+        # 本地可发现的提示词错误要在第一段付费提交之前处理。
+        prompts = [studiorouter_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(
+                studiorouter_video.generate_video, settings=studiorouter_video.video_settings()
+            ),
+            error_type=studiorouter_video.StudioRouterVideoError, label="Studio Router",
+            clip_speed=clip_speed,
+        )
     # These generators already share exactly the same task-level contract.
     # Keep their distinct submission/poll/download implementations intact.
     on_demand = {
@@ -2314,8 +2350,11 @@ def _download_videos_by_script_order(
                 round_urls.add(term_items[index].url)
         return candidates
 
+    untried_positions: list[int] = []
     while candidate_groups and not duration_reached(total_duration, audio_duration):
-        attempts = next_candidates(range(len(candidate_groups)))
+        attempts = next_candidates(untried_positions) or next_candidates(
+            range(len(candidate_groups))
+        )
         if not attempts:
             break
 
@@ -2334,6 +2373,13 @@ def _download_videos_by_script_order(
             # _select_materials_until_duration 返回候选列表的前缀子集，
             # 因此前 len(selected_materials) 个即本轮实际尝试下载的候选，
             # 只推进这些候选所在分组的下标。
+            if replacements_left == _SCRIPT_ORDER_MAX_REPLACEMENTS:
+                # If a download and its replacements fail, finish this round
+                # before taking a second clip from an earlier keyword. Recheck
+                # URLs because a replacement may use a later keyword's result.
+                untried_positions = [
+                    position for position, _, _ in attempts[len(selected_materials):]
+                ]
             attempts = attempts[: len(selected_materials)]
             for group_position, _, item in attempts:
                 next_candidate_indices[group_position] += 1

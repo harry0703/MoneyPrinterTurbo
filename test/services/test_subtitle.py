@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import threading
+import unicodedata
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -209,6 +210,33 @@ class TestSubtitleService(unittest.TestCase):
             ],
         )
 
+    def test_create_preserves_timing_after_quoted_sentence_endings(self):
+        words = [
+            SimpleNamespace(start=0.0, end=0.4, word='“Ready?”'),
+            SimpleNamespace(start=0.6, end=1.0, word=' 「出発！」'),
+            SimpleNamespace(start=1.2, end=1.5, word=' (Wait.)'),
+            SimpleNamespace(start=1.7, end=1.9, word=' "3.14"'),
+            SimpleNamespace(start=1.9, end=2.2, word=' works.'),
+        ]
+        fake_model = SimpleNamespace(
+            transcribe=lambda *_args, **_kwargs: (
+                [SimpleNamespace(start=0.0, end=2.2, words=words)],
+                SimpleNamespace(language="en", language_probability=0.99),
+            )
+        )
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            output = Path(tmp_dir) / "quotes.srt"
+            with patch.object(subtitle, "model", fake_model), patch.object(
+                subtitle, "WhisperModel", object()
+            ):
+                subtitle.create("audio.mp3", str(output))
+            self.assertEqual(subtitle.file_to_subtitles(str(output)), [
+                (1, "00:00:00,000 --> 00:00:00,400", '“Ready?”'),
+                (2, "00:00:00,600 --> 00:00:01,000", '「出発！」'),
+                (3, "00:00:01,200 --> 00:00:01,500", '(Wait.)'),
+                (4, "00:00:01,700 --> 00:00:02,200", '"3.14" works'),
+            ])
+
     def test_create_removes_only_trailing_sentence_punctuation(self):
         words = [
             SimpleNamespace(start=0.0, end=0.3, word="3.14?!"),
@@ -327,6 +355,32 @@ class TestSubtitleService(unittest.TestCase):
             ):
                 subtitle.create("audio.mp3", srt_path)
             self.assertEqual(captured_kwargs[0]["language"], "hi")
+
+    def test_sentence_mode_keeps_words_with_no_display_time(self):
+        segment = SimpleNamespace(
+            start=0.5, end=1.2,
+            words=[
+                SimpleNamespace(start=0.5, end=0.5001, word=" Wait!"),
+                SimpleNamespace(start=0.5, end=1.2, word=" Let me,"),
+                SimpleNamespace(start=1.2, end=1.2, word=" finish"),
+            ],
+        )
+        unaligned = SimpleNamespace(
+            start=1.5, end=2.0,
+            words=[SimpleNamespace(start=1.5, end=1.5, word=" Stop!")],
+        )
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        with tempfile.TemporaryDirectory() as tmp_dir, patch.object(subtitle, "model") as model:
+            model.transcribe.return_value = ([segment, unaligned], info)
+            path = str(Path(tmp_dir) / "sentences.srt")
+            subtitle.create("audio.mp3", path)
+            self.assertEqual(
+                subtitle.file_to_subtitles(path),
+                [
+                    (1, "00:00:00,500 --> 00:00:01,200", "Wait! Let me finish"),
+                    (2, "00:00:01,500 --> 00:00:02,000", "Stop!"),
+                ],
+            )
 
     def test_word_level_keeps_words_with_no_display_time(self):
         words = [
@@ -510,6 +564,49 @@ class TestSubtitleService(unittest.TestCase):
                 ],
             )
 
+    def test_correct_keeps_original_when_split_would_empty_one_cue(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            for script, text in (
+                ("Hello. World.", "Hello world"),
+                ("Good morning. Hi.", "Good morning Hi"),
+            ):
+                with self.subTest(script=script):
+                    original = f"1\n00:00:01,000 --> 00:00:01,001\n{text}\n\n"
+                    path.write_text(original, encoding="utf-8")
+                    subtitle.correct(str(path), script)
+                    self.assertEqual(path.read_text(encoding="utf-8"), original)
+
+    def test_correct_can_split_a_two_millisecond_cue(self):
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text("1\n00:00:01,000 --> 00:00:01,002\nHello world\n\n", encoding="utf-8")
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, "00:00:01,000 --> 00:00:01,001", "Hello"),
+                    (2, "00:00:01,001 --> 00:00:01,002", "World"),
+                ],
+            )
+
+    def test_correct_preserves_position_fields_on_both_parts_of_a_split_cue(self):
+        position = " X1:40 X2:240 Y1:20 Y2:60"
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            path = Path(tmp_dir) / "subtitle.srt"
+            path.write_text(
+                f"1\n00:00:00,000 --> 00:00:02,200{position}\nHello world\n\n",
+                encoding="utf-8",
+            )
+            subtitle.correct(str(path), "Hello. World.")
+            self.assertEqual(
+                subtitle.file_to_subtitles(str(path)),
+                [
+                    (1, f"00:00:00,000 --> 00:00:01,000{position}", "Hello"),
+                    (2, f"00:00:01,000 --> 00:00:02,200{position}", "World"),
+                ],
+            )
+
     def test_correct_removes_transcription_after_script_ends(self):
         """Whisper's trailing hallucinations must not appear as final captions."""
         original_srt = (
@@ -625,6 +722,20 @@ class TestSubtitleService(unittest.TestCase):
             subtitle.correct(str(subtitle_file), script)
             items = subtitle.file_to_subtitles(str(subtitle_file))
         return [(item[1], item[2]) for item in items]
+
+    def test_correct_merges_cues_across_unicode_forms_without_shifting_the_next_line(self):
+        for script_form, cue_form in (("NFD", "NFC"), ("NFC", "NFD")):
+            with self.subTest(script_form=script_form, cue_form=cue_form):
+                greeting = unicodedata.normalize(script_form, "안녕하세요")
+                cues = [
+                    ("00:00:00,000 --> 00:00:01,000", unicodedata.normalize(cue_form, "안녕")),
+                    ("00:00:01,000 --> 00:00:02,000", unicodedata.normalize(cue_form, "하세요")),
+                    ("00:00:02,000 --> 00:00:03,000", "산책해요"),
+                ]
+                self.assertEqual(
+                    self._correct_cues(cues, f"{greeting}. 산책해요."),
+                    [("00:00:00,000 --> 00:00:02,000", greeting), cues[2]],
+                )
 
     def test_correct_shares_a_cue_that_holds_the_next_script_line(self):
         """

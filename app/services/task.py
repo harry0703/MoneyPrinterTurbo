@@ -38,6 +38,7 @@ from app.services import (
     modelflare_video,
     llm,
     loomloom,
+    loopling_video,
     material,
     metaso_minimax,
     muapi,
@@ -53,6 +54,8 @@ from app.services import (
     volcengine_seedance,
     voice,
     imagineart_video,
+    beatapi_video,
+    studiorouter_video,
     yir_video,
     pixelrouter_video,
     martllm_video,
@@ -807,6 +810,11 @@ def generate_subtitle(task_id, params, video_script, sub_maker, audio_file):
         logger.info("subtitle provider is empty, skip subtitle generation")
         return ""
 
+    if sub_maker is not None and voice.is_no_voice(getattr(params, "voice_name", "")):
+        # The narration is a silent placeholder, so Whisper has nothing to
+        # transcribe. The captions follow the timeline estimated for the script.
+        subtitle_provider = "edge"
+
     if sub_maker is None and subtitle_provider != "whisper":
         # 自定义音频不会经过 TTS，因此没有 Edge/Azure 等 TTS 返回的
         # sub_maker 时间轴。只有 Whisper 可以直接从音频文件转写字幕；
@@ -848,7 +856,11 @@ def generate_subtitle(task_id, params, video_script, sub_maker, audio_file):
             if not subtitle.file_to_subtitles(subtitle_path):
                 logger.warning("whisper produced no usable subtitle cues")
                 return ""
-            if not is_word_level:
+            # A script written for this run is not what an uploaded voiceover says.
+            script_is_spoken = sub_maker is not None or bool(
+                (getattr(params, "video_script", "") or "").strip()
+            )
+            if not is_word_level and script_is_spoken:
                 logger.info("\n\n## correcting subtitle")
                 subtitle.correct(subtitle_file=subtitle_path, video_script=video_script)
 
@@ -1111,6 +1123,24 @@ def get_video_materials(
                 details={"imagineart_generation_id": exc.task_id} if exc.task_id else None,
             )
             return None
+        except loopling_video.LooplingVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"loopling_generation_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
+        except beatapi_video.BeatAPIVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"beatapi_task_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
+        except studiorouter_video.StudioRouterVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"studiorouter_job_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except muapi.MuAPIError as exc:
             # MuAPI tasks are billable after acceptance.  Preserve the remote
             # request ID on any ambiguous or post-completion failure so the
@@ -1250,7 +1280,7 @@ def generate_final_videos(
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
         "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "hotapi", "yir",
-        "pixelrouter", "martllm", "imagineart",
+        "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter",
     }
     source_usage = {}
     material_selections = []
@@ -1258,7 +1288,8 @@ def generate_final_videos(
     source_groups = (
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
-            and params.video_source not in {"local", "modelflare", "hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart"})
+            and params.video_source not in {"local", "modelflare", "hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart",
+                                            "loopling", "beatapi", "studiorouter"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1269,7 +1300,8 @@ def generate_final_videos(
     # Matching preserves keyword order; batch allocation varies each keyword's candidates.
     if params.match_materials_to_script:
         video_concat_mode = VideoConcatMode.sequential
-    elif params.video_count == 1:
+    elif params.video_count == 1 or allocate_batch_materials:
+        # The allocator can rotate unused sources without shuffling a sequential batch.
         video_concat_mode = params.video_concat_mode
     else:
         video_concat_mode = VideoConcatMode.random
@@ -1911,6 +1943,24 @@ def _run_pipeline(
         except imagineart_video.ImagineArtVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
+    if stop_at in {"materials", "video"} and params.video_source == "loopling":
+        try:
+            loopling_video.video_settings()
+        except loopling_video.LooplingVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "beatapi":
+        try:
+            beatapi_video.video_settings()
+        except beatapi_video.BeatAPIVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if stop_at in {"materials", "video"} and params.video_source == "studiorouter":
+        try:
+            studiorouter_video.video_settings()
+        except studiorouter_video.StudioRouterVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
     if stop_at in {"materials", "video"} and params.video_source == "hiapi":
         try:
             hiapi_video_settings = hiapi_video_settings or hiapi_video.video_settings()
@@ -2204,7 +2254,7 @@ def _run_pipeline(
 
     generation_progress.stage("materials")
     material_audio_duration = audio_duration
-    if params.video_source in {"hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart"}:
+    if params.video_source in {"hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter"}:
         # 任务汇报保留原音频时长契约。付费素材选购使用成片实际读取的时长，避免取整后多买一段。
         measured_duration = voice.get_audio_duration(audio_file)
         if math.isfinite(measured_duration) and measured_duration > 0:

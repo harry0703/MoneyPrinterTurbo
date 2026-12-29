@@ -47,6 +47,9 @@ SUPPORTED_SOURCES = {
     "jalapeno",
     "yir",
     "imagineart",
+    "loopling",
+    "studiorouter",
+    "beatapi",
     "genmagic",
     # Keep aligned with ``CLI_VIDEO_SOURCES`` in app.providers.material.registry. A source that
     # the CLI accepts must not be rejected here as unsupported.
@@ -80,6 +83,9 @@ HIAPI_DOCS_URL = "https://hiapi.ai/en/docs"
 HOTAPI_DOCS_URL = "https://hotapi.ai/en/docs/getting-started"
 YIR_API_KEY_URL = "https://yir.ai/console/api-keys"
 IMAGINEART_API_KEY_URL = "https://platform.imagine.art"
+LOOPLING_API_KEY_URL = "https://loopling.ai/developers/keys"
+STUDIOROUTER_API_KEY_URL = "https://studiorouter.com/dashboard#keys"
+BEATAPI_API_KEY_URL = "https://beatapi.io/dashboard/apikeys"
 GENMAGIC_API_KEY_URL = (
     "https://genmagic.co/get-api-key"
     "?utm_source=moneyprinterturbo&utm_medium=integration"
@@ -114,8 +120,8 @@ RECOMMENDED_LLM_PROVIDERS = {
         "https://platform.xiaomimimo.com/docs/zh-CN/quick-start/first-api-call",
     ),
 }
-# Providers that generate without an API key stored in config.toml: Ollama and
-# Rapid-MLX talk to a local server, LiteLLM resolves credentials through its own
+# Providers that generate without an API key stored in config.toml: Ollama,
+# Rapid-MLX and dory2-metal talk to a local server, LiteLLM resolves credentials through its own
 # environment, ``claude_code`` consumes the Claude subscription through the locally
 # logged-in ``claude`` CLI, and ``kimi_code`` consumes the Kimi Code plan
 # through the OAuth credentials the WebUI sign-in stores in config.toml.
@@ -124,8 +130,8 @@ RECOMMENDED_LLM_PROVIDERS = {
 # ``app/models/llm_provider.py``; asking the user for a key that the provider
 # never reads leaves the Skill stuck.
 KEYLESS_LLM_PROVIDERS = {
-    "ollama", "rapid_mlx", "litellm", "claude_code", "kimi_code", "openai_codex",
-    "openai_chatgpt",
+    "ollama", "rapid_mlx", "dory2_metal", "litellm", "claude_code", "kimi_code",
+    "openai_codex", "openai_chatgpt",
 }
 CUSTOM_OPENAI_PROVIDER = "oneapi"
 
@@ -322,6 +328,9 @@ def apply_environment_config(config_path: Path) -> None:
     jalapeno_video_key = os.environ.get("MPT_JALAPENO_VIDEO_API_KEY", "").strip()
     yir_key = os.environ.get("MPT_YIR_API_KEY", "").strip()
     imagineart_key = os.environ.get("MPT_IMAGINEART_API_KEY", "").strip()
+    loopling_key = os.environ.get("MPT_LOOPLING_API_KEY", "").strip()
+    studiorouter_key = os.environ.get("MPT_STUDIOROUTER_API_KEY", "").strip()
+    beatapi_video_key = os.environ.get("MPT_BEATAPI_VIDEO_API_KEY", "").strip()
     genmagic_key = os.environ.get("MPT_GENMAGIC_API_KEY", "").strip()
     if not any(
         (
@@ -343,6 +352,9 @@ def apply_environment_config(config_path: Path) -> None:
             jalapeno_video_key,
             yir_key,
             imagineart_key,
+            loopling_key,
+            studiorouter_key,
+            beatapi_video_key,
             genmagic_key,
         )
     ):
@@ -410,6 +422,15 @@ def apply_environment_config(config_path: Path) -> None:
     if imagineart_key:
         text = _replace_config_value(text, "imagineart_api_key", imagineart_key)
         changes.append("imagineart_api_key")
+    if loopling_key:
+        text = _replace_config_value(text, "loopling_api_key", loopling_key)
+        changes.append("loopling_api_key")
+    if studiorouter_key:
+        text = _replace_config_value(text, "studiorouter_api_key", studiorouter_key)
+        changes.append("studiorouter_api_key")
+    if beatapi_video_key:
+        text = _replace_config_value(text, "beatapi_video_api_key", beatapi_video_key)
+        changes.append("beatapi_video_api_key")
     if genmagic_key:
         text = _replace_config_value(text, "genmagic_api_key", genmagic_key)
         changes.append("genmagic_api_key")
@@ -732,6 +753,35 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("imagineart_api_key")
         if not has_cli_option(cli_args, "--confirm-imagineart-charge"):
             missing.append("confirm_imagineart_charge")
+    elif source == "loopling":
+        value = (
+            _plain_config_value(text, "loopling_api_key").strip()
+            or os.environ.get("LOOPLING_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("loopling_api_key")
+        if not has_cli_option(cli_args, "--confirm-loopling-charge"):
+            missing.append("confirm_loopling_charge")
+    elif source == "beatapi":
+        value = (
+            _plain_config_value(text, "beatapi_video_api_key").strip()
+            or os.environ.get("BEATAPI_VIDEO_API_KEY", "").strip()
+            or os.environ.get("BEATAPI_API_KEY", "").strip()
+            or _plain_config_value(text, "beatapi_api_key").strip()
+        )
+        if not _has_configured_value(value) and "beatapi_api_key" not in missing:
+            missing.append("beatapi_video_api_key")
+        if not has_cli_option(cli_args, "--confirm-beatapi-charge"):
+            missing.append("confirm_beatapi_charge")
+    elif source == "studiorouter":
+        value = (
+            _plain_config_value(text, "studiorouter_api_key").strip()
+            or os.environ.get("STUDIOROUTER_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("studiorouter_api_key")
+        if not has_cli_option(cli_args, "--confirm-studiorouter-charge"):
+            missing.append("confirm_studiorouter_charge")
     elif source == "genmagic":
         value = (
             _plain_config_value(text, "genmagic_api_key").strip()
@@ -799,6 +849,9 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
             "jalapeno_video_api_key",
             "yir_api_key",
             "imagineart_api_key",
+            "loopling_api_key",
+            "beatapi_video_api_key",
+            "studiorouter_api_key",
             "genmagic_api_key",
         }
         for field in missing
@@ -908,6 +961,21 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("IMAGINEART_API_KEY_ENV=MPT_IMAGINEART_API_KEY")
     if "confirm_imagineart_charge" in missing:
         print("IMAGINEART_CHARGE_CONFIRMATION_REQUIRED=--confirm-imagineart-charge")
+    if "loopling_api_key" in missing:
+        print(f"LOOPLING_API_KEY_URL={LOOPLING_API_KEY_URL}")
+        print("LOOPLING_API_KEY_ENV=MPT_LOOPLING_API_KEY")
+    if "confirm_loopling_charge" in missing:
+        print("LOOPLING_CHARGE_CONFIRMATION_REQUIRED=--confirm-loopling-charge")
+    if "beatapi_video_api_key" in missing:
+        print(f"BEATAPI_VIDEO_API_KEY_URL={BEATAPI_API_KEY_URL}")
+        print("BEATAPI_VIDEO_API_KEY_ENV=MPT_BEATAPI_VIDEO_API_KEY")
+    if "confirm_beatapi_charge" in missing:
+        print("BEATAPI_CHARGE_CONFIRMATION_REQUIRED=--confirm-beatapi-charge")
+    if "studiorouter_api_key" in missing:
+        print(f"STUDIOROUTER_API_KEY_URL={STUDIOROUTER_API_KEY_URL}")
+        print("STUDIOROUTER_API_KEY_ENV=MPT_STUDIOROUTER_API_KEY")
+    if "confirm_studiorouter_charge" in missing:
+        print("STUDIOROUTER_CHARGE_CONFIRMATION_REQUIRED=--confirm-studiorouter-charge")
     if "genmagic_api_key" in missing:
         print(f"GENMAGIC_API_KEY_URL={GENMAGIC_API_KEY_URL}")
         print("GENMAGIC_API_KEY_ENV=MPT_GENMAGIC_API_KEY")
@@ -1078,10 +1146,30 @@ def generate_video(
     cli_args: list[str],
 ) -> tuple[list[Path], Path, Path, Path]:
     """Run one traceable CLI task and return only its final video files."""
-    uv = shutil.which("uv")
-    if not uv:
-        raise SkillError("uv was not found; reopen the terminal or add uv to PATH")
-    run_checked([uv, "sync", "--frozen"], cwd=root)
+    try:
+        uv = shutil.which("uv")
+        if not uv:
+            raise SkillError("uv was not found; reopen the terminal or add uv to PATH")
+        run_checked([uv, "sync", "--frozen"], cwd=root)
+    except (OSError, SkillError):
+        # Background callers read the latest result even when setup fails
+        # before this run has a task ID or log. Keep uv diagnostics out of it.
+        try:
+            write_result_manifest(
+                root,
+                {
+                    "status": "failed",
+                    "subject": subject,
+                    "video_files": [],
+                    "error": "uv could not prepare the project dependencies",
+                },
+            )
+        except (OSError, UnicodeError):
+            print(
+                "Could not update latest-result.json. Ignore any previous result.",
+                file=sys.stderr,
+            )
+        raise
 
     task_id = str(uuid.uuid4())
     task_dir = runtime_root(root) / "storage" / "tasks" / task_id

@@ -23,6 +23,36 @@ def test_edge_generation_does_not_reuse_previous_task_captions(tmp_path, monkeyp
     assert list(tmp_path.iterdir()) == [destination]
 
 
+def test_voice_preserves_captions_when_word_times_round_to_the_same_millisecond(tmp_path):
+    destination = tmp_path / 'subtitle.srt'
+    destination.write_text(CUE, encoding='utf-8')
+    maker = SimpleNamespace(cues=[], subs=['Hello'], offset=[(10_000_000, 10_004_000)])
+
+    voice.create_subtitle(maker, 'Hello', str(destination), word_level=True)
+
+    assert destination.read_text(encoding='utf-8') == CUE
+    assert list(tmp_path.iterdir()) == [destination]
+
+
+@pytest.mark.parametrize('cue', [
+    '1\n00:00:02,000 --> 00:00:01,000\nBackwards\n',
+    '1\n00:00:00,000 --> 00:00:01,000\n   \n',
+])
+def test_voice_rejects_an_unusable_replacement(tmp_path, cue):
+    destination = tmp_path / 'subtitle.srt'
+    destination.write_text(CUE, encoding='utf-8')
+    assert voice._write_subtitle_items([cue], str(destination)) is False
+    assert destination.read_text(encoding='utf-8') == CUE
+
+
+def test_voice_can_publish_a_later_displayable_caption(tmp_path):
+    destination = tmp_path / 'subtitle.srt'
+    empty = '1\n00:00:00,000 --> 00:00:00,000\nFirst\n'
+    valid = '2\n00:00:00,000 --> 00:00:01,000\nSecond\n'
+    assert voice._write_subtitle_items([empty, valid], str(destination)) is True
+    assert 'Second' in destination.read_text(encoding='utf-8')
+
+
 @pytest.mark.parametrize('writer', ['voice', 'correction', 'whisper'])
 def test_failed_caption_write_preserves_complete_existing_srt(tmp_path, monkeypatch, writer):
     destination = tmp_path / 'subtitle.srt'

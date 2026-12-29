@@ -4,6 +4,7 @@ import threading
 import unittest
 from unittest.mock import MagicMock, patch
 
+from app.controllers.manager import redis_manager
 from app.controllers.manager.base_manager import TaskQueueFullError
 from app.controllers.manager.memory_manager import InMemoryTaskManager
 from app.controllers.manager.redis_manager import RedisTaskManager
@@ -294,6 +295,46 @@ class TestRedisTaskManager(unittest.TestCase):
         self.assertEqual(execute_task.call_count, 2)
         self.assertEqual(self.manager.current_tasks, 2)
         self.assertEqual(self.redis_client.eval.call_count, 2)
+
+    def test_resume_defers_requeued_work_to_the_dispatcher(self):
+        self.manager.max_concurrent_tasks = 2
+        self.redis_client.eval.return_value = _queued_payload(
+            "start", task_id="persisted", params=_video_params()
+        )
+        with patch.object(
+            self.manager, "execute_task", side_effect=RuntimeError("can't start new thread")
+        ):
+            self.manager.resume_queued_tasks()
+
+        self.redis_client.rpush.assert_called_once()
+        self.assertEqual(self.manager.current_tasks, 0)
+        self.redis_client.zrem.assert_called_once()
+
+    def test_dispatcher_retries_requeued_work_after_worker_start_failure(self):
+        queue = [_queued_payload("start", task_id="persisted", params=_video_params())]
+        self.redis_client.eval.side_effect = lambda *args: queue.pop(0)
+        self.redis_client.rpush.side_effect = lambda key, payload: queue.append(payload)
+        self.redis_client.llen.return_value = 0
+        stop = MagicMock()
+        stop.is_set.side_effect = [False, False, True]
+        with (
+            patch.object(self.manager, "_dispatcher_stop", stop),
+            patch.object(self.manager, "fail_tasks_of_expired_slots"),
+            patch.object(
+                self.manager,
+                "execute_task",
+                side_effect=[RuntimeError("can't start new thread"), None],
+            ) as execute,
+        ):
+            self.manager._dispatch_queued_until_stopped()
+
+        self.assertEqual(
+            stop.wait.call_args_list[0].args, (redis_manager._QUEUE_DISPATCH_RETRY_SECONDS,)
+        )
+        self.assertEqual(execute.call_count, 2)
+        self.assertEqual(execute.call_args.kwargs["task_id"], "persisted")
+        self.assertEqual(self.manager.current_tasks, 1)
+        self.assertEqual(queue, [])
 
     def test_enqueue_serializes_video_params_without_mutating_task(self):
         """

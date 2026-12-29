@@ -22,6 +22,12 @@ from app.utils import utils
         ("Apple Inc. was founded in 1976.", ["Apple Inc. was founded in 1976"]),
         ("Martin Luther King Jr. was born in Atlanta.", ["Martin Luther King Jr. was born in Atlanta"]),
         ("It takes approx. five minutes.", ["It takes approx. five minutes"]),
+        # A hyphen, dash or apostrophe right after the stop continues the word.
+        ("The U.S.-based company grew.", ["The U.S.-based company grew"]),
+        ("U.S.–China trade talks", ["U.S.–China trade talks"]),
+        ("Open 9 a.m.-5 p.m. daily.", ["Open 9 a.m.-5 p.m. daily"]),
+        ("The U.S.'s economy grew. It's big.", ["The U.S.'s economy grew", "It's big"]),
+        ("Tiffany & Co.’s ring", ["Tiffany & Co.’s ring"]),
     ],
 )
 def test_script_split_keeps_an_abbreviation_before_a_lowercase_word(script, lines):
@@ -38,6 +44,8 @@ def test_script_split_keeps_an_abbreviation_before_a_lowercase_word(script, line
         ("She moved to the U.S.", ["She moved to the U.S"]),
         ("We love A.I. It helps us.", ["We love A.I", "It helps us"]),
         ("He works at Apple Inc. They hired him.", ["He works at Apple Inc", "They hired him"]),
+        ("He said 'I live in the U.S.' Then he left.", ["He said 'I live in the U.S.'", "Then he left"]),
+        ("She moved to the U.S. - He stayed.", ["She moved to the U.S", "- He stayed"]),
         # One letter or a word before the stop is no abbreviation.
         ("this is plan b. we go now.", ["this is plan b", "we go now"]),
         ("visit example.com. then call us.", ["visit example.com", "then call us"]),

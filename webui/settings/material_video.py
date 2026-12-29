@@ -618,6 +618,18 @@ def _render_imagineart_provider_settings(settings, *, tr):
     _set_runtime_config("app", config_key, key.strip())
 
 
+def _render_studiorouter_provider_settings(settings, *, tr):
+    config_key = "studiorouter_api_key"
+    widget_key = f"{config_key}_input"
+    key = st.text_input(
+        material_credential_label("Studio Router API Key", tr=tr),
+        value=str(settings.get(config_key) or ""),
+        type="password", key=widget_key, on_change=save_setting_from_widget,
+        args=("app", config_key, widget_key, str.strip),
+    )
+    _set_runtime_config("app", config_key, key.strip())
+
+
 def _render_modelflare_provider_settings(*, tr):
     snapshot = config.snapshot_config_with_pending(config.app)
     for suffix, label, options in (
@@ -778,6 +790,12 @@ def render_material_provider_settings(provider, *, tr):
         _render_martllm_provider_settings(app_settings, tr=tr)
     elif provider == "imagineart":
         _render_imagineart_provider_settings(app_settings, tr=tr)
+    elif provider == "loopling":
+        _render_video_key(app_settings, "loopling_api_key", "loopling API Key", tr=tr)
+    elif provider == "studiorouter":
+        _render_studiorouter_provider_settings(app_settings, tr=tr)
+    elif provider == "beatapi":
+        _render_video_key(app_settings, "beatapi_video_api_key", "BeatAPI Video API Key", tr=tr)
     elif provider == "genmagic":
         genmagic_api_key = st.text_input(
             material_credential_label("GenMagic API Key", tr=tr),

@@ -13,7 +13,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import subprocess
@@ -27,6 +27,8 @@ AUDIO_SAMPLE_RATE = 48_000
 SCHEMA_VERSION = 1
 RENDERER_VERSION = "local-ffmpeg-v3"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+# Start at the first picture even if the discarded source audio starts earlier.
+_SCENE_PTS_FILTER = "setpts=PTS-STARTPTS"
 
 
 class ProjectError(ValueError):
@@ -204,6 +206,7 @@ def stage_graph(spec: dict) -> list[Stage]:
                 settings.width,
                 settings.height,
                 settings.fps,
+                _SCENE_PTS_FILTER,
             ]
         )
         stages.extend(
@@ -227,9 +230,11 @@ def stage_graph(spec: dict) -> list[Stage]:
         )
         scene_fingerprints.append(render)
     assembly = _fingerprint([transform, "assembly", scene_fingerprints])
-    final = _fingerprint(
-        [transform, "export", assembly, spec.get("bgm"), settings.bgm_volume]
-    )
+    # Without an active mix, _build copies the assembly byte for byte.
+    # Keep the existing key for projects with no music and default settings.
+    bgm = spec.get("bgm") if settings.bgm_volume else None
+    volume = settings.bgm_volume if bgm else RenderSettings.bgm_volume
+    final = _fingerprint([transform, "export", assembly, bgm, volume])
     stages.extend(
         [
             Stage(
@@ -256,8 +261,21 @@ class VideoProject:
         with path.open(encoding="utf-8") as source:
             return json.load(source)
 
+    def _localize_output_path(self, output: dict | None) -> None:
+        if output is None:
+            return
+        # A copied project must use its own artifacts even if the original
+        # still exists. Keep the recorded fingerprint directory and filename.
+        # PureWindowsPath accepts both Windows and POSIX separators.
+        saved = PureWindowsPath(output["path"])
+        output["path"] = str(
+            self.directory / "artifacts" / saved.parent.name / saved.name
+        )
+
     def metadata(self) -> dict:
-        return self._read(self.directory / "project.json")
+        metadata = self._read(self.directory / "project.json")
+        self._localize_output_path(metadata.get("last_successful_export"))
+        return metadata
 
     def _revision_path(self, revision: str) -> Path:
         return self.directory / "revisions" / _identifier(revision)
@@ -276,7 +294,7 @@ class VideoProject:
         folder.mkdir(exist_ok=True)
         fd, name = tempfile.mkstemp(prefix=".asset-", dir=folder)
         try:
-            with path.open("rb") as source, os.fdopen(fd, "wb") as target:
+            with os.fdopen(fd, "wb") as target, path.open("rb") as source:
                 shutil.copyfileobj(source, target)
                 target.flush()
                 os.fsync(target.fileno())
@@ -487,7 +505,11 @@ class VideoProject:
 
     def status(self, revision: str | None = None) -> dict:
         revision = revision or self.metadata()["current_revision"]
-        return self._read(self._revision_path(revision) / "status.json")
+        status = self._read(self._revision_path(revision) / "status.json")
+        self._localize_output_path(status.get("export"))
+        for clip in status.get("scene_clips", []):
+            self._localize_output_path(clip)
+        return status
 
     def cancel(self, revision: str | None = None) -> None:
         with _lock(self.lock_path):
@@ -497,7 +519,9 @@ class VideoProject:
                 self._revision_path(revision) / "cancel.json", {"cancelled": True}
             )
 
-    def _run(self, arguments: list[str], cancel: Path, timeout: float) -> str:
+    def _run(
+        self, arguments: list[str], cancel: Path, timeout: float, *, cwd: Path | None = None
+    ) -> str:
         if cancel.exists():
             raise RenderCancelled("revision cancelled")
         # Prepared media may contain playlist references. Never let an input
@@ -507,9 +531,11 @@ class VideoProject:
             if argument == "-i":
                 secured_arguments.extend(["-protocol_whitelist", "file,pipe"])
             secured_arguments.append(argument)
+        if cwd is not None and os.path.dirname(secured_arguments[0]):
+            secured_arguments[0] = os.path.abspath(secured_arguments[0])
         with tempfile.TemporaryFile() as errors:
             process = subprocess.Popen(
-                secured_arguments, stdout=subprocess.PIPE, stderr=errors, text=True
+                secured_arguments, stdout=subprocess.PIPE, stderr=errors, text=True, cwd=cwd
             )
             deadline = time.monotonic() + timeout
             try:
@@ -752,6 +778,7 @@ class VideoProject:
                 width, height = settings.width, settings.height
                 display_aspect = "if(gt(sar,0),dar,a)"
                 vf = (
+                    f"{_SCENE_PTS_FILTER},"
                     f"scale=w='max({width},2*ceil({height}*{display_aspect}/2))':"
                     f"h='max({height},2*ceil({width}/{display_aspect}/2))',"
                     f"crop={width}:{height},setsar=1,fps={settings.fps}"
@@ -815,6 +842,8 @@ class VideoProject:
                     ),
                     encoding="utf-8",
                 )
+                # FFmpeg resolves concat entries as URLs. A '#' in the list's
+                # parent path would truncate the base used for the numeric files.
                 self._run(
                     base
                     + [
@@ -823,7 +852,7 @@ class VideoProject:
                         "-safe",
                         "1",
                         "-i",
-                        str(listing),
+                        listing.name,
                         "-c",
                         "copy",
                         "-movflags",
@@ -832,6 +861,7 @@ class VideoProject:
                     ],
                     cancel,
                     timeout,
+                    cwd=temporary,
                 )
             elif spec["bgm"] and settings.bgm_volume:
                 mix = f"[1:a]volume={settings.bgm_volume}[music];[0:a][music]amix=inputs=2:duration=first:normalize=0[a]"
@@ -950,10 +980,10 @@ def main(argv: list[str] | None = None) -> int:
         project = VideoProject(args.project)
         if args.command == "revise":
             manifest = Path(args.manifest).resolve()
-            with manifest.open(encoding="utf-8") as source:
+            with manifest.open(encoding="utf-8-sig") as source:
                 request = json.load(source)
             if args.preset:
-                with Path(args.preset).open(encoding="utf-8") as source:
+                with Path(args.preset).open(encoding="utf-8-sig") as source:
                     request["settings"] = asdict(
                         RenderSettings.parse(json.load(source))
                     )

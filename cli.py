@@ -150,6 +150,10 @@ def _subtitle_animation(value: str) -> str:
     return value
 
 
+def _local_material_paths(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
 def _task_id(value: str) -> str:
     """CLI 自定义任务标识只接受 UUID，避免该值被解释为文件系统路径。"""
     try:
@@ -445,6 +449,18 @@ Batch manifests:
     material_group.add_argument(
         "--confirm-imagineart-charge", action="store_true",
         help="confirm paid ImagineArt video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-loopling-charge", action="store_true",
+        help="confirm paid loopling video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-beatapi-charge", action="store_true",
+        help="confirm paid BeatAPI video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-studiorouter-charge", action="store_true",
+        help="confirm paid Studio Router video generation for materials or video output",
     )
     material_group.add_argument(
         "--confirm-genmagic-charge", action="store_true",
@@ -821,6 +837,9 @@ Batch manifests:
     )
     args = parser.parse_args(argv)
 
+    if args.batch_file is not None and not args.batch_file.strip():
+        parser.error("--batch-file path cannot be empty")
+
     if (
         not args.batch_file
         and not args.video_subject.strip()
@@ -835,18 +854,18 @@ Batch manifests:
         )
 
     stage_requires_materials = args.stop_at in {"materials", "video"}
-    has_video_materials = bool((args.video_materials or "").strip())
+    materials_arg = args.video_materials or ""
     if (
         not args.batch_file
         and args.video_source == "local"
         and stage_requires_materials
-        and not has_video_materials
+        and not _local_material_paths(materials_arg)
     ):
         parser.error(
             "--video-materials is required with --video-source local when "
             "--stop-at is materials or video"
         )
-    if not args.batch_file and args.video_source != "local" and has_video_materials:
+    if not args.batch_file and args.video_source != "local" and materials_arg.strip():
         parser.error("--video-materials can only be used with --video-source local")
     if (
         not args.batch_file and args.video_source == "aigei"
@@ -950,6 +969,15 @@ Batch manifests:
     if (not args.batch_file and args.video_source == "imagineart"
             and stage_requires_materials and not args.confirm_imagineart_charge):
         parser.error("--confirm-imagineart-charge is required with --video-source imagineart")
+    if (not args.batch_file and args.video_source == "loopling"
+            and stage_requires_materials and not args.confirm_loopling_charge):
+        parser.error("--confirm-loopling-charge is required with --video-source loopling")
+    if (not args.batch_file and args.video_source == "beatapi"
+            and stage_requires_materials and not args.confirm_beatapi_charge):
+        parser.error("--confirm-beatapi-charge is required with --video-source beatapi")
+    if (not args.batch_file and args.video_source == "studiorouter"
+            and stage_requires_materials and not args.confirm_studiorouter_charge):
+        parser.error("--confirm-studiorouter-charge is required with --video-source studiorouter")
     if (not args.batch_file and args.video_source == "genmagic"
             and stage_requires_materials and not args.confirm_genmagic_charge):
         parser.error("--confirm-genmagic-charge is required with --video-source genmagic")
@@ -1103,9 +1131,8 @@ def build_video_params(args: argparse.Namespace) -> VideoParams:
     if materials_arg.strip():
         video_materials = [
             # Actual duration will be detected during video processing; use 0 as placeholder.
-            MaterialInfo(provider="local", url=item.strip(), duration=0)
-            for item in materials_arg.split(",")
-            if item.strip()
+            MaterialInfo(provider="local", url=path, duration=0)
+            for path in _local_material_paths(materials_arg)
         ]
 
     params_kwargs = {
@@ -1373,6 +1400,9 @@ def _validate_batch_task_params(
     pixelrouter_charge_confirmed: bool = False,
     martllm_charge_confirmed: bool = False,
     imagineart_charge_confirmed: bool = False,
+    loopling_charge_confirmed: bool = False,
+    beatapi_charge_confirmed: bool = False,
+    studiorouter_charge_confirmed: bool = False,
     genmagic_charge_confirmed: bool = False,
     hiapi_charge_confirmed: bool = False,
     hotapi_charge_confirmed: bool = False,
@@ -1501,6 +1531,19 @@ def _validate_batch_task_params(
             and not imagineart_charge_confirmed):
         raise ValueError(
             "--confirm-imagineart-charge is required for ImagineArt video generation"
+        )
+    if (params.video_source == "loopling" and stop_at in {"materials", "video"}
+            and not loopling_charge_confirmed):
+        raise ValueError("--confirm-loopling-charge is required for loopling video generation")
+    if (params.video_source == "beatapi" and stop_at in {"materials", "video"}
+            and not beatapi_charge_confirmed):
+        raise ValueError(
+            "--confirm-beatapi-charge is required for BeatAPI video generation"
+        )
+    if (params.video_source == "studiorouter" and stop_at in {"materials", "video"}
+            and not studiorouter_charge_confirmed):
+        raise ValueError(
+            "--confirm-studiorouter-charge is required for Studio Router video generation"
         )
     if (params.video_source == "genmagic" and stop_at in {"materials", "video"}
             and not genmagic_charge_confirmed):
@@ -1646,6 +1689,9 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 pixelrouter_charge_confirmed=args.confirm_pixelrouter_charge,
                 martllm_charge_confirmed=args.confirm_martllm_charge,
                 imagineart_charge_confirmed=args.confirm_imagineart_charge,
+                loopling_charge_confirmed=args.confirm_loopling_charge,
+                beatapi_charge_confirmed=args.confirm_beatapi_charge,
+                studiorouter_charge_confirmed=args.confirm_studiorouter_charge,
                 genmagic_charge_confirmed=args.confirm_genmagic_charge,
                 hiapi_charge_confirmed=args.confirm_hiapi_charge,
                 hotapi_charge_confirmed=args.confirm_hotapi_charge,
@@ -1829,8 +1875,10 @@ def _validate_cli_files(
             resource_dir=utils.font_dir(),
             description="subtitle font",
         )
-        if not font_path.lower().endswith((".ttf", ".ttc")):
-            raise ValueError("subtitle font must use the .ttf or .ttc extension")
+        if not font_path.lower().endswith((".ttf", ".ttc", ".otf")):
+            raise ValueError(
+                "subtitle font must use the .ttf, .ttc or .otf extension"
+            )
         # 下游根据 resource/fonts 内的相对路径解析字体，因此保留子目录。
         params.font_name = os.path.relpath(font_path, os.path.realpath(utils.font_dir()))
 

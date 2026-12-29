@@ -122,6 +122,9 @@ MPT_HOTAPI_VIDEO_API_KEY
 MPT_JALAPENO_VIDEO_API_KEY
 MPT_YIR_API_KEY
 MPT_IMAGINEART_API_KEY
+MPT_LOOPLING_API_KEY
+MPT_STUDIOROUTER_API_KEY
+MPT_BEATAPI_VIDEO_API_KEY
 MPT_GENMAGIC_API_KEY
 ```
 
@@ -228,6 +231,22 @@ at the price of the chosen model, clip length and resolution. Only after the use
 explicitly confirms, rerun with `--confirm-genmagic-charge`; never add this flag
 silently.
 
+When `LOOPLING_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+loopling clip is billed. Use `--confirm-loopling-charge` after the user
+confirms. The key falls back to `LOOPLING_API_KEY`.
+[loopling models and prices](https://loopling.ai/developers)
+
+When `STUDIOROUTER_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+Studio Router clip creates a paid job. Use `--confirm-studiorouter-charge` after
+the user confirms. The key falls back to `STUDIOROUTER_API_KEY`.
+[Studio Router video models](https://studiorouter.com/models)
+
+When `BEATAPI_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+BeatAPI clip creates a paid task. Use `--confirm-beatapi-charge` after the user
+confirms. The video key falls back to `BEATAPI_VIDEO_API_KEY`, `BEATAPI_API_KEY`,
+and then to the configured `beatapi_api_key`.
+[BeatAPI video docs](https://beatapi.io/docs/video-api)
+
 When `JALAPENO_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Jalapeno Cloud clip creates a paid task. After the user confirms,
 rerun with `--confirm-jalapeno-charge`. An empty video key reuses the
@@ -236,6 +255,11 @@ configured Jalapeno Cloud LLM key; a dedicated video key takes priority.
 ### Exit code 1: repair or report
 
 Use `MPT_ERROR` and `LOG_FILE` to repair a recoverable problem and retry once. Ask the user only if the repair requires a new API key. If the retry fails, report the failed stage, a short error, and the log path.
+
+If the helper cannot prepare dependencies with `uv`, it records `status=failed`
+with an empty `video_files` list. No video task or log exists yet, so use
+`MPT_ERROR` for details. If the helper reports that it could not update
+`latest-result.json`, ignore the file for this run.
 
 A terminal-tool path validation error is not a video-generation failure because the helper did not start. Correct the working directory and retry the relative command once. Never ask the user to copy `mpt_agent.py`, run commands manually, or confirm whether the agent should continue.
 

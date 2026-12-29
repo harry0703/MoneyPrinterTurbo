@@ -8,8 +8,8 @@ import streamlit as st
 from app.config import config
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
-    hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, material_billing,
-    metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, useapi, voice, yir_video,
+    beatapi_video, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loopling_video, material_billing,
+    metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, studiorouter_video, useapi, voice, yir_video,
 )
 from app.utils import utils
 from webui.core.settings import _set_runtime_config
@@ -32,6 +32,7 @@ MATERIAL_CHARGE_LABELS = {
     "useapi": "useapi.net",
     "useapi_image": "useapi.net",
     "clipcloud_image": "ClipCloud",
+    "loopling": "loopling",
 }
 
 
@@ -62,7 +63,9 @@ def estimate_paid_material_count(params, voice_mode, settings):
         if tts_provider and tts_provider.speed_help:
             # 切换到不支持调速的供应商时，配音面板保留先前的语速选项。
             voice_rate = 1.0
-        duration_range = estimate_voiceover_duration_range(script, voice_rate)
+        duration_range = estimate_voiceover_duration_range(
+            script, voice_rate, params.voice_name
+        )
         if not duration_range:
             return None
 
@@ -98,6 +101,10 @@ def render_estimated_material_charge(params, voice_mode, uploaded_audio, *, tr):
         return render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     if params.video_source == "martllm":
         return render_martllm_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
+    if params.video_source == "studiorouter":
+        return render_studiorouter_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
+    if params.video_source == "beatapi":
+        return render_beatapi_charge_confirmation(params, voice_mode, uploaded_audio, tr=tr)
     source = params.video_source
     settings = config.snapshot_config_with_pending(config.app)
     label = MATERIAL_CHARGE_LABELS[source]
@@ -197,6 +204,7 @@ def render_video_model_selector(source, *, tr):
     service, label = {
         "hiapi": (hiapi_video, "HiAPI"),
         "hotapi": (hotapi_video, "HotAPI"),
+        "loopling": (loopling_video, "loopling"),
     }[source]
     config_key = f"{source}_video_model"
     configured = service.configured_model(config.snapshot_config_with_pending(config.app))
@@ -378,6 +386,45 @@ def imagineart_charge_scope(settings, params):
             params.video_count, params.video_clip_speed)
 
 
+def render_studiorouter_model_selector(*, tr):
+    configured = studiorouter_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(studiorouter_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported Studio Router text-to-video model"))
+    key = "studiorouter_video_model_select"
+    model = stable_selectbox(
+        tr("Studio Router Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: studiorouter_video.MODELS[value].label if value in studiorouter_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "studiorouter_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "studiorouter_video_model", model)
+    profile = studiorouter_video.MODELS.get(model, studiorouter_video.MODELS[studiorouter_video.DEFAULT_MODEL])
+    st.caption(tr("Studio Router Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution,
+        models_url=studiorouter_video.MODELS_URL,
+    ))
+    return profile
+
+
+def render_studiorouter_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
+    try:
+        settings = studiorouter_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except studiorouter_video.StudioRouterVideoError as exc:
+        st.session_state["studiorouter_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get("studiorouter_charge_scope") != scope:
+        st.session_state["studiorouter_confirm_charge"] = False
+        st.session_state["studiorouter_charge_scope"] = scope
+    st.warning(tr("Studio Router Video Billing Notice"))
+    st.checkbox(tr("Confirm Studio Router Charge"), key="studiorouter_confirm_charge")
+
+
 def render_pixelrouter_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
     try:
         settings = pixelrouter_video.video_settings(config.snapshot_config_with_pending(config.app))
@@ -449,6 +496,45 @@ def render_imagineart_charge_confirmation(params, *, tr):
         st.session_state["imagineart_charge_scope"] = scope
     st.warning(tr("ImagineArt Video Billing Notice"))
     st.checkbox(tr("Confirm ImagineArt Charge"), key="imagineart_confirm_charge")
+
+
+def render_beatapi_model_selector(*, tr):
+    configured = beatapi_video.configured_model(config.snapshot_config_with_pending(config.app))
+    options = list(beatapi_video.MODELS)
+    if configured not in options:
+        options.append(configured)
+        st.error(tr("Unsupported BeatAPI text-to-video model"))
+    key = "beatapi_video_model_select"
+    model = stable_selectbox(
+        tr("BeatAPI Video Model"), options=options, default_value=configured, key=key,
+        format_func=lambda value: beatapi_video.MODELS[value].label if value in beatapi_video.MODELS else value,
+        on_change=save_setting_from_widget,
+        args=("app", "beatapi_video_model", localized_widget_key(key), str),
+    )
+    _set_runtime_config("app", "beatapi_video_model", model)
+    profile = beatapi_video.MODELS.get(model, beatapi_video.MODELS[beatapi_video.DEFAULT_MODEL])
+    st.caption(tr("BeatAPI Video Specification").format(
+        seconds=profile.seconds, resolution=profile.resolution or "—",
+        models_url=beatapi_video.MODELS_URL,
+    ))
+    return profile
+
+
+def render_beatapi_charge_confirmation(params, voice_mode, uploaded_audio, *, tr):
+    try:
+        settings = beatapi_video.video_settings(config.snapshot_config_with_pending(config.app))
+    except beatapi_video.BeatAPIVideoError as exc:
+        st.session_state["beatapi_confirm_charge"] = False
+        st.caption(tr(str(exc)))
+        return
+    scope = material_charge_scope(
+        settings.charge_signature(), params, voice_mode, getattr(uploaded_audio, "file_id", None),
+    )
+    if st.session_state.get("beatapi_charge_scope") != scope:
+        st.session_state["beatapi_confirm_charge"] = False
+        st.session_state["beatapi_charge_scope"] = scope
+    st.warning(tr("BeatAPI Video Billing Notice"))
+    st.checkbox(tr("Confirm BeatAPI Charge"), key="beatapi_confirm_charge")
 
 
 def render_modelflare_model_selector(*, tr):

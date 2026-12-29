@@ -75,6 +75,8 @@ timeline order. Each entry contains `scene_id`, `path`, and `sha256` for
 the rendered MP4. Use these paths to import individual clips into an editor
 without splitting the final export. The clips have the normalized narration
 or silence. The background-music mix is applied to the assembled export.
+If you move or copy the entire directory, point `--project` at the new
+location and run `status` to get updated paths without rendering again.
 
 Audio determines the duration of narrated scenes. Silent scenes use `duration`
 (default five seconds). Scenes end on a video frame boundary, with silence
@@ -105,7 +107,7 @@ python -m app.services.video_project --project storage/projects/product-episode 
 |---|---|
 | One scene's footage | That scene's render, assembly and final export |
 | One scene's narration/audio | That scene's audio normalization, timing and render; assembly and export |
-| BGM file or volume | Final mix/export only |
+| BGM file or volume | Final mix/export only. Reuse the unmixed export when both revisions have music muted or absent. |
 | Scene order | Assembly and export only |
 | Dimensions/frame rate | Scene renders, assembly and export |
 | Narration volume | Audio, timing, scenes, assembly and export |

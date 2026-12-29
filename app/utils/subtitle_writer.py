@@ -26,19 +26,25 @@ def staged_subtitle_file(destination):
 
 
 def has_subtitle_cue(content) -> bool:
-    """Return True when the body carries at least one timed SRT cue.
+    """Return True when the body carries at least one SRT cue with positive duration.
 
     An SRT body without a complete timestamp timing line holds no caption any player
     can display, so a publication built from it is a failed write rather than a
     valid empty result.
     """
     timestamp = r"[0-9]{2,}:[0-5][0-9]:[0-5][0-9],[0-9]{3}"
-    header = re.compile(rf"\s*{timestamp}\s+-->\s+{timestamp}(?:\s+.*)?\s*")
+    header = re.compile(rf"\s*({timestamp})\s+-->\s+({timestamp})(?:\s+.*)?\s*")
     lines = str(content or "").splitlines()
-    return any(
-        header.fullmatch(line) and lines[index + 1].strip()
-        for index, line in enumerate(lines[:-1])
-    )
+    for index, line in enumerate(lines[:-1]):
+        match = header.fullmatch(line)
+        if not match or not lines[index + 1].strip():
+            continue
+        # Only the hours vary in width. Pad them before comparing timestamps.
+        start, end = match.groups()
+        width = max(len(start), len(end))
+        if start.zfill(width) < end.zfill(width):
+            return True
+    return False
 
 
 def write_subtitle_file(destination, content) -> bool:

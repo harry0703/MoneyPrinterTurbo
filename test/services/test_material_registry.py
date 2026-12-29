@@ -23,12 +23,12 @@ def test_registry_preserves_existing_sources_and_ui_order():
         "ai_video": (
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
             "modelflare", "hiapi", "jalapeno", "hotapi", "infistar", "wavespeed", "muapi", "useapi", "yir",
-            "pixelrouter", "martllm", "imagineart", "genmagic",
+            "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "genmagic",
         ),
         "ai_image": ("openai_image", "codex_image", "useapi_image", "clipcloud_image"),
         "local": ("local",),
     }
-    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 26
+    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 29
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
     assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
     start = CLI_VIDEO_SOURCES.index("volcengine_seedance")
@@ -83,6 +83,9 @@ DOWNLOAD_HANDLERS = {
     "pixelrouter": "_download_paid_content_on_demand",
     "martllm": "_download_paid_content_on_demand",
     "imagineart": "_download_paid_content_on_demand",
+    "loopling": "_download_paid_content_on_demand",
+    "beatapi": "_download_paid_content_on_demand",
+    "studiorouter": "_download_paid_content_on_demand",
     "openai_image": "_download_videos_openai_image_on_demand",
     "codex_image": "_download_videos_openai_image_on_demand",
     "useapi_image": "_download_videos_openai_image_on_demand",
@@ -116,6 +119,10 @@ def test_registered_material_source_dispatches_only_to_its_handler(source):
         stack.enter_context(patch.object(material.martllm_video, "video_settings", return_value=object()))
         stack.enter_context(patch.object(material.imagineart_video, "video_settings", return_value=object()))
         stack.enter_context(patch.object(material.image, "log_clipcloud_price"))
+        stack.enter_context(patch.object(material.loopling_video, "video_settings", return_value=object()))
+        stack.enter_context(patch.object(material.beatapi_video, "video_settings", return_value=SimpleNamespace(model="fixture")))
+        stack.enter_context(patch.object(material.beatapi_video, "prepare_prompt", side_effect=lambda model, term: term))
+        stack.enter_context(patch.object(material.studiorouter_video, "video_settings", return_value=object()))
         result = material.download_videos(
             "fixture", ["coffee"], source=source, audio_duration=5,
             video_aspect=VideoAspect.landscape, match_script_order=True,
@@ -135,7 +142,7 @@ def test_registered_material_source_dispatches_only_to_its_handler(source):
         assert handler.call_args.kwargs["image_generator"] is getattr(
             material.image, "generate_images_" + source.removesuffix("_image")
         )
-    if source in {"infistar", "modelflare", "hiapi", "yir", "pixelrouter", "martllm", "imagineart"}:
+    if source in {"infistar", "modelflare", "hiapi", "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter"}:
         module = getattr(material, source + "_video")
         generator = handler.call_args.kwargs["generate_video"]
         assert getattr(generator, "func", generator) is module.generate_video

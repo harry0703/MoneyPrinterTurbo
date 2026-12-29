@@ -94,7 +94,8 @@ tls_verify = true
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
 # "volcengine_seedance", "ofox", "modelflare", "hiapi", "hotapi", "metaso_minimax", "muapi", "useapi",
-# "yir", "pixelrouter", "martllm", "imagineart", "genmagic", "loomloom", "openai_image", "useapi_image", "infistar", "local".
+# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "genmagic", "loomloom", "openai_image", "useapi_image",
+# "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
 # "loomloom" is a paid Shengsuan Cloud source and requires explicit
@@ -355,6 +356,48 @@ imagineart_video_model = "seedance-2.0-mini"
 imagineart_video_poll_interval = 5
 imagineart_video_run_timeout = 1800
 
+# loopling generates clips with several text-to-video models through one async
+# API. Create a key at https://loopling.ai/developers/keys (models and prices:
+# https://loopling.ai/developers). When empty, LOOPLING_API_KEY is used. Each
+# clip is billed; the WebUI and CLI require explicit charge confirmation.
+# Requests name this project as the client and carry no user data. A clip is
+# polled until the deadline the API gives it, so there is no timeout to set.
+# If only the download fails, the clip can be fetched again by its ID at no cost:
+# GET https://loopling.ai/v1/video/generations/{id}/content
+loopling_api_key = ""
+# 5 s, 480p: "seedance-2.0-mini" (default), "seedance-2.0-fast", "seedance-2.0",
+# "seedance-2.5-flash", "seedance-2.5", "seedance-2.6-flash", "kling-4.5",
+# "pixverse-v7" or "happywan". 5 s, 720p: "seedance-2.6", "kling-4.0" or
+# "muse-video-2". 5 s, 1080p: "magi-2".
+loopling_video_model = "seedance-2.0-mini"
+
+# Studio Router runs each text-to-video job on the cheapest provider that serves
+# the selected model, at that provider's price with no markup. If a provider
+# fails, the same job moves to the next cheapest one; failed jobs are free.
+# Create a key at https://studiorouter.com/dashboard#keys (model prices:
+# https://studiorouter.com/models). When empty, STUDIOROUTER_API_KEY is used.
+# Each clip is a paid job; the WebUI and CLI require explicit charge
+# confirmation before generation.
+studiorouter_api_key = ""
+# "muse-video-2" (5 s, 720p, default), "happywan" (5 s, 720p), "wan-3.0"
+# (5 s, 720p), "seedance-2.6-flash" (5 s, 720p), "kling-v4.0" (5 s, 720p),
+# "h3-max" (5 s, 768p) or "pixverse-v7" (5 s, 720p).
+studiorouter_video_model = "muse-video-2"
+studiorouter_video_poll_interval = 5
+studiorouter_video_run_timeout = 1800
+
+# BeatAPI generates clips through one async task API (POST /v1/videos/tasks).
+# Create a key at https://beatapi.io/dashboard/apikeys (docs:
+# https://beatapi.io/docs/video-api, live pricing: https://beatapi.io/pricing).
+# When empty, BEATAPI_VIDEO_API_KEY, BEATAPI_API_KEY, and beatapi_api_key are
+# checked in order. Each clip is a paid task; the WebUI and CLI require explicit
+# charge confirmation before generation.
+beatapi_video_api_key = ""
+# "muse-video-2" (5 s, 720p, default), "happywan" (5 s, 480p),
+# "kling-v4-flash" (5 s, 720p) or "seedance-2.6-flash" (5 s, 720p).
+beatapi_video_model = "muse-video-2"
+beatapi_video_poll_interval = 8
+beatapi_video_run_timeout = 1800
 # GenMagic (https://genmagic.co) exposes many text-to-video models behind one
 # API key, using an asynchronous POST /api/v1/videos job that is polled until it
 # completes. Create a key at
@@ -825,11 +868,19 @@ atlara_model_name = ""
 
 # BeatAPI, a pay-as-you-go OpenAI-compatible API gateway (one key for GPT, Gemini, DeepSeek, GLM, Qwen, Kimi, Grok and more).
 # API key: https://beatapi.io/dashboard/apikeys
-# Text models and docs: https://docs.beatapi.io/text-api
+# Text models and docs: https://beatapi.io/docs/text-api
 # Optional base URLs: https://direct.beatapi.io/v1 (no 100s timeout) or https://api-asia.beatapi.io/v1 (Asia route)
 beatapi_api_key = ""
 beatapi_base_url = ""
 beatapi_model_name = ""
+
+# DropRouter, a prepaid OpenAI-compatible API for models from several labs.
+# API key: https://droprouter.com/
+# Model list and prices: https://droprouter.com/models
+# Docs: https://droprouter.com/docs
+droprouter_api_key = ""
+droprouter_base_url = ""
+droprouter_model_name = ""
 
 # Sidehop, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, GLM, Qwen, MiniMax, Gemma, gpt-oss and uncensored models).
 # API key: https://sidehop.com/dashboard/keys/
@@ -868,6 +919,38 @@ scenepond_model_name = ""
 xindu_api_key = ""
 xindu_base_url = ""
 xindu_model_name = ""
+
+# Ainestra Cloud, a pay-as-you-go OpenAI-compatible multi-model API gateway (Claude, GPT, Gemini, DeepSeek, GLM, Kimi, Qwen, MiniMax, and multimodal endpoints).
+# API key: https://ainestracloud.com/
+# Model list: https://ainestracloud.com/models/
+# Docs: https://docs.ainestracloud.com/
+ainestra_api_key = ""
+ainestra_base_url = ""
+ainestra_model_name = ""
+
+# Voight, a prepaid OpenAI-compatible API for open and commercial models (Qwen, GLM, Mistral, Muse Glimmer, gpt-oss and more).
+# API key: https://dashboard.voight.xyz/keys
+# Model list and prices: https://voight.xyz/models
+# Docs: https://docs.voight.xyz/gateway/quickstart
+voight_api_key = ""
+voight_base_url = ""
+voight_model_name = ""
+
+# Flatkey, a prepaid AI infrastructure platform for image, video and text models.
+# Only the text models are used here, through the OpenAI-compatible API.
+# API key: https://console.flatkey.ai/sign-up?redirect=/keys&utm_source=moneyprinterturbo
+# Model list and prices: https://flatkey.ai/models?utm_source=moneyprinterturbo
+# Docs: https://docs.flatkey.ai/quickstart
+flatkey_api_key = ""
+flatkey_base_url = ""
+flatkey_model_name = ""
+
+# Scrokroad, an OpenAI-compatible API for open-weight models, on prepaid credits.
+# API key: https://scrokroad.com/dashboard/keys
+# Model list: https://scrokroad.com/models
+scrokroad_api_key = ""
+scrokroad_base_url = ""
+scrokroad_model_name = ""
 
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
@@ -993,6 +1076,13 @@ rapid_mlx_api_key = ""
 rapid_mlx_base_url = ""
 rapid_mlx_model_name = ""
 
+# dory2-metal, a local server for NVIDIA's Dory2.0-4B on Apple Silicon Macs.
+# Start it with `dory serve`; base_url defaults to http://127.0.0.1:8427/v1 and model_name to dory2-4b.
+# dory2-4b-k1 to dory2-4b-k4 run the model's middle layers one to four times: k1 is the fastest, k4 the most careful.
+dory2_metal_api_key = ""
+dory2_metal_base_url = ""
+dory2_metal_model_name = ""
+
 # Claude Code (Claude Pro / Max / Team subscription).
 # Uses the locally installed, logged-in `claude` CLI in headless mode instead of
 # an API key, so no Anthropic API credit is needed. Requirements:
@@ -1085,6 +1175,12 @@ subtitle_provider = "edge"
 # Available values: "libx264", "h264_nvenc", "h264_amf", "h264_qsv",
 # "h264_mf", "h264_videotoolbox".
 # video_codec = "libx264"
+
+# Join the processed clips by stream copy instead of encoding the whole video
+# again. Off by default. Only for libx264 clips, and needs FFmpeg 4.4 or newer.
+# If the clips differ or the copy fails or times out, they are re-encoded as
+# before, with a time limit of its own, and the log says so.
+# video_concat_stream_copy = false
 
 # -----------------------------------------------------------------------------
 # Storage and Task Runtime / 存储与任务运行

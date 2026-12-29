@@ -974,6 +974,7 @@ def test_worker_rejects_stale_infistar_billing_confirmation():
      {"wavespeed_text_to_video_model": "changed/model"}),
     ("useapi_image", {"useapi_api_token": "test-only", "useapi_image_model": "nano-banana-2-lite"},
      {"useapi_image_model": "kling-kolors-v3-0"}),
+    ("loopling", {"loopling_api_key": "test-only"}, {"loopling_video_model": "seedance-2.6"}),
 ])
 def test_queued_material_confirmation_applies_to_the_same_model(source, settings, changed_settings):
     params = VideoParams(video_subject="fixture", video_source=source)

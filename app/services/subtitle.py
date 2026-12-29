@@ -2,6 +2,7 @@ import json
 import os.path
 import tempfile
 import threading
+import unicodedata
 from timeit import default_timer as timer
 
 from loguru import logger
@@ -88,6 +89,17 @@ def _ensure_model_loaded() -> bool:
     return True
 
 
+def _ends_sentence(word: str) -> bool:
+    # Look past attached closing marks without removing them from the caption.
+    end = len(word)
+    while end:
+        char = word[end - 1]
+        if not (char.isspace() or char in "\"'" or unicodedata.category(char) in {"Pe", "Pf"}):
+            break
+        end -= 1
+    return word.endswith(tuple(const.PUNCTUATIONS), 0, end)
+
+
 def create(
     audio_file,
     subtitle_file: str = "",
@@ -144,10 +156,10 @@ def create(
             recognized(segment.text, segment.start, segment.end)
             continue
 
+        first_cue = len(subtitles)
         if word_level:
             # Whisper can align several words to the same instant. Carry their
             # original spacing into the next visible cue, or the last one in the segment.
-            first_cue = len(subtitles)
             pending = ""
             for word in segment.words:
                 pending += word.word
@@ -180,7 +192,8 @@ def create(
                 # Accumulate words; only trailing punctuation ends a sentence.
                 seg_text += word.word
 
-                if word.word.rstrip().endswith(tuple(const.PUNCTUATIONS)):
+                # Carry an invisible sentence into the next cue.
+                if _ends_sentence(word.word) and round(seg_end * 1000) > round(seg_start * 1000):
                     # Punctuation inside a word (3.14, 1,000, 12:30) is not a
                     # sentence boundary. Remove only actual trailing delimiters.
                     seg_text = seg_text.rstrip().rstrip("".join(const.PUNCTUATIONS))
@@ -195,10 +208,15 @@ def create(
                     seg_end = word.end
                 words_idx += 1
 
-        if not seg_text:
+        if not seg_text.strip():
             continue
 
-        recognized(seg_text, seg_start, seg_end)
+        if round(seg_end * 1000) > round(seg_start * 1000):
+            recognized(seg_text, seg_start, seg_end)
+        elif len(subtitles) > first_cue:
+            subtitles[-1]["msg"] += seg_text.rstrip()
+        else:
+            recognized(seg_text, segment.start, segment.end)
 
     end = timer()
 
@@ -413,7 +431,8 @@ def _cut_cues(subtitle_items, first, last, cut_at):
 
     Return the time of the cut and the index of the first cue after it. When the
     cut is inside a cue, the rest of that cue replaces it, from the time of the
-    cut, which is in proportion to the characters before it.
+    cut, which is in proportion to the characters before it. Return None if
+    rounding to SRT milliseconds would leave either part with no duration.
     """
     offset = 0
     index = first
@@ -432,21 +451,26 @@ def _cut_cues(subtitle_items, first, last, cut_at):
     if not rest:
         return end, index + 1
 
+    # SRT positioning fields follow the end timestamp and apply to both parts.
+    end_timestamp = end.split(maxsplit=1)[0]
+    settings = end[len(end_timestamp):]
     start_seconds = _srt_time_to_seconds(start)
-    cut_seconds = start_seconds + (
-        _srt_time_to_seconds(end) - start_seconds
-    ) * position / len(text)
+    end_seconds = _srt_time_to_seconds(end_timestamp)
+    cut_seconds = start_seconds + (end_seconds - start_seconds) * position / len(text)
     cut = utils.time_convert_seconds_to_hmsm(cut_seconds)
+    if not start_seconds < _srt_time_to_seconds(cut) < end_seconds:
+        return None
     subtitle_items[index] = (number, f"{cut} --> {end}", rest)
-    return cut, index
+    return cut + settings, index
 
 
 def similarity(a, b):
     # 大小写折叠可能改变字符数（例如 "İ".lower() 是两个码点），编辑距离与分母
     # 必须用同一份归一化后的文本，否则结果会超出 [0, 1]。两个空串视为完全相同，
     # 避免除零；字幕校正会拿空脚本行或空的转写文本参与比较。
-    normalized_a = a.lower()
-    normalized_b = b.lower()
+    # Compare equivalent spellings without rewriting the script or cue text.
+    normalized_a = unicodedata.normalize("NFC", a).lower()
+    normalized_b = unicodedata.normalize("NFC", b).lower()
     max_length = max(len(normalized_a), len(normalized_b))
     if max_length == 0:
         return 1.0
@@ -515,9 +539,13 @@ def _align(script_lines, subtitle_items, cut_cues):
                 )
                 tied = tied or tie
                 if line_end is not None:
-                    end_time, next_subtitle_index = _cut_cues(
+                    cut = _cut_cues(
                         subtitle_items, subtitle_index, next_subtitle_index, line_end
                     )
+                    if cut is None:
+                        # An incomplete cut alignment falls back to the uncut one.
+                        break
+                    end_time, next_subtitle_index = cut
                     combined_subtitle = combined_subtitle[:line_end].strip()
 
             new_subtitle_items.append(

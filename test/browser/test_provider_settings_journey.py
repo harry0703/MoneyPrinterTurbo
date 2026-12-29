@@ -507,7 +507,11 @@ def test_remote_generation_progress_and_copy_across_refreshes(webui, tmp_path):
         assert card.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1")
         expect(code).to_have_text(remote_id)
         steps = card.locator(".mpt-generation-step")
-        assert steps.nth(0).bounding_box()["y"] == steps.nth(1).bounding_box()["y"]
+        # Read both positions in the same layout snapshot after the viewport change.
+        expect(steps.nth(0)).to_be_visible()
+        expect(steps.nth(1)).to_be_visible()
+        first_y, second_y = steps.evaluate_all("els => els.slice(0, 2).map(el => el.getBoundingClientRect().top)")
+        assert first_y == second_y
         if directory:
             card.screenshot(path=Path(directory) / f"generation-progress-narrow-{locale}.png")
 

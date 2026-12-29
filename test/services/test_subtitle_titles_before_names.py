@@ -10,6 +10,35 @@ from app.services import subtitle, voice
 from app.utils import utils
 
 
+@pytest.mark.parametrize("space", ["\u00a0", "\u202f", "  ", "\t", " \u00a0"])
+def test_spacing_keeps_abbreviations_with_the_following_word(space):
+    for line in (
+        f"Dr.{space}Lee arrived",
+        f"Red vs.{space}Blue",
+        f"See Fig.{space}2",
+        f"The U.S.{space}economy grew",
+    ):
+        assert utils.split_string_by_punctuations(line + ".") == [line]
+    assert utils.split_string_by_punctuations(f"In the U.S.{space}We left.") == [
+        "In the U.S", "We left"
+    ]
+    assert utils.split_string_by_punctuations(f"Fig.{space}\n2 examples.") == ["Fig", "2 examples"]
+    assert utils.split_string_by_punctuations("Dr.\nLee arrived.") == ["Dr", "Lee arrived"]
+
+
+def test_correct_merges_a_title_separated_by_a_nonbreaking_space(tmp_path):
+    path = tmp_path / "titles.srt"
+    path.write_text(
+        "1\n00:00:00,000 --> 00:00:00,500\nDr\n\n"
+        "2\n00:00:00,500 --> 00:00:02,000\nLee arrived\n",
+        encoding="utf-8",
+    )
+    subtitle.correct(str(path), "Dr.\u00a0Lee arrived.")
+    assert subtitle.file_to_subtitles(str(path)) == [
+        (1, "00:00:00,000 --> 00:00:02,000", "Dr.\u00a0Lee arrived")
+    ]
+
+
 @pytest.mark.parametrize(
     "script,lines",
     [
@@ -32,7 +61,21 @@ from app.utils import utils
             "Prof. Stephen Hawking wrote A Brief History of Time.",
             ["Prof. Stephen Hawking wrote A Brief History of Time"],
         ),
+        (
+            "Doç. Dr. Ayşe Yılmaz konuştu. Uzm. Dr. Ali Kaya söz aldı.",
+            ["Doç. Dr. Ayşe Yılmaz konuştu", "Uzm. Dr. Ali Kaya söz aldı"],
+        ),
+        ("Sn.\u00a0Öztürk geldi.", ["Sn.\u00a0Öztürk geldi"]),
         ("El Dr. García trabaja en Madrid.", ["El Dr. García trabaja en Madrid"]),
+        (
+            "In 1944 Gen. Patton led the army. Lt. Col. James Smith was with him.",
+            ["In 1944 Gen. Patton led the army", "Lt. Col. James Smith was with him"],
+        ),
+        (
+            "Sen. Warren met Gov. Newsom and Rep. Lee.",
+            ["Sen. Warren met Gov. Newsom and Rep. Lee"],
+        ),
+        ("Capt. Cook sailed with Sgt. Evans.", ["Capt. Cook sailed with Sgt. Evans"]),
     ],
 )
 def test_script_split_keeps_a_title_with_the_name_after_it(script, lines):
@@ -57,6 +100,8 @@ def test_script_split_keeps_a_title_with_the_name_after_it(script, lines):
             ["The delay is only 5 ms", "That is fast"],
         ),
         ("Thank you for watching, Dr.", ["Thank you for watching", "Dr"]),
+        ("Doç.\nDr. Kaya konuştu.", ["Doç", "Dr. Kaya konuştu"]),
+        ("Do one more rep. Then rest.", ["Do one more rep", "Then rest"]),
     ],
 )
 def test_script_split_still_ends_a_line_where_a_sentence_can_end(script, lines):

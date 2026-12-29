@@ -792,7 +792,7 @@ def _normalize_hashtags(raw, count: int) -> List[str]:
         tag = "".join(characters)
         if not tag:
             continue
-        key = tag.lower()
+        key = unicodedata.normalize("NFC", tag.lower())
         if key in seen:
             continue
         seen.add(key)
@@ -877,7 +877,8 @@ def _parse_social_metadata(response: str, platform: str) -> dict:
 # the sentence. "2.0" has no space after the dot and never reaches this check.
 _SOCIAL_TITLE_ABBREVIATIONS = frozenset(
     {
-        *("no", "fig", "vol", "mr", "mrs", "ms", "dr", "st", "prof", "jr", "sr"),
+        *("no", "fig", "vol", "mr", "mrs", "ms", "dr", "st", "prof", "jr", "sr", "mt", "vs"),
+        *("gen", "lt", "col", "capt", "sgt", "sen", "gov"),
         # Portuguese and Spanish titles: "a Dra. Ana", "la Srta. López", "Sto. Antônio".
         *("srs", "sres", "sra", "sras", "srta", "srtas", "dra", "dras"),
         *("profa", "profas", "sta", "sto", "dña"),
