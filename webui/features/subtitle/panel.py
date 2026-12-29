@@ -250,10 +250,16 @@ def render_subtitle_settings(panel, params, *, tr, font_dir):
                 _set_runtime_config("ui", "text_fore_color", params.text_fore_color)
 
             with font_cols[1]:
-                saved_font_size = config.ui.get(
-                    "font_size", DEFAULT_SUBTITLE_SETTINGS["font_size"]
+                st.session_state.setdefault(
+                    "font_size_slider",
+                    _saved_ui_number(
+                        "font_size",
+                        DEFAULT_SUBTITLE_SETTINGS["font_size"],
+                        30,
+                        100,
+                        int,
+                    ),
                 )
-                st.session_state.setdefault("font_size_slider", saved_font_size)
                 params.font_size = st.slider(
                     tr("Font Size"),
                     30,
