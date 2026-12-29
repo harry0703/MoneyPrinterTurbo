@@ -2,6 +2,7 @@
 
 import math
 import re
+import unicodedata
 
 import streamlit as st
 
@@ -41,6 +42,8 @@ def estimate_voiceover_duration_range(
     if not normalized_text:
         return None
 
+    # Compose Hangul jamo so each syllable counts once in the range below.
+    normalized_text = unicodedata.normalize("NFC", normalized_text)
     script_chars = re.findall(
         r"[\u3400-\u4dbf\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]",
         normalized_text,
