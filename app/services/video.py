@@ -626,6 +626,13 @@ def _run_concat_with_heartbeat(command: list[str], output_file: str):
         stop_event.set()
 
 
+def _concat_frame_limit(max_duration: float | None) -> int | float:
+    if max_duration is not None and max_duration > 0:
+        # Count frames starting before the same millisecond cutoff passed to FFmpeg's -t.
+        return math.ceil(Fraction(f"{max_duration:.3f}") * fps)
+    return math.inf
+
+
 def _concat_clips_by_stream_copy(
     clip_files: List[str],
     output_file: str,
@@ -666,10 +673,7 @@ def _concat_clips_by_stream_copy(
                 raise ValueError(f"stream parameters differ: {os.path.basename(path)}")
             return stream.frames
 
-    remaining = math.inf
-    if max_duration is not None and max_duration > 0:
-        # The number of frames that "-t" keeps when the clips are re-encoded.
-        remaining = math.ceil(round(max_duration, 3) * fps - 1e-6)
+    remaining = _concat_frame_limit(max_duration)
     parts = []
     frame_total = 0
     temp_files = []
@@ -1524,12 +1528,12 @@ def combine_videos(
         )
         if used_video_paths is not None:
             # Exclude safety-margin clips that FFmpeg trims entirely from the output.
-            elapsed = 0.0
+            remaining = _concat_frame_limit(audio_duration)
             for clip in processed_clips:
-                if elapsed >= audio_duration:
+                if remaining <= 0:
                     break
                 used_video_paths.append(clip.source_file_path)
-                elapsed += clip.duration
+                remaining -= round(clip.duration * fps)
     finally:
         # FFmpeg failures and timeouts must not strand one encoded MP4 per clip.
         # Repeated clips share a path; delete_files already deduplicates them.
