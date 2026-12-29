@@ -1624,6 +1624,12 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
             if units and (
                 unicodedata.category(char).startswith("M")
                 or units[-1][-1] in linkers
+                # Hangul vowels and final consonants can complete a syllable.
+                # Use NFC only to test the boundary, keeping the original letters.
+                or (
+                    "\u1161" <= char <= "\u11c2"
+                    and len(unicodedata.normalize("NFC", units[-1] + char)) == 1
+                )
             ):
                 units[-1] += char
             else:

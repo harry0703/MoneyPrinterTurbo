@@ -71,6 +71,20 @@ def test_decomposed_letters_are_drawn_as_syllables():
     )
 
 
+@no_character_is_skipped
+def test_wrapping_preserves_decomposed_korean_syllables():
+    text = unicodedata.normalize("NFD", "한국과학기술정보연구원\n인천국제공항공사입니다")
+    wrapped, _ = vd.wrap_text(text, 972, font=DEFAULT_FONT, fontsize=100)
+    assert wrapped == unicodedata.normalize("NFD", "한국과학기술정보연구\n원\n인천국제공항공사입니\n다")
+
+
+def test_closing_mark_moves_with_the_whole_korean_syllable():
+    # The final syllable 국 can also be written as 구 plus a trailing consonant.
+    width = subtitle_shaping.text_width("대한민국", KOREAN_FONT, 60)
+    wrapped, _ = vd.wrap_text("대한민구\u11a8”", width, font=DEFAULT_FONT, fontsize=60)
+    assert wrapped == "대한민\n구\u11a8”"
+
+
 def test_unreadable_font_falls_back(tmp_path):
     unreadable = tmp_path / "unreadable.ttf"
     unreadable.write_bytes(b"not a font")
