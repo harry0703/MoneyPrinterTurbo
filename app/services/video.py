@@ -2270,6 +2270,7 @@ def generate_video(
         if bgm_file:
             try:
                 bgm_source_file = bgm_file
+                decoded_duration = 0.0
                 bgm_effects = [afx.MultiplyVolume(params.bgm_volume)]
                 # 服务内解析的随机/自定义音乐可能比成片短，需要循环铺满；任务层
                 # 通过 override 传入的文件表示提供商已经完成时长适配。这里依据
@@ -2285,8 +2286,11 @@ def generate_video(
                             ignore_cleanup_errors=True,
                         )
                     )
+                    decoded_duration = voice.get_decoded_audio_duration(bgm_file)
                     bgm_source_file = voice.ensure_stored_duration(
-                        bgm_file, os.path.join(bgm_temp_dir, "bgm.wav")
+                        bgm_file,
+                        os.path.join(bgm_temp_dir, "bgm.wav"),
+                        decoded_duration=decoded_duration,
                     )
                     bgm_effects.append(afx.AudioLoop(duration=video_clip.duration))
                 # Fade the complete playback timeline, not each source loop.
@@ -2294,6 +2298,10 @@ def generate_video(
                 bgm_source_clip = clip_stack.enter_context(
                     AudioFileClip(bgm_source_file)
                 )
+                # A valid MP3 header can include encoder padding. Repeating
+                # that duration leaves a silent gap after every decoded pass.
+                if 0 < decoded_duration < bgm_source_clip.duration:
+                    bgm_source_clip = bgm_source_clip.with_duration(decoded_duration)
                 bgm_clip = bgm_source_clip.with_effects(bgm_effects)
                 audio_clip = CompositeAudioClip([audio_clip, bgm_clip])
             except Exception:
