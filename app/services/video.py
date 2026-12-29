@@ -1644,9 +1644,23 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         units = []
         previous = " "
         in_word = False
-        for unit in attached_text_units(line):
+        characters = attached_text_units(line)
+        for index, unit in enumerate(characters):
             closes = unit[0] in line_start_punctuation
-            is_word = not unit.isspace() and not is_wide(unit)
+            # Fullwidth letters and digits form words too. A fullwidth comma
+            # or colon joins digits in ２７，７４０ or １０：３０, but not phrases.
+            numeric_separator = (
+                unit in "，．："
+                and previous[0].isdecimal()
+                and index + 1 < len(characters)
+                and characters[index + 1][0].isdecimal()
+            )
+            is_word = not unit.isspace() and (
+                not is_wide(unit)
+                or (unit[0].isalnum() and unicodedata.east_asian_width(unit[0]) == "F")
+                or numeric_separator
+                or unit == "％"
+            )
             if (
                 not unit.isspace()
                 and not previous.isspace()
