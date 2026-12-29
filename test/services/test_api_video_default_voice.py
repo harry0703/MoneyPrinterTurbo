@@ -52,7 +52,7 @@ def test_video_request_without_voice_uses_the_audio_and_subtitle_voice(client):
 
 
 @pytest.mark.parametrize("confirmed, status", [(False, 400), (True, 200)])
-@pytest.mark.parametrize("source", ["hiapi", "hotapi"])
+@pytest.mark.parametrize("source", ["hiapi", "hotapi", "apimodels"])
 def test_video_requires_explicit_charge_confirmation(client, confirmed, status, source):
     with (
         patch.object(video_controller.sm.state, "update_task"),

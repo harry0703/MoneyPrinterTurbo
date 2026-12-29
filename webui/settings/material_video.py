@@ -7,6 +7,7 @@ import streamlit as st
 from app.config import config
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
+    apimodels_video,
     clipcloud,
     infistar_video,
     jalapeno_video,
@@ -647,6 +648,23 @@ def _render_modelflare_provider_settings(*, tr):
         _set_runtime_config("app", config_key, value.strip())
 
 
+def _render_apimodels_provider_settings(*, tr):
+    snapshot = config.snapshot_config_with_pending(config.app)
+    for suffix, label, options in (
+        ("api_key", "APIMODELS Video API Key", {"type": "password"}),
+        ("base_url", "APIMODELS Video Base URL", {"placeholder": apimodels_video.DEFAULT_BASE_URL}),
+    ):
+        config_key = f"apimodels_video_{suffix}"
+        widget_key = f"{config_key}_input"
+        value = st.text_input(
+            material_credential_label(label, tr=tr) if suffix == "api_key" else tr(label),
+            value=str(snapshot.get(config_key) or ""), key=widget_key,
+            on_change=save_setting_from_widget, args=("app", config_key, widget_key, str.strip),
+            **options,
+        )
+        _set_runtime_config("app", config_key, value.strip())
+
+
 def _render_clipcloud_provider_settings(app_settings, *, tr):
     api_key = st.text_input(
         material_credential_label("ClipCloud API Key", tr=tr),
@@ -796,6 +814,8 @@ def render_material_provider_settings(provider, *, tr):
         _render_studiorouter_provider_settings(app_settings, tr=tr)
     elif provider == "beatapi":
         _render_video_key(app_settings, "beatapi_video_api_key", "BeatAPI Video API Key", tr=tr)
+    elif provider == "apimodels":
+        _render_apimodels_provider_settings(tr=tr)
     elif provider == "wavespeed":
         render_wavespeed_settings(tr=tr)
     elif provider == "useapi":

@@ -333,6 +333,15 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "apimodels"
+            and not body.confirm_apimodels_charge
+        ):
+            raise ValueError(
+                "confirm_apimodels_charge must be true with video_source=apimodels"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)

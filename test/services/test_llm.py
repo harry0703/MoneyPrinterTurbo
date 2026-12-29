@@ -954,6 +954,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(voight.requires_api_key)
         self.assertEqual(voight.api_key_url, "https://dashboard.voight.xyz/keys")
         self.assertEqual(voight.model_docs_url, "https://voight.xyz/models")
+        apimodels = get_llm_provider("apimodels")
+        self.assertEqual(apimodels.default_model, "deepseek-v4-flash")
+        self.assertEqual(apimodels.default_base_url, "https://api.apimodels.app/v1")
+        self.assertEqual(apimodels.adapter, "openai_compatible")
+        self.assertTrue(apimodels.requires_api_key)
+        self.assertEqual(apimodels.api_key_url, "https://apimodels.app/console/api-keys")
+        self.assertEqual(apimodels.model_docs_url, "https://apimodels.app/docs/llm")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1063,6 +1070,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "xindu",
                 "ainestra",
                 "voight",
+                "apimodels",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
