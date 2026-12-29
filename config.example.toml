@@ -938,6 +938,13 @@ scrokroad_api_key = ""
 scrokroad_base_url = ""
 scrokroad_model_name = ""
 
+# HopBase, an OpenAI-compatible gateway for text generation.
+# API key: https://hop-base.com
+# Model list and pricing: https://api.hop-base.com/api/v1/models/pricing
+hopbase_api_key = ""
+hopbase_base_url = ""
+hopbase_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
