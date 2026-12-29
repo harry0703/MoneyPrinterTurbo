@@ -295,6 +295,26 @@ def str_contains_punctuation(word):
     return False
 
 
+# Abbreviations in the scripts of India, Bangladesh, Nepal and Sri Lanka: spelled letters, as in
+# "बी.जे.पी. ने", "एम.ए. पास", "৫ কি.মি. দূরে" and "எம்.ஜி.ஆர்.", and titles before a name, as in
+# "डॉ. शर्मा", "श्री. पाटील" and "মো. রহিম". Units are also written "5 कि.मी दूर". Python counts
+# the vowel signs as neither letters nor word characters, so the rules for letters below do not
+# see them. The languages end a sentence with a verb, so a dot after such an abbreviation ends
+# one only when no letter or digit follows.
+_INDIC_VIRAMAS = "\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d\u0dca"
+_INDIC_MARK = r"(?:(?=[\u0900-\u0dff\u200c\u200d])(?![\u0964\u0965\u0970])\W)"
+_INDIC_LETTER = (
+    rf"(?:(?<![{_INDIC_VIRAMAS}\u200d])(?=[\u0900-\u0dff])[^\W\d_])"
+    rf"(?:{_INDIC_MARK}|(?<=[{_INDIC_VIRAMAS}\u200d])(?=[\u0900-\u0dff])[^\W\d_])*"
+)
+_INDIC_ABBREVIATION = re.compile(
+    rf"(?<![\w.\u0900-\u0963\u0971-\u0dff\u200d])"
+    rf"(?:(?:{_INDIC_LETTER}){{1,3}}\.){{2,}}"
+    r"|(?<![\w.\u0900-\u0963\u0971-\u0dff\u200d])"
+    r"(?:(?:डॉ|डा|प्रो|प्रा|पं|मो|श्री|ডা|ড|মো|মোসা)\.(?=[ \t\u00a0\u202f]*[^\W\d_])"
+    r"|(?:(?:कि|से|मि)\.(?=मी|ग्रा|ली)|(?:কি|সে|মি)\.(?=মি|গ্রা|লি)))"
+)
+_INDIC_TEXT_AFTER_DOT = re.compile(r"[ \t\u00a0\u202f]*(?=[\u0900-\u0dff\d])\w")
 # Thai and Lao letters, vowel signs and tone marks. The repetition marks ๆ and ໆ
 # and the abbreviation marks ฯ and ຯ are left out: a space next to them is inside
 # a sentence, as in "เด็ก ๆ ชอบ" and "กรุงเทพฯ เป็น".
@@ -397,6 +417,17 @@ _BOTH_WAYS_QUOTE_MARKS = "«»“‘"
 _TRACKED_QUOTE_MARKS = frozenset(_QUOTE_OPENERS) | frozenset(_QUOTE_OPENERS.values())
 _SPACES_BEFORE_GUILLEMET = " \u00a0\u202f"
 _SINGLE_CHARACTER_PUNCTUATIONS = frozenset(p for p in const.PUNCTUATIONS if len(p) == 1)
+
+
+def _find_indic_dots(s):
+    """Return the positions of the dots in "बी.जे.पी." and "डॉ. शर्मा" that end no sentence."""
+    return {
+        index
+        for match in _INDIC_ABBREVIATION.finditer(s)
+        for index in range(*match.span())
+        if s[index] == "."
+        and (index < match.end() - 1 or _INDIC_TEXT_AFTER_DOT.match(s, index + 1))
+    }
 
 
 def _find_initial_dots(s):
@@ -504,6 +535,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     # stop split into several lines. A line break ends them.
     open_quotes = {}
     list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
+    indic_dots = _find_indic_dots(s)
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
     russian_dots = _find_russian_dots(s)
@@ -565,6 +597,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in list_number_marks:
             # "1. Drink water" stays in one line: a line break there showed "1" alone as a
             # subtitle for a fraction of a second.
+            txt += char
+            continue
+
+        if i in indic_dots:
+            # "बी.जे.पी. ने" and "डॉ. शर्मा" stay in one line: a line break at each dot showed "बी",
+            # "जे", "पी" and "डॉ" alone as subtitles for a fraction of a second.
             txt += char
             continue
 
