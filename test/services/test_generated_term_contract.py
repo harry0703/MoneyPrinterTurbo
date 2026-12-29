@@ -6,6 +6,25 @@ from app.utils import utils
 
 
 @pytest.mark.parametrize("ordered", [False, True])
+def test_stock_prompt_allows_visual_queries_without_repeating_the_subject(monkeypatch, ordered):
+    generate = Mock(return_value='["university campus", "student interview"]')
+    monkeypatch.setattr(llm, "_generate_response", generate)
+
+    terms = llm.generate_terms(
+        "PhD applications",
+        "Visit the campus. Attend an interview.",
+        amount=2,
+        match_script_order=ordered,
+    )
+
+    prompt = generate.call_args.args[0]
+    assert "PhD applications" in prompt
+    assert "always add the main subject" not in prompt
+    assert "visible person" in prompt
+    assert terms == ["university campus", "student interview"]
+
+
+@pytest.mark.parametrize("ordered", [False, True])
 def test_generated_terms_are_trimmed_and_bounded_before_material_search(monkeypatch, ordered):
     generate = Mock(return_value='[" ", " forest ", "", "city", "unrequested extra"]')
     monkeypatch.setattr(llm, "_generate_response", generate)
