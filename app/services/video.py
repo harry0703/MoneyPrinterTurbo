@@ -2241,6 +2241,10 @@ def generate_video(
             video_clip = video_effects.OpaqueCompositeVideoClip(
                 [video_clip, *text_clips]
             )
+            # MoviePy uses the latest end across layers. A late cue must not append
+            # black frames or extend the music loop beyond the footage.
+            if video_clip.duration > source_video_clip.duration:
+                video_clip = video_clip.with_duration(source_video_clip.duration)
             clip_stack.callback(video_clip.close)
 
         bgm_enabled = bgm_service.should_use_bgm(
