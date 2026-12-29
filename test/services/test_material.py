@@ -1510,6 +1510,22 @@ class TestMaterialTlsVerification(unittest.TestCase):
             ["harbor-1", "harbor-2", "harbor-3"],
         )
 
+    def test_script_order_finishes_a_partial_round_before_repeating_a_keyword(self):
+        # Two clips would cover the narration, but the second topic and both
+        # of its replacements fail. Try the third topic before repeating the first.
+        for concurrency in (1, 4):
+            with self.subTest(concurrency=concurrency):
+                result, attempted = self._download_in_script_order(
+                    {"harbor-1", "harbor-2", "harbor-3"},
+                    concurrency=concurrency,
+                    audio_duration=11,
+                )
+                self.assertEqual(result, ["sunrise-1", "market-1"])
+                self.assertCountEqual(
+                    attempted,
+                    ["sunrise-1", "harbor-1", "harbor-2", "harbor-3", "market-1"],
+                )
+
     def test_script_order_does_not_skip_unattempted_candidates(self):
         """
         回归：脚本顺序模式下，本轮未被选中的候选不能推进下标。

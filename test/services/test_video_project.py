@@ -427,6 +427,31 @@ def test_assembly_in_project_path_with_hash(native):
     assert _pixel(output, 0.9)[2] > 200
 
 
+@pytest.mark.parametrize("operation", ["move", "copy"])
+def test_project_reports_its_own_outputs_after_relocation(native, capsys, operation):
+    project, request, revision, root = native
+    project.render()
+    # The last successful export belongs to an earlier revision.
+    project.create_revision(request, relative_to=root)
+    destination = root / "relocated project"
+    if operation == "copy":
+        shutil.copytree(project.directory, destination)
+    else:
+        project.directory.rename(destination)
+
+    relocated = VideoProject(destination)
+    args = ["--project", str(destination), "status", "--revision", revision["revision_id"]]
+    assert main(args) == 0
+    status = json.loads(capsys.readouterr().out)
+    assert len(status["scene_clips"]) == 2
+    for output in [status["export"], *status["scene_clips"]]:
+        path = Path(output["path"])
+        assert path.is_relative_to(relocated.directory / "artifacts")
+        assert video_project._digest(path) == output["sha256"]
+    latest = relocated.metadata()["last_successful_export"]
+    assert latest["path"] == status["export"]["path"]
+
+
 def test_cli_presets_compare_and_path_validation(native, capsys):
     project, request, before, root = native
     manifest = root / "input.json"

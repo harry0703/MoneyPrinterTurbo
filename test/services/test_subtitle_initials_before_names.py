@@ -23,6 +23,11 @@ from app.utils import utils
             "А. С. Пушкин написал этот роман. Его читают до сих пор.",
             ["А. С. Пушкин написал этот роман", "Его читают до сих пор"],
         ),
+        # Initials without a space between them, at the start of a sentence.
+        (
+            "J.K. Rowling wrote it. C.S. Lewis did not. J.R.R. Tolkien read it.",
+            ["J.K. Rowling wrote it", "C.S. Lewis did not", "J.R.R. Tolkien read it"],
+        ),
         # One initial at the start of a line, also as the letter of a quiz answer.
         (
             "J. Robert Oppenheimer led it. It took years.",
@@ -44,6 +49,10 @@ def test_script_split_keeps_initials_with_the_name_after_them(script, lines):
         ("Eat fruit with vitamin C. It helps.", ["Eat fruit with vitamin C", "It helps"]),
         ("a. first\nB. second", ["a", "first", "B", "second"]),
         ("She moved to the U.S. He stayed.", ["She moved to the U.S", "He stayed"]),
+        ("U.S. He stayed.", ["U.S", "He stayed"]),
+        ("Where? U.S.A. She left. L.A. We stayed.", ["Where", "U.S.A", "She left", "L.A", "We stayed"]),
+        ("A.M. or P.M.? P.M. We open late.", ["A.M. or P.M", "P.M", "We open late"]),
+        ("R.S.V.P. We need a number.", ["R.S.V.P", "We need a number"]),
         # Initials need a name after them, on the same line.
         ("Pick a. b. or c.", ["Pick a", "b", "or c"]),
         ("Written by J. K.\nRead by Anna.", ["Written by J", "K", "Read by Anna"]),
