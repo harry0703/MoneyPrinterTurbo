@@ -121,17 +121,23 @@ class TestSubtitleBackgroundSettings(unittest.TestCase):
 
     def test_full_caption_line_keeps_its_sides(self):
         """The outline and the swashes at the ends of a full line are drawn whole."""
-        for text, style in (
-            ("W" * 15, {"stroke_width": 10}),
-            ("just beyond the far river", {"font_name": "Charm-Regular.ttf", "font_size": 102}),
+        for text, font_name, stroke_width in (
+            ("W" * 15, "MicrosoftYaHeiBold.ttc", 10),
+            ("just beyond the far river", "Charm-Regular.ttf", 0),
         ):
             with self.subTest(text=text):
-                font = ImageFont.truetype(
-                    str(Path(utils.font_dir()) / style.get("font_name", "MicrosoftYaHeiBold.ttc")),
-                    style.get("font_size", 60),
-                )
-                left, _, right, _ = font.getbbox(text, stroke_width=style.get("stroke_width", 0))
-                columns = np.where(_caption_ink(text, **style))[1]
+                font_path = str(Path(utils.font_dir()) / font_name)
+                # Text widths depend on the layout engine that Pillow finds, so take
+                # the largest size that still fits one line (90% of 1080) here.
+                for font_size in range(120, 0, -1):
+                    font = ImageFont.truetype(font_path, font_size)
+                    left, _, right, _ = font.getbbox(text)
+                    if right - left <= 972:
+                        break
+                left, _, right, _ = font.getbbox(text, stroke_width=stroke_width)
+                columns = np.where(_caption_ink(
+                    text, font_name=font_name, font_size=font_size, stroke_width=stroke_width,
+                ))[1]
                 self.assertGreaterEqual(columns.max() - columns.min() + 1, right - left - 2)
 
     def test_visible_text_position_centers_actual_mask_bounds(self):
