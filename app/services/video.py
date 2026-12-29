@@ -2353,6 +2353,18 @@ def is_image_render_intermediate(filename: str) -> bool:
     ) is not None
 
 
+def _image_on_black(clip) -> Image.Image:
+    # The clip is shown on black. Scaling the colors and the mask separately
+    # would mix the colors stored under transparent pixels into the edges.
+    image = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
+    if clip.mask is None:
+        return image
+    mask = Image.fromarray((clip.mask.get_frame(0) * 255).astype("uint8"))
+    opaque = Image.new("RGB", image.size)
+    opaque.paste(image, mask=mask)
+    return opaque
+
+
 def _smooth_zoom_clip(clip, zoom_amount: float):
     """
     以亚像素精度生成缓慢放大的片段，画布尺寸保持不变。
@@ -2364,18 +2376,14 @@ def _smooth_zoom_clip(clip, zoom_amount: float):
 
     这里固定输出尺寸，每帧以图片中心为原点做仿射变换（BICUBIC 插值），
     缩放比例随时间连续变化。构图与旧实现一致：从原图开始，以中心为基准
-    放大并裁掉超出画布的部分。带透明通道的图片同样处理遮罩。
+    放大并裁掉超出画布的部分。带透明通道的图片先合成到黑色画布上。
     """
-    base = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
+    base = _image_on_black(clip)
     width, height = base.size
     center_x, center_y = width / 2.0, height / 2.0
     duration = clip.duration or 1.0
-    mask_base = None
-    if clip.mask is not None:
-        mask_frame = np.asarray(clip.mask.get_frame(0)) * 255
-        mask_base = Image.fromarray(mask_frame.clip(0, 255).astype("uint8"))
 
-    def warp(image, t, resample):
+    def draw(t):
         progress = min(max(t, 0.0), duration) / duration
         scale = 1.0 + zoom_amount * progress
         # 输出像素 (x, y) 取自原图 (cx + (x - cx) / s, cy + (y - cy) / s)。
@@ -2383,21 +2391,12 @@ def _smooth_zoom_clip(clip, zoom_amount: float):
             1 / scale, 0, center_x - center_x / scale,
             0, 1 / scale, center_y - center_y / scale,
         )
-        return image.transform(
-            (width, height), Image.AFFINE, coefficients, resample=resample
+        frame = base.transform(
+            (width, height), Image.Transform.AFFINE, coefficients, resample=Image.Resampling.BICUBIC
         )
+        return np.asarray(frame)
 
-    zoomed = VideoClip(
-        lambda t: np.asarray(warp(base, t, Image.BICUBIC)), duration=clip.duration
-    )
-    if mask_base is not None:
-        mask = VideoClip(
-            lambda t: np.asarray(warp(mask_base, t, Image.BILINEAR)) / 255.0,
-            is_mask=True,
-            duration=clip.duration,
-        )
-        zoomed = zoomed.with_mask(mask)
-    return zoomed.with_position("center")
+    return VideoClip(draw, duration=clip.duration).with_position("center")
 
 
 def _image_size_in_video(
@@ -2431,14 +2430,7 @@ def _image_clip_at_size(clip, size: tuple[int, int], zoom_amount: float):
     and would alias when it scales down. The box of resize() may start and end between
     two pixels, so the zoom is as smooth as there.
     """
-    image = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
-    if clip.mask is not None:
-        # The clip is shown on black. Scaling the colors and the mask separately would
-        # mix the colors stored under transparent pixels into the edges.
-        mask = Image.fromarray((clip.mask.get_frame(0) * 255).astype("uint8"))
-        opaque = Image.new("RGB", image.size)
-        opaque.paste(image, mask=mask)
-        image = opaque
+    image = _image_on_black(clip)
     width, height = image.size
     shown_width = min(width, height * size[0] / size[1])
     shown_height = min(height, width * size[1] / size[0])
