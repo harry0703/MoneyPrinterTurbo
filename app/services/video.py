@@ -1871,6 +1871,10 @@ def subtitle_colors_are_indistinguishable(params: VideoParams) -> bool:
     return bool(text_color and text_color == background_color)
 
 
+# 项目自带的 Be Vietnam Pro 包含越南语和其他欧洲语言的拉丁字母，安装包里也有。
+_LATIN_FALLBACK_FONT_NAME = "BeVietnamPro-Bold.ttf"
+
+
 @lru_cache(maxsize=64)
 def _subtitle_font_supports_sample(font_path: str, sample: str) -> bool:
     """检查字体是否包含样本文字需要的字形，并缓存重复检查结果。"""
@@ -1914,6 +1918,34 @@ def subtitle_font_supports_text(font_path: str, text: str) -> bool:
         # 判断实际用来绘制的字体能否画出全部字母和数字。
         return subtitle_shaping.supports_text(font_path, sample)
     return _subtitle_font_supports_sample(font_path, sample)
+
+
+def _video_subtitle_font(font_path: str, subtitles) -> str:
+    """为整条视频的字幕确定字体：所选字体缺字而自带越南语字体能画全时改用后者。
+
+    默认的黑体和雅黑缺少部分越南语、罗马尼亚语字母，会画成方框。阿拉伯文等文字由
+    subtitle_shaping 另行处理，不参与判断；自带字体也画不全（如夹有中文）时不换。
+    """
+    letters = "".join(
+        dict.fromkeys(
+            char
+            for char in unicodedata.normalize("NFC", "".join(subtitles))
+            if unicodedata.category(char)[0] in {"L", "N"}
+            and not subtitle_shaping.needs_shaping(char)
+        )
+    )
+    if not letters or _subtitle_font_supports_sample(font_path, letters):
+        return font_path
+    fallback = os.path.join(utils.font_dir(), _LATIN_FALLBACK_FONT_NAME)
+    if not os.path.isfile(fallback) or not _subtitle_font_supports_sample(
+        fallback, letters
+    ):
+        return font_path
+    logger.warning(
+        f"subtitle font has no glyphs for some letters, using "
+        f"{_LATIN_FALLBACK_FONT_NAME}: {font_path}"
+    )
+    return fallback
 
 
 def generate_video(
@@ -2219,6 +2251,9 @@ def generate_video(
 
         if params.subtitle_enabled and subtitle_path and os.path.exists(subtitle_path):
             subtitles = moviepy_subtitles(subtitle_path)
+            font_path = _video_subtitle_font(
+                font_path, (text for _, text in subtitles)
+            )
             shaped_font = subtitle_shaping.video_font(
                 font_path, (text for _, text in subtitles)
             )
