@@ -424,25 +424,27 @@ def render_video_settings(
             _set_runtime_config(
                 "ui", "video_clip_duration", params.video_clip_duration
             )
-            clip_speed_key = localized_widget_key("video_clip_speed_slider")
-            # session_state 可能来自旧任务、API 参数或旧版页面状态。控件创建前
-            # 统一归一化，既保留合法选择，也确保 slider 始终收到 0.5～2.0
-            # 范围内的有限浮点数。
-            st.session_state[clip_speed_key] = utils.normalize_clip_speed(
-                st.session_state.get(
-                    clip_speed_key,
-                    _saved_ui_number("video_clip_speed", 1.0, 0.5, 2.0),
-                )
+            # 通过 value 传入当前速度，而不是写入 session_state：写入会让浏览器在每次
+            # rerun 时重设 slider，覆盖用户恰好在此刻选择的速度。恢复任务时换用新的
+            # key，slider 会以恢复后的速度重新创建。
+            clip_speed_key = localized_widget_key(
+                "video_clip_speed_slider", st.session_state.get("clip_speed_restores")
             )
             params.video_clip_speed = st.slider(
                 tr("Clip Speed"),
                 min_value=0.5,
                 max_value=2.0,
+                value=utils.normalize_clip_speed(
+                    st.session_state.get(clip_speed_key)
+                    or st.session_state.get("clip_speed")
+                    or _saved_ui_number("video_clip_speed", 1.0, 0.5, 2.0)
+                ),
                 step=0.05,
                 format="%.2fx",
                 key=clip_speed_key,
                 help=tr("Clip Speed Help"),
             )
+            st.session_state["clip_speed"] = params.video_clip_speed
             _set_runtime_config("ui", "video_clip_speed", params.video_clip_speed)
             video_count_options = [1, 2, 3, 4, 5]
             params.video_count = stable_selectbox(
