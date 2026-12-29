@@ -922,6 +922,14 @@ voight_api_key = ""
 voight_base_url = ""
 voight_model_name = ""
 
+# TopxAI text models via Chat Completions. Leave the URL and model blank for
+# https://api.topxai.xyz/v1 and topx-pip. Other models: topx-arc, topx-orb, topx-cub.
+# API key: https://api.topxai.xyz/keys
+# Models and prices: https://api.topxai.xyz/pricing
+topxai_api_key = ""
+topxai_base_url = ""
+topxai_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

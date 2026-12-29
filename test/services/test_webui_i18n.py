@@ -230,6 +230,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.xindu",
         "llm_provider_label.ainestra",
         "llm_provider_label.voight",
+        "llm_provider_label.topxai",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",

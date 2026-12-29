@@ -954,6 +954,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(voight.requires_api_key)
         self.assertEqual(voight.api_key_url, "https://dashboard.voight.xyz/keys")
         self.assertEqual(voight.model_docs_url, "https://voight.xyz/models")
+        topxai = get_llm_provider("topxai")
+        self.assertEqual(topxai.default_model, "topx-pip")
+        self.assertEqual(topxai.default_base_url, "https://api.topxai.xyz/v1")
+        self.assertEqual(topxai.adapter, "openai_compatible")
+        self.assertTrue(topxai.requires_api_key)
+        self.assertEqual(topxai.api_key_url, "https://api.topxai.xyz/keys")
+        self.assertEqual(topxai.model_docs_url, "https://api.topxai.xyz/pricing")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1063,6 +1070,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "xindu",
                 "ainestra",
                 "voight",
+                "topxai",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
