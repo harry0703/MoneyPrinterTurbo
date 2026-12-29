@@ -460,7 +460,7 @@
     "llm_provider_label.voight": "Voight",
     "llm_provider_tips.voight": "##### Voight 配置说明\n- **API Key**: 登录后在 [Voight 控制台]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 或通过 `GET /v1/models` 查看其它模型 ID，例如 `qwen/qwen4-35b-a3b`、`z-ai/glm-5.4`\n\nVoight 是预付费、兼容 OpenAI 接口的 API，提供开源和商业模型。接口说明见 [Voight 文档](https://docs.voight.xyz/gateway/quickstart)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "llm_provider_label.flatkey": "Flatkey",
-    "llm_provider_tips.flatkey": "##### Flatkey 配置说明\n- **API Key**: [注册或登录]({api_key_url}) 后创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 或通过 `GET /v1/models` 查看其它模型 ID，例如 `glm-5.4`、`kimi-k3`、`qwen4-max`\n\nFlatkey 是预付费、兼容 OpenAI 接口的 API，一个 Key 可调用 DeepSeek、GLM、Kimi、Qwen、MiniMax 和 Gemini 模型。接口说明见 [Flatkey 文档](https://docs.flatkey.ai/quickstart)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
+    "llm_provider_tips.flatkey": "##### Flatkey 配置说明\n- **API Key**: [注册或登录]({api_key_url}) 后创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 或通过 `GET /v1/models` 查看其它模型 ID，例如 `glm-5.4`、`kimi-k3`、`qwen4-max`\n\nFlatkey 是预付费的 AI 基础设施平台，一个 Key 即可调用图像（Nano Banana 3、GPT Image）、视频（Seedance、Kling、Wan）和文本模型。MoneyPrinterTurbo 通过兼容 OpenAI 的接口使用其中的文本模型。接口说明见 [Flatkey 文档](https://docs.flatkey.ai/quickstart)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",
