@@ -169,6 +169,7 @@ MATERIAL_VALUES = {
     "loopling": {"loopling_api_key": "synthetic-key"},
     "beatapi": {"beatapi_video_api_key": "synthetic-key"},
     "studiorouter": {"studiorouter_api_key": "synthetic-key"},
+    "genmagic": {"genmagic_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},

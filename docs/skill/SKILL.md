@@ -125,6 +125,7 @@ MPT_IMAGINEART_API_KEY
 MPT_LOOPLING_API_KEY
 MPT_STUDIOROUTER_API_KEY
 MPT_BEATAPI_VIDEO_API_KEY
+MPT_GENMAGIC_API_KEY
 ```
 
 When `SEEDANCE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
@@ -224,6 +225,11 @@ When `IMAGINEART_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
 ImagineArt clip creates a paid generation. Use `--confirm-imagineart-charge`
 after the user confirms. The key falls back to `IMAGINE_API_KEY`.
 [ImagineArt docs](https://platform.imagine.art/docs)
+When `GENMAGIC_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
+generated GenMagic clip is billed when it completes (a failed job is not billed),
+at the price of the chosen model, clip length and resolution. Only after the user
+explicitly confirms, rerun with `--confirm-genmagic-charge`; never add this flag
+silently.
 
 When `LOOPLING_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
 loopling clip is billed. Use `--confirm-loopling-charge` after the user
