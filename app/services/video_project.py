@@ -13,7 +13,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import subprocess
@@ -261,8 +261,21 @@ class VideoProject:
         with path.open(encoding="utf-8") as source:
             return json.load(source)
 
+    def _localize_output_path(self, output: dict | None) -> None:
+        if output is None:
+            return
+        # A copied project must use its own artifacts even if the original
+        # still exists. Keep the recorded fingerprint directory and filename.
+        # PureWindowsPath accepts both Windows and POSIX separators.
+        saved = PureWindowsPath(output["path"])
+        output["path"] = str(
+            self.directory / "artifacts" / saved.parent.name / saved.name
+        )
+
     def metadata(self) -> dict:
-        return self._read(self.directory / "project.json")
+        metadata = self._read(self.directory / "project.json")
+        self._localize_output_path(metadata.get("last_successful_export"))
+        return metadata
 
     def _revision_path(self, revision: str) -> Path:
         return self.directory / "revisions" / _identifier(revision)
@@ -492,7 +505,11 @@ class VideoProject:
 
     def status(self, revision: str | None = None) -> dict:
         revision = revision or self.metadata()["current_revision"]
-        return self._read(self._revision_path(revision) / "status.json")
+        status = self._read(self._revision_path(revision) / "status.json")
+        self._localize_output_path(status.get("export"))
+        for clip in status.get("scene_clips", []):
+            self._localize_output_path(clip)
+        return status
 
     def cancel(self, revision: str | None = None) -> None:
         with _lock(self.lock_path):

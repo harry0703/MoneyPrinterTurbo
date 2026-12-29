@@ -231,6 +231,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.ainestra",
         "llm_provider_label.voight",
         "llm_provider_label.flatkey",
+        "llm_provider_label.scrokroad",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",

@@ -312,10 +312,12 @@ _ABBREVIATION_SPACE = re.compile(r"[ \t\u00a0\u202f]+")
 # "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
 # The second row has ranks and offices, as in "Gen. Patton" and "Sen. Warren".
 # The third row is Portuguese and Spanish, as in "a Dra. Ana", "la Srta. López" and "Sto. Antônio".
+# The fourth row is Italian, as in "il Sig. Rossi", "il Dott. Bianchi" and "l'Avv. Greco".
 _TITLE_BEFORE_NAME = re.compile(
     r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt"
     r"|Gen|Lt|Col|Maj|Capt|Sgt|Adm|Sen|Gov|Rep|Rev"
-    r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña)$"
+    r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña"
+    r"|Doç|Uzm|Sn|Sig|Sigg|Dott|Avv|Ing)$"
 )
 # "Sr." is a title before a name in Portuguese and Spanish, as in "O Sr. Silva" and "El Sr.
 # García", but in English it stands after one and can end a sentence: "He met Ken Griffey Sr. He
@@ -351,16 +353,23 @@ _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
 _ABBREVIATION_SUFFIX = re.compile(r"[-‐‑–'’](?=\w)")
 # Abbreviations that stand before a number, as in "the No. 1 seller", "Fig. 3",
 # "Vol. 2", "p. 10", "approx. 50" and the date "Jan. 5, 2026". They only count before a
-# digit, and apart from "p.", "pp." and "approx." only capitalised, so a sentence can still end
-# with "He said no. 5 people had already left." or "It happened in Jan. Snow fell."
+# digit. Only "p.", "pp." and "approx." can start with a lowercase Latin letter,
+# so "He said no. 5 people had already left." still splits after "no".
 _ABBREVIATION_BEFORE_NUMBER = re.compile(
-    r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
+    r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Rs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
+    # Exclude Devanagari marks that \w misses, like the vowel sign before रु in बेंगलुरु.
+    r"|(?<![\w\u0900-\u097f])रु$"
 )
 # Two or more initials before a name, as in "J. K. Rowling" and "George R. R. Martin". One
 # initial counts only at the start of a line, as in "J. Robert Oppenheimer": elsewhere a letter
-# can end a sentence, as in "This is plan B. We go now."
+# can end a sentence, as in "This is plan B. We go now." Initials without a space between them, as
+# in "J.K. Rowling", count at the start of a sentence: elsewhere "the U.S. He stayed" looks the same.
+# There "U.S. He stayed." can still be two sentences, so common abbreviations are left out.
 _INITIALS_BEFORE_NAME = re.compile(
-    r"(?:^[^\S\n]*(?:[^\W\d_]\.[^\S\n])+|(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,})(?=[^\W\d_])",
+    r"(?:^[^\S\n]*(?:[^\W\d_]\.[^\S\n])+|(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,}"
+    r"|(?:^[^\S\n]*|(?<=[.!?…][^\S\n]))"
+    r"(?!(?:U\.[SKN]|U\.S\.A|U\.A\.E|E\.U|D\.C|L\.A|N\.Y|A\.I|T\.V|[AP]\.M)\.[^\S\n])"
+    r"(?:[^\W\d_]\.){2,3}[^\S\n])(?=[^\W\d_])",
     re.MULTILINE,
 )
 # The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
@@ -374,7 +383,7 @@ _NAME_WITH_DIGIT = re.compile(r"[A-Za-z][A-Za-z0-9-]*[0-9]$")
 # The dot of a decimal without a leading zero, as in ".5 kg", "$.99" and "(-.75 percent)". In
 # "Sales rose 50%.2025 was better" the dot ends the sentence.
 _LEADING_DECIMAL_DOT = re.compile(
-    r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥])\.(?=\d)"
+    r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥₹])\.(?=\d)"
 )
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
@@ -533,8 +542,9 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
 
         if (
             char == "."
-            and previous_char.isalpha()
             and next_char.isdigit()
+            # In "रु.500" the character before the dot is a vowel sign.
+            and (previous_char.isalpha() or _ABBREVIATION_BEFORE_NUMBER.search(txt))
             and unicodedata.east_asian_width(previous_char) != "W"
         ):
             # Edge TTS usually returns "No.1", "Vol.2" and "Fig.3" as one word. After a Chinese,

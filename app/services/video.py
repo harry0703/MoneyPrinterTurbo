@@ -1733,9 +1733,9 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     if current:
         lines.append(current)
 
-    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整；泰文字母互不
-    # 连写，仍需调整。
-    keep_words = shaped and not subtitle_shaping.is_thai(text)
+    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整；泰文字母和韩文
+    # 音节互不连写，仍需调整。
+    keep_words = shaped and not subtitle_shaping.can_split_words(text)
     for index in range(1, 1 if keep_words else len(lines)):
         # 中文长句按字符拆分时，最后一个句号、逗号等闭合标点可能被单独
         # 放到下一行，导致字幕背景被异常撑高，视觉上像一个小点掉在正文
@@ -2241,6 +2241,10 @@ def generate_video(
             video_clip = video_effects.OpaqueCompositeVideoClip(
                 [video_clip, *text_clips]
             )
+            # MoviePy uses the latest end across layers. A late cue must not append
+            # black frames or extend the music loop beyond the footage.
+            if video_clip.duration > source_video_clip.duration:
+                video_clip = video_clip.with_duration(source_video_clip.duration)
             clip_stack.callback(video_clip.close)
 
         bgm_enabled = bgm_service.should_use_bgm(
@@ -2270,6 +2274,7 @@ def generate_video(
         if bgm_file:
             try:
                 bgm_source_file = bgm_file
+                decoded_duration = 0.0
                 bgm_effects = [afx.MultiplyVolume(params.bgm_volume)]
                 # 服务内解析的随机/自定义音乐可能比成片短，需要循环铺满；任务层
                 # 通过 override 传入的文件表示提供商已经完成时长适配。这里依据
@@ -2285,8 +2290,11 @@ def generate_video(
                             ignore_cleanup_errors=True,
                         )
                     )
+                    decoded_duration = voice.get_decoded_audio_duration(bgm_file)
                     bgm_source_file = voice.ensure_stored_duration(
-                        bgm_file, os.path.join(bgm_temp_dir, "bgm.wav")
+                        bgm_file,
+                        os.path.join(bgm_temp_dir, "bgm.wav"),
+                        decoded_duration=decoded_duration,
                     )
                     bgm_effects.append(afx.AudioLoop(duration=video_clip.duration))
                 # Fade the complete playback timeline, not each source loop.
@@ -2294,6 +2302,10 @@ def generate_video(
                 bgm_source_clip = clip_stack.enter_context(
                     AudioFileClip(bgm_source_file)
                 )
+                # A valid MP3 header can include encoder padding. Repeating
+                # that duration leaves a silent gap after every decoded pass.
+                if 0 < decoded_duration < bgm_source_clip.duration:
+                    bgm_source_clip = bgm_source_clip.with_duration(decoded_duration)
                 bgm_clip = bgm_source_clip.with_effects(bgm_effects)
                 audio_clip = CompositeAudioClip([audio_clip, bgm_clip])
             except Exception:
@@ -2353,6 +2365,18 @@ def is_image_render_intermediate(filename: str) -> bool:
     ) is not None
 
 
+def _image_on_black(clip) -> Image.Image:
+    # The clip is shown on black. Scaling the colors and the mask separately
+    # would mix the colors stored under transparent pixels into the edges.
+    image = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
+    if clip.mask is None:
+        return image
+    mask = Image.fromarray((clip.mask.get_frame(0) * 255).astype("uint8"))
+    opaque = Image.new("RGB", image.size)
+    opaque.paste(image, mask=mask)
+    return opaque
+
+
 def _smooth_zoom_clip(clip, zoom_amount: float):
     """
     以亚像素精度生成缓慢放大的片段，画布尺寸保持不变。
@@ -2364,18 +2388,14 @@ def _smooth_zoom_clip(clip, zoom_amount: float):
 
     这里固定输出尺寸，每帧以图片中心为原点做仿射变换（BICUBIC 插值），
     缩放比例随时间连续变化。构图与旧实现一致：从原图开始，以中心为基准
-    放大并裁掉超出画布的部分。带透明通道的图片同样处理遮罩。
+    放大并裁掉超出画布的部分。带透明通道的图片先合成到黑色画布上。
     """
-    base = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
+    base = _image_on_black(clip)
     width, height = base.size
     center_x, center_y = width / 2.0, height / 2.0
     duration = clip.duration or 1.0
-    mask_base = None
-    if clip.mask is not None:
-        mask_frame = np.asarray(clip.mask.get_frame(0)) * 255
-        mask_base = Image.fromarray(mask_frame.clip(0, 255).astype("uint8"))
 
-    def warp(image, t, resample):
+    def draw(t):
         progress = min(max(t, 0.0), duration) / duration
         scale = 1.0 + zoom_amount * progress
         # 输出像素 (x, y) 取自原图 (cx + (x - cx) / s, cy + (y - cy) / s)。
@@ -2383,21 +2403,12 @@ def _smooth_zoom_clip(clip, zoom_amount: float):
             1 / scale, 0, center_x - center_x / scale,
             0, 1 / scale, center_y - center_y / scale,
         )
-        return image.transform(
-            (width, height), Image.AFFINE, coefficients, resample=resample
+        frame = base.transform(
+            (width, height), Image.Transform.AFFINE, coefficients, resample=Image.Resampling.BICUBIC
         )
+        return np.asarray(frame)
 
-    zoomed = VideoClip(
-        lambda t: np.asarray(warp(base, t, Image.BICUBIC)), duration=clip.duration
-    )
-    if mask_base is not None:
-        mask = VideoClip(
-            lambda t: np.asarray(warp(mask_base, t, Image.BILINEAR)) / 255.0,
-            is_mask=True,
-            duration=clip.duration,
-        )
-        zoomed = zoomed.with_mask(mask)
-    return zoomed.with_position("center")
+    return VideoClip(draw, duration=clip.duration).with_position("center")
 
 
 def _image_size_in_video(
@@ -2431,14 +2442,7 @@ def _image_clip_at_size(clip, size: tuple[int, int], zoom_amount: float):
     and would alias when it scales down. The box of resize() may start and end between
     two pixels, so the zoom is as smooth as there.
     """
-    image = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
-    if clip.mask is not None:
-        # The clip is shown on black. Scaling the colors and the mask separately would
-        # mix the colors stored under transparent pixels into the edges.
-        mask = Image.fromarray((clip.mask.get_frame(0) * 255).astype("uint8"))
-        opaque = Image.new("RGB", image.size)
-        opaque.paste(image, mask=mask)
-        image = opaque
+    image = _image_on_black(clip)
     width, height = image.size
     shown_width = min(width, height * size[0] / size[1])
     shown_height = min(height, width * size[1] / size[0])

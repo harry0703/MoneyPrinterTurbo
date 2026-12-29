@@ -931,6 +931,13 @@ flatkey_api_key = ""
 flatkey_base_url = ""
 flatkey_model_name = ""
 
+# Scrokroad, an OpenAI-compatible API for open-weight models, on prepaid credits.
+# API key: https://scrokroad.com/dashboard/keys
+# Model list: https://scrokroad.com/models
+scrokroad_api_key = ""
+scrokroad_base_url = ""
+scrokroad_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

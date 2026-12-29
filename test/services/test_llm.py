@@ -967,6 +967,13 @@ class TestLiteLLMProvider(unittest.TestCase):
             flatkey.model_docs_url,
             "https://flatkey.ai/models?utm_source=moneyprinterturbo",
         )
+        scrokroad = get_llm_provider("scrokroad")
+        self.assertEqual(scrokroad.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(scrokroad.default_base_url, "https://api.scrokroad.com/v1")
+        self.assertEqual(scrokroad.adapter, "openai_compatible")
+        self.assertTrue(scrokroad.requires_api_key)
+        self.assertEqual(scrokroad.api_key_url, "https://scrokroad.com/dashboard/keys")
+        self.assertEqual(scrokroad.model_docs_url, "https://scrokroad.com/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1077,6 +1084,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "ainestra",
                 "voight",
                 "flatkey",
+                "scrokroad",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",

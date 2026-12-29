@@ -75,7 +75,7 @@ def test_public_azure_file_output_preserves_last_success(tmp_path, outcome, stri
                 if outcome == "error":
                     raise OSError("controlled SDK failure after writing partial bytes")
                 if self.callback and outcome == "completed":
-                    self.callback(SimpleNamespace(text="Hello", duration=timedelta(seconds=0.2), audio_offset=0))
+                    self.callback(SimpleNamespace(text="Hello", duration=timedelta(seconds=0.2), audio_offset=0, boundary_type="word"))
                 return SimpleNamespace(reason="cancelled" if outcome == "cancelled" else "completed", cancellation_details=SimpleNamespace(reason="error", error_details="fixture"))
             return SimpleNamespace(get=get)
 
@@ -84,6 +84,7 @@ def test_public_azure_file_output_preserves_last_success(tmp_path, outcome, stri
     sdk.SpeechConfig = SpeechConfig
     sdk.SpeechSynthesizer = Synthesizer
     sdk.SessionEventArgs = object
+    sdk.SpeechSynthesisBoundaryType = SimpleNamespace(Word="word", Punctuation="punctuation")
     sdk.PropertyId = SimpleNamespace(SpeechServiceResponse_RequestWordBoundary="word")
     sdk.SpeechSynthesisOutputFormat = SimpleNamespace(Audio48Khz192KBitRateMonoMp3="mp3")
     sdk.ResultReason = SimpleNamespace(SynthesizingAudioCompleted="completed", Canceled="cancelled")

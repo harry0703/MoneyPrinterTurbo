@@ -150,6 +150,10 @@ def _subtitle_animation(value: str) -> str:
     return value
 
 
+def _local_material_paths(value: str) -> list[str]:
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
 def _task_id(value: str) -> str:
     """CLI 自定义任务标识只接受 UUID，避免该值被解释为文件系统路径。"""
     try:
@@ -846,18 +850,18 @@ Batch manifests:
         )
 
     stage_requires_materials = args.stop_at in {"materials", "video"}
-    has_video_materials = bool((args.video_materials or "").strip())
+    materials_arg = args.video_materials or ""
     if (
         not args.batch_file
         and args.video_source == "local"
         and stage_requires_materials
-        and not has_video_materials
+        and not _local_material_paths(materials_arg)
     ):
         parser.error(
             "--video-materials is required with --video-source local when "
             "--stop-at is materials or video"
         )
-    if not args.batch_file and args.video_source != "local" and has_video_materials:
+    if not args.batch_file and args.video_source != "local" and materials_arg.strip():
         parser.error("--video-materials can only be used with --video-source local")
     if (
         not args.batch_file and args.video_source == "aigei"
@@ -1120,9 +1124,8 @@ def build_video_params(args: argparse.Namespace) -> VideoParams:
     if materials_arg.strip():
         video_materials = [
             # Actual duration will be detected during video processing; use 0 as placeholder.
-            MaterialInfo(provider="local", url=item.strip(), duration=0)
-            for item in materials_arg.split(",")
-            if item.strip()
+            MaterialInfo(provider="local", url=path, duration=0)
+            for path in _local_material_paths(materials_arg)
         ]
 
     params_kwargs = {
