@@ -395,6 +395,28 @@ def test_settings_validation(settings):
         RenderSettings.parse(settings)
 
 
+@pytest.mark.parametrize("command", ["plan", "status", "cancel"])
+def test_cli_rejects_empty_revision(tmp_path, monkeypatch, capsys, command):
+    monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
+    (tmp_path / "clip.mp4").write_bytes(b"local fixture")
+    project = VideoProject(tmp_path / "project")
+    revision = project.create_revision(
+        {"project_id": "demo", "scenes": [{"id": "opening", "footage": "clip.mp4"}]},
+        relative_to=tmp_path,
+    )
+    marker = project.directory / "revisions" / revision["revision_id"] / "cancel.json"
+    args = ["--project", str(project.directory), command]
+
+    with pytest.raises(SystemExit) as error:
+        main([*args, "--revision", ""])
+    assert error.value.code == 1
+    assert "IDs must be" in capsys.readouterr().err
+    assert not marker.exists()
+
+    assert main(args) == 0
+    assert marker.exists() == (command == "cancel")
+
+
 @pytest.mark.parametrize("with_bom", ["manifest", "preset"])
 def test_revise_reads_utf8_bom_in_user_json(tmp_path, monkeypatch, with_bom):
     monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
