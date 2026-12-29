@@ -134,3 +134,22 @@ def test_youtube_audience_hidden_for_other_platforms():
         assert not app.exception
         assert not any(item.key == "upload_post_youtube_made_for_kids_selectbox" for item in app.selectbox)
         assert values["upload_post_youtube_made_for_kids"] is True
+
+
+def test_vicevox_settings_save_accounts_and_require_independent_opt_in():
+    settings = dict(config.app, vicevox_enabled=False, vicevox_auto_upload=False,
+                    vicevox_account_ids=[])
+    with (
+        patch.object(config, "app", settings),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60).run()
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "publish"
+        app.run()
+        app.checkbox(key="vicevox_enabled_input").check().run()
+        app.text_input(key="vicevox_account_ids_input").set_value("first, second,first").run()
+        assert not app.exception
+        assert settings["vicevox_account_ids"] == ["first", "second"]
+        assert settings["vicevox_enabled"] is True
+        assert settings["vicevox_auto_upload"] is False

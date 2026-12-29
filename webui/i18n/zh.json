@@ -1,6 +1,11 @@
 {
   "Language": "简体中文",
   "Translation": {
+    "Enable ViceVox Integration": "启用 ViceVox 集成",
+    "ViceVox API Key": "ViceVox API 密钥",
+    "ViceVox Workspace ID": "ViceVox 工作区 ID",
+    "ViceVox Account IDs (comma-separated)": "ViceVox 账号 ID（用逗号分隔）",
+    "Automatically publish finished videos to ViceVox": "自动将成片发布到 ViceVox",
     "codex.oauth.login": "通过验证码连接 ChatGPT",
     "codex.oauth.disconnect": "断开 ChatGPT 连接",
     "codex.oauth.connected": "已连接 ChatGPT 账号。请求将使用你的 Codex 配额。",
