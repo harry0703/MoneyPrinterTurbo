@@ -367,6 +367,11 @@ class TaskVideoRequest(VideoParams, BaseModel):
         exclude=True,
         description="Allow Studio Router to create paid video generations for this request.",
     )
+    confirm_flatkey_charge: StrictBool = Field(
+        default=False,
+        exclude=True,
+        description="Allow Flatkey to create paid video generations for this request.",
+    )
 
     # A request without voice_name uses the same Edge voice as /audio and
     # /subtitle. Edge TTS accepts no empty voice, so with the empty default

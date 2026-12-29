@@ -5,7 +5,7 @@ import streamlit as st
 from app.config import config
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
-    aigei, beatapi_video, imagineart_video, jalapeno_video, loopling_video, martllm_video, modelflare_video,
+    aigei, beatapi_video, flatkey_video, imagineart_video, jalapeno_video, loopling_video, martllm_video, modelflare_video,
     pixelrouter_video, studiorouter_video, yir_video,
 )
 from webui.core.settings import _set_runtime_config
@@ -147,6 +147,13 @@ def render_material_guide(panel, provider, group_help, *, tr):
             tr("BeatAPI API Key Help").format(
                 api_key_url=beatapi_video.API_KEY_URL,
                 docs_url=beatapi_video.DOCS_URL,
+            )
+        )
+    elif provider == "flatkey":
+        messages.append(
+            tr("Flatkey API Key Help").format(
+                api_key_url=flatkey_video.API_KEY_URL,
+                docs_url=flatkey_video.DOCS_URL,
             )
         )
     render_provider_guide(panel, *messages, tr=tr)

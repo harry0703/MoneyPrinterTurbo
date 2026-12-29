@@ -32,6 +32,7 @@ from app.providers.material.registry import MATERIAL_DOWNLOAD_SOURCES
 from app.services import (
     aigei,
     codex_image,
+    flatkey_video,
     generation_progress,
     infistar_video,
     hiapi_video,
@@ -1234,6 +1235,16 @@ def download_videos(
                 studiorouter_video.generate_video, settings=studiorouter_video.video_settings()
             ),
             error_type=studiorouter_video.StudioRouterVideoError, label="Studio Router",
+            clip_speed=clip_speed,
+        )
+    if source == "flatkey":
+        # A prompt that fails the local check must fail before the first paid clip.
+        prompts = [flatkey_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(flatkey_video.generate_video, settings=flatkey_video.video_settings()),
+            error_type=flatkey_video.FlatkeyVideoError, label="Flatkey",
             clip_speed=clip_speed,
         )
     # These generators already share exactly the same task-level contract.

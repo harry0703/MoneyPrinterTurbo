@@ -125,6 +125,7 @@ MPT_IMAGINEART_API_KEY
 MPT_LOOPLING_API_KEY
 MPT_STUDIOROUTER_API_KEY
 MPT_BEATAPI_VIDEO_API_KEY
+MPT_FLATKEY_VIDEO_API_KEY
 ```
 
 When `SEEDANCE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
@@ -240,6 +241,12 @@ BeatAPI clip creates a paid task. Use `--confirm-beatapi-charge` after the user
 confirms. The video key falls back to `BEATAPI_VIDEO_API_KEY`, `BEATAPI_API_KEY`,
 and then to the configured `beatapi_api_key`.
 [BeatAPI video docs](https://beatapi.io/docs/video-api)
+
+When `FLATKEY_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+Flatkey clip is billed. Use `--confirm-flatkey-charge` after the user confirms.
+The video key falls back to `FLATKEY_API_KEY` and then to the configured
+`flatkey_api_key`.
+[Flatkey models and prices](https://flatkey.ai/models?utm_source=moneyprinterturbo)
 
 When `JALAPENO_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Jalapeno Cloud clip creates a paid task. After the user confirms,

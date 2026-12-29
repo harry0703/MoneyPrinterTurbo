@@ -333,6 +333,13 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "flatkey"
+            and not body.confirm_flatkey_charge
+        ):
+            raise ValueError("confirm_flatkey_charge must be true with video_source=flatkey")
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)

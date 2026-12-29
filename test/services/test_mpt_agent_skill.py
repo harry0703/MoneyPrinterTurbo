@@ -528,6 +528,31 @@ class TestMptAgentSkill(unittest.TestCase):
             path.write_text(config + '\nloopling_api_key = "configured"\n', encoding="utf-8")
             self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
 
+    def test_flatkey_video_requires_key_and_charge_confirmation(self):
+        args = ["--video-source", "flatkey"]
+        flag = "--confirm-flatkey-charge"
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(os.environ, {}, clear=True):
+            path = Path(temp_dir) / "config.toml"
+            config = MINIMAL_CONFIG.replace('moonshot_api_key = ""', 'moonshot_api_key = "configured"')
+            path.write_text(config, encoding="utf-8")
+            _, missing = mpt_agent.missing_config(path, args)
+            self.assertEqual(missing, ["flatkey_video_api_key", "confirm_flatkey_charge"])
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = mpt_agent.report_missing_config("moonshot", missing)
+            self.assertEqual(code, mpt_agent.NEEDS_INPUT_EXIT_CODE)
+            self.assertIn("FLATKEY_VIDEO_API_KEY_ENV=MPT_FLATKEY_VIDEO_API_KEY", output.getvalue())
+            self.assertIn(f"FLATKEY_CHARGE_CONFIRMATION_REQUIRED={flag}", output.getvalue())
+            self.assertNotIn("LLM_PROVIDER_OPTIONS_BEGIN", output.getvalue())
+            os.environ["FLATKEY_API_KEY"] = "configured"
+            self.assertEqual(mpt_agent.missing_config(path, args)[1], ["confirm_flatkey_charge"])
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+            del os.environ["FLATKEY_API_KEY"]
+            # The key of the video source, and the key of the script models it falls back to.
+            for name in ("flatkey_video_api_key", "flatkey_api_key"):
+                path.write_text(config + f'\n{name} = "configured"\n', encoding="utf-8")
+                self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+
     def test_supported_sources_match_the_cli_video_source_list(self):
         """独立 helper 的来源白名单必须与 CLI 使用的注册集合一致。"""
         self.assertEqual(set(mpt_agent.SUPPORTED_SOURCES), set(CLI_VIDEO_SOURCES))
