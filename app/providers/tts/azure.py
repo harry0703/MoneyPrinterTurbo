@@ -548,6 +548,11 @@ def azure_tts_v2(
                 # print('\tTextOffset: {}'.format(evt.text_offset))
                 # print('\tWordLength: {}'.format(evt.word_length))
 
+                # Punctuation has events of its own. They are not spoken, and as
+                # captions they would stand alone or start a sentence too early.
+                if evt.boundary_type == speechsdk.SpeechSynthesisBoundaryType.Punctuation:
+                    return
+
                 duration = _format_duration_to_offset(evt.duration)
                 offset = _format_duration_to_offset(evt.audio_offset)
                 sub_maker.subs.append(evt.text)
