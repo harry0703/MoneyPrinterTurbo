@@ -8,7 +8,7 @@ from streamlit.testing.v1 import AppTest
 
 from app.config import config
 from app.services import (
-    beatapi_video, hiapi_video, hotapi_video, imagineart_video, loopling_video, martllm_video,
+    beatapi_video, hiapi_video, hotapi_video, imagineart_video, loopling_video, lxmone_video, martllm_video,
     material_billing, modelflare_video, pixelrouter_video, yir_video,
 )
 
@@ -34,6 +34,7 @@ def _widget_by_key(elements, key):
         ("imagineart", imagineart_video, "kling-2.6-pro", 5),
         ("loopling", loopling_video, "seedance-2.6", 5),
         ("beatapi", beatapi_video, "kling-v4-flash", 5),
+        ("lxmone", lxmone_video, "seedance-2.6", 5),
     ],
 )
 def test_model_change_requires_fresh_confirmation(source, service, new_model, seconds):
@@ -42,7 +43,7 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
         "llm_provider": "openai",
         "video_source": "pexels",
         ("yir_api_key" if source == "yir"
-         else f"{source}_api_key" if source in {"imagineart", "loopling"}
+         else f"{source}_api_key" if source in {"imagineart", "loopling", "lxmone"}
          else f"{source}_video_api_key"): "synthetic-webui-key",
         f"{source}_video_model": service.DEFAULT_MODEL,
     }
@@ -84,7 +85,7 @@ def test_model_change_requires_fresh_confirmation(source, service, new_model, se
         expected_settings = service.video_settings(settings)
         if source in {"hiapi", "hotapi"}:
             assert arguments[f"{source}_video_settings"] == expected_settings
-        elif source == "loopling":
+        elif source in {"loopling", "lxmone"}:
             assert arguments["material_charge_signature"] == material_billing.charge_signature(source, settings)
         else:
             assert arguments[f"{source}_charge_signature"] == expected_settings.charge_signature()

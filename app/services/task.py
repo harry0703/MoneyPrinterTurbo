@@ -38,6 +38,7 @@ from app.services import (
     llm,
     loomloom,
     loopling_video,
+    lxmone_video,
     material,
     metaso_minimax,
     muapi,
@@ -1140,6 +1141,12 @@ def get_video_materials(
                 details={"studiorouter_job_id": exc.task_id} if exc.task_id else None,
             )
             return None
+        except lxmone_video.LxmoneVideoError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"lxmone_task_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except muapi.MuAPIError as exc:
             # MuAPI tasks are billable after acceptance.  Preserve the remote
             # request ID on any ambiguous or post-completion failure so the
@@ -1266,7 +1273,7 @@ def generate_final_videos(
         )
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
         "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "hotapi", "yir",
-        "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter",
+        "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "lxmone",
     }
     source_usage = {}
     material_selections = []
@@ -1275,7 +1282,7 @@ def generate_final_videos(
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
             and params.video_source not in {"local", "modelflare", "hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart",
-                                            "loopling", "beatapi", "studiorouter"})
+                                            "loopling", "beatapi", "studiorouter", "lxmone"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -1947,6 +1954,12 @@ def _run_pipeline(
         except studiorouter_video.StudioRouterVideoError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
+    if stop_at in {"materials", "video"} and params.video_source == "lxmone":
+        try:
+            lxmone_video.video_settings()
+        except lxmone_video.LxmoneVideoError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
     if stop_at in {"materials", "video"} and params.video_source == "hiapi":
         try:
             hiapi_video_settings = hiapi_video_settings or hiapi_video.video_settings()
@@ -2229,7 +2242,7 @@ def _run_pipeline(
 
     generation_progress.stage("materials")
     material_audio_duration = audio_duration
-    if params.video_source in {"hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter"}:
+    if params.video_source in {"hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "lxmone"}:
         # 任务汇报保留原音频时长契约。付费素材选购使用成片实际读取的时长，避免取整后多买一段。
         measured_duration = voice.get_audio_duration(audio_file)
         if math.isfinite(measured_duration) and measured_duration > 0:

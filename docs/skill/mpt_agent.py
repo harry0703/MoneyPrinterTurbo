@@ -50,6 +50,7 @@ SUPPORTED_SOURCES = {
     "loopling",
     "studiorouter",
     "beatapi",
+    "lxmone",
     # Keep aligned with ``CLI_VIDEO_SOURCES`` in app.providers.material.registry. A source that
     # the CLI accepts must not be rejected here as unsupported.
     "openai_image",
@@ -85,6 +86,7 @@ IMAGINEART_API_KEY_URL = "https://platform.imagine.art"
 LOOPLING_API_KEY_URL = "https://loopling.ai/developers/keys"
 STUDIOROUTER_API_KEY_URL = "https://studiorouter.com/dashboard#keys"
 BEATAPI_API_KEY_URL = "https://beatapi.io/dashboard/apikeys"
+LXMONE_API_KEY_URL = "https://lxmone.xyz/docs/"
 JALAPENO_API_KEY_URL = "https://www.jalapeno-cloud.ai/MoneyPrinterTurbo"
 PEXELS_API_KEY_URL = "https://www.pexels.com/api/"
 PEXELS_VALIDATION_URL = "https://api.pexels.com/v1/collections?per_page=1"
@@ -326,6 +328,7 @@ def apply_environment_config(config_path: Path) -> None:
     loopling_key = os.environ.get("MPT_LOOPLING_API_KEY", "").strip()
     studiorouter_key = os.environ.get("MPT_STUDIOROUTER_API_KEY", "").strip()
     beatapi_video_key = os.environ.get("MPT_BEATAPI_VIDEO_API_KEY", "").strip()
+    lxmone_key = os.environ.get("MPT_LXMONE_API_KEY", "").strip()
     if not any(
         (
             provider,
@@ -349,6 +352,7 @@ def apply_environment_config(config_path: Path) -> None:
             loopling_key,
             studiorouter_key,
             beatapi_video_key,
+            lxmone_key,
         )
     ):
         return
@@ -424,6 +428,9 @@ def apply_environment_config(config_path: Path) -> None:
     if beatapi_video_key:
         text = _replace_config_value(text, "beatapi_video_api_key", beatapi_video_key)
         changes.append("beatapi_video_api_key")
+    if lxmone_key:
+        text = _replace_config_value(text, "lxmone_api_key", lxmone_key)
+        changes.append("lxmone_api_key")
     config_path.write_text(text, encoding="utf-8")
     log("updated configuration fields: " + ", ".join(changes))
 
@@ -772,6 +779,15 @@ def missing_config(config_path: Path, cli_args: list[str]) -> tuple[str, list[st
             missing.append("studiorouter_api_key")
         if not has_cli_option(cli_args, "--confirm-studiorouter-charge"):
             missing.append("confirm_studiorouter_charge")
+    elif source == "lxmone":
+        value = (
+            _plain_config_value(text, "lxmone_api_key").strip()
+            or os.environ.get("LXMONE_API_KEY", "").strip()
+        )
+        if not _has_configured_value(value):
+            missing.append("lxmone_api_key")
+        if not has_cli_option(cli_args, "--confirm-lxmone-charge"):
+            missing.append("confirm_lxmone_charge")
     elif source == "codex_image":
         if not _has_configured_value(_plain_config_value(text, "codex_image_model_name")):
             missing.append("codex_image_model_name")
@@ -833,6 +849,7 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
             "loopling_api_key",
             "beatapi_video_api_key",
             "studiorouter_api_key",
+            "lxmone_api_key",
         }
         for field in missing
     ):
@@ -956,6 +973,11 @@ def report_missing_config(provider: str, missing: list[str]) -> int:
         print("STUDIOROUTER_API_KEY_ENV=MPT_STUDIOROUTER_API_KEY")
     if "confirm_studiorouter_charge" in missing:
         print("STUDIOROUTER_CHARGE_CONFIRMATION_REQUIRED=--confirm-studiorouter-charge")
+    if "lxmone_api_key" in missing:
+        print(f"LXMONE_API_KEY_URL={LXMONE_API_KEY_URL}")
+        print("LXMONE_API_KEY_ENV=MPT_LXMONE_API_KEY")
+    if "confirm_lxmone_charge" in missing:
+        print("LXMONE_CHARGE_CONFIRMATION_REQUIRED=--confirm-lxmone-charge")
     if "jalapeno_video_api_key" in missing or "jalapeno_api_key" in missing:
         print(f"JALAPENO_API_KEY_URL={JALAPENO_API_KEY_URL}")
     if "jalapeno_video_api_key" in missing:
