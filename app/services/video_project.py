@@ -29,6 +29,8 @@ RENDERER_VERSION = "local-ffmpeg-v3"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # Start at the first picture even if the discarded source audio starts earlier.
 _SCENE_PTS_FILTER = "setpts=PTS-STARTPTS"
+# A partial decode would shorten the scene to the surviving narration.
+_NARRATION_DECODE_FLAGS = ("-xerror",)
 
 
 class ProjectError(ValueError):
@@ -187,6 +189,7 @@ def stage_graph(spec: dict) -> list[Stage]:
                 scene.get("audio"),
                 scene["duration"] if not scene["audio"] else None,
                 settings.narration_volume,
+                *(_NARRATION_DECODE_FLAGS if scene["audio"] else ()),
             ]
         )
         timing = _fingerprint(
@@ -549,9 +552,10 @@ class VideoProject:
                         break
                     except subprocess.TimeoutExpired:
                         pass
-                if process.returncode:
-                    errors.seek(0, os.SEEK_END)
-                    size = errors.tell()
+                # Some FFmpeg builds log decode errors at -loglevel error
+                # but still exit successfully even with -xerror.
+                size = errors.seek(0, os.SEEK_END)
+                if process.returncode or ("-xerror" in arguments and size):
                     errors.seek(max(0, size - 8192))
                     raise ProjectError(
                         "media command failed: "
@@ -595,8 +599,10 @@ class VideoProject:
             if retry:
                 cancel.unlink(missing_ok=True)
             status["state"] = "running"
-            status.pop("error", None)
-            status.pop("failed_stage", None)
+            # Rechecking older artifacts can fail after a previous success.
+            # Keep the stage history, but report only this attempt's outcome.
+            for field in ("error", "failed_stage", "export", "promoted", "scene_clips"):
+                status.pop(field, None)
             _atomic_json(folder / "status.json", status)
             results = {}
             current_stage = None
@@ -711,6 +717,7 @@ class VideoProject:
             if stage.kind == "audio":
                 if scene["audio"]:
                     source = [
+                        *_NARRATION_DECODE_FLAGS,
                         "-format_whitelist",
                         PREPARED_FORMATS,
                         "-i",
