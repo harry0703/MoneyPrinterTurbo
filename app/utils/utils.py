@@ -326,14 +326,14 @@ _TITLE_BEFORE_NAME = re.compile(
 _PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
     r"(?:^[^\S\n]*|[.!?…][^\S\n]+"
     r"|(?<!\w)(?:[a-zß-öø-ÿ]+|O|Ao|Do|El|Al|Del|Caro|Prezado|Estimado|Querido)[^\S\n]+)"
-    r"[\"'“‘«(¿¡]*(?P<sr>Sr\.)(?=[ \u00a0\u202f])"
-    r"|(?<![\w.])(?P<example>[Pp]\.[ \u00a0\u202f]?e[xj]\.)(?=[ \u00a0\u202f])",
+    r"[\"'“‘«(¿¡]*(?P<sr>Sr\.)(?=[ \t\u00a0\u202f])"
+    r"|(?<![\w.])(?P<example>[Pp]\.[ \t\u00a0\u202f]*e[xj]\.)(?=[ \t\u00a0\u202f])",
     re.MULTILINE,
 )
 # Russian "т. е." ("i.e.") and "т. к." ("because") have more after them. "и т. д." and "и т. п."
 # ("etc.") can end a sentence, so only their first dot is inside one.
 _RUSSIAN_ABBREVIATION = re.compile(
-    r"(?<![\w.])[Тт]\.(?:[ \u00a0\u202f](?:[ек]\.(?=[ \u00a0\u202f])|(?=[дп]\.)))"
+    r"(?<![\w.])[Тт]\.(?:[ \t\u00a0\u202f]+(?:[ек]\.(?=[ \t\u00a0\u202f])|(?=[дп]\.)))"
 )
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
