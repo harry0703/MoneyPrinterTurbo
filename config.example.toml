@@ -938,6 +938,13 @@ scrokroad_api_key = ""
 scrokroad_base_url = ""
 scrokroad_model_name = ""
 
+# Nodecode Cyber v1 for scripts and stock footage search terms.
+# API key: https://nodecode.ai/account/keys
+# Leave URL and model blank for https://api.nodecode.ai/v1 and nodecode-cyber-v1.
+nodecode_api_key = ""
+nodecode_base_url = ""
+nodecode_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
