@@ -3,6 +3,7 @@ import math
 from unittest.mock import Mock
 
 import pytest
+import requests
 
 import cli
 from app.services import material
@@ -199,6 +200,74 @@ def test_request_sends_key_only_to_api_and_hides_it_in_errors(monkeypatch):
     with pytest.raises(RuntimeError, match="unavailable") as exc:
         provider.request(KEY, "balance")
     assert KEY not in str(exc.value)
+
+
+def _render(monkeypatch, tmp_path, settings, *answers):
+    """Run one clip over a fake transport and return the methods and paths that were sent."""
+    sent = []
+    rows = iter([QUOTE, BALANCE, *answers])
+
+    class Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def request(self, method, url, **kwargs):
+            sent.append((method, url.removeprefix(provider.API_BASE + "/")))
+            row = next(rows)
+            if isinstance(row, Exception):
+                raise row
+            return _Response(row, {}) if isinstance(row, int) else _Response(200, row)
+
+    monkeypatch.setattr(provider.requests, "Session", Session)
+    monkeypatch.setattr(
+        provider, "download_content", Mock(return_value=(tmp_path / "video.mp4", 5.0, 720, 1280))
+    )
+    try:
+        return clip(settings, tmp_path), sent[2:]
+    except provider.MartLLMVideoError as exc:
+        return exc, sent[2:]
+
+
+SUBMIT = ("POST", "video/generations")
+CHECK = ("GET", "video/generations/" + ID)
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [503],
+        [408, 429],
+        [[]],
+        [requests.ConnectionError()],
+        [requests.Timeout()],
+        [502] * 5,
+        [502] * 5 + [QUEUED] + [502] * 5,
+    ],
+)
+def test_temporary_status_errors_keep_the_paid_clip(monkeypatch, tmp_path, settings, answers):
+    output, sent = _render(monkeypatch, tmp_path, settings, QUEUED, *answers, DONE)
+    assert not isinstance(output, Exception), output
+    assert output.source_info["asset_id"] == ID
+    assert sent == [SUBMIT] + [CHECK] * (len(answers) + 1)
+
+
+@pytest.mark.parametrize("status,checks", [(503, 6), (401, 1), (404, 1)])
+def test_lasting_status_errors_stop_and_keep_the_job_id(monkeypatch, tmp_path, settings, status, checks):
+    error, sent = _render(monkeypatch, tmp_path, settings, QUEUED, *[status] * 10)
+    assert isinstance(error, provider.MartLLMVideoError)
+    assert error.task_id == ID
+    assert f"HTTP {status}" in str(error)
+    assert sent == [SUBMIT] + [CHECK] * checks
+
+
+@pytest.mark.parametrize("answer", [503, requests.Timeout()])
+def test_unanswered_submission_is_not_repeated(monkeypatch, tmp_path, settings, answer):
+    error, sent = _render(monkeypatch, tmp_path, settings, answer, QUEUED, DONE)
+    assert isinstance(error, provider.MartLLMVideoError)
+    assert sent == [SUBMIT]
 
 
 def test_stop_when_narration_is_covered(monkeypatch, tmp_path, settings):
