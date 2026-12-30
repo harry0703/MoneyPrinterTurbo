@@ -1830,6 +1830,18 @@ def _run_pipeline(
         except ValueError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 
+    if (
+        stop_at in {"subtitle", "materials", "video"}
+        and params.subtitle_enabled
+        and config.app.get("subtitle_provider", "edge").strip().lower() == "whisper"
+        # Without a voiceover, generate_subtitle() does not use Whisper.
+        and (getattr(params, "custom_audio_file", None) or not voice.is_no_voice(params.voice_name))
+    ):
+        try:
+            subtitle.validate_language()
+        except ValueError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
     if stop_at == "video" and params.video_aspect is None:
         # The API and the CLI reject a null aspect ratio. A /videos task that
         # was queued in Redis before the API did restores as VideoParams and
