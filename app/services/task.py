@@ -533,8 +533,10 @@ def generate_terms(task_id, params, video_script):
         if isinstance(video_terms, str):
             video_terms = utils.split_comma_separated_terms(video_terms)
         elif isinstance(video_terms, list):
-            video_terms = [term.strip() for term in video_terms]
-            video_terms = [term for term in video_terms if term]
+            # A list entry can be a single scene prompt containing commas.
+            video_terms = [
+                term.strip() for term in video_terms if utils.split_comma_separated_terms(term)
+            ]
         else:
             raise ValueError("video_terms must be a string or a list of strings.")
 

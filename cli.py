@@ -1110,14 +1110,15 @@ def build_video_params(args: argparse.Namespace) -> VideoParams:
     # 避免执行 ``cli.py -h`` 时产生配置初始化日志。
     from app.config import config
     from app.models.schema import MaterialInfo, VideoParams
+    from app.utils import utils
 
     ui_config = config.ui
 
     video_terms = args.video_terms
     if video_terms:
-        video_terms = [
-            term.strip() for term in re.split(r"[,，]", video_terms) if term.strip()
-        ]
+        # An empty list requests automatic generation. Keep delimiter-only input
+        # for the terms stage to reject if this task needs material searches.
+        video_terms = utils.split_comma_separated_terms(video_terms) or video_terms
 
     video_materials = None
     materials_arg = args.video_materials or ""
