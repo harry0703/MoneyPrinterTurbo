@@ -928,8 +928,10 @@ def _open_image_clip_with_fallback(image_path: str):
         return ImageClip(sanitized_path), sanitized_path
 
 
-def _video_stream_end(stream, container, units_per_second: int) -> float | None:
-    """Return the picture end, including its start delay, if the container runs longer."""
+def _video_stream_end(
+    stream, container, units_per_second: int, moviepy_duration: float
+) -> float | None:
+    """Recover a picture end lost to rounding or hidden by a longer soundtrack."""
     if container.start_time is None or container.duration is None:
         return None
     if stream.start_time is None or not stream.time_base or (stream.duration or 0) <= 0:
@@ -940,9 +942,18 @@ def _video_stream_end(stream, container, units_per_second: int) -> float | None:
         return None
     container_start = Fraction(container.start_time, units_per_second)
     end = stream.start_time * stream.time_base - container_start + duration
-    # MoviePy rounds to hundredths of a second. Compare in the container's
-    # own units so a rounded duration cannot look like an audio tail.
-    if math.ceil(end * units_per_second) >= container.duration:
+    if end > moviepy_duration:
+        # MoviePy can report ten frames at 30 fps as 0.33 s and write only nine.
+        # Only recover that fraction when frame count, stream and container agree.
+        if (
+            not stream.guessed_rate
+            or duration * stream.guessed_rate != stream.frames
+            or round(float(end), 2) != moviepy_duration
+            or abs(end * units_per_second - container.duration) > 1
+        ):
+            return None
+    elif not container.streams.audio or math.ceil(end * units_per_second) >= container.duration:
+        # Rounding up to hundredths is not evidence of an audio tail.
         return None
     # MoviePy truncates duration * fps. Rounding 245/30 down loses frame 245.
     seconds = float(end)
@@ -970,17 +981,17 @@ def _use_decoded_video_timing(clip, video_path: str) -> None:
             stream = container.streams.best("video")
             rate = float(stream.guessed_rate or 0)
             video_end = None
-            # MoviePy uses the container duration even with audio=False. A longer
-            # discarded soundtrack would repeat the last frame over the next clip.
-            if clip.audio is None and container.streams.audio:
-                video_end = _video_stream_end(stream, container, av.time_base)
+            # With audio=False, the footage ends with the picture. The rounded
+            # container duration can lose a frame or include discarded audio.
+            if clip.audio is None:
+                video_end = _video_stream_end(stream, container, av.time_base, reader.duration)
     except Exception as exc:
         logger.debug(f"keep MoviePy timing for {video_path}: {exc}")
         return
 
-    trim_audio_tail = video_end is not None and 0 < video_end < reader.duration
+    change_duration = video_end is not None and video_end > 0
     change_rate = rate > 0 and rate != reader.fps
-    if trim_audio_tail:
+    if change_duration:
         reader.duration = clip.duration = clip.end = video_end
     if change_rate:
         logger.debug(
@@ -988,7 +999,7 @@ def _use_decoded_video_timing(clip, video_path: str) -> None:
             f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
         )
         reader.fps = clip.fps = rate
-    if trim_audio_tail or change_rate:
+    if change_duration or change_rate:
         reader.n_frames = int(reader.duration * reader.fps)
 
 
