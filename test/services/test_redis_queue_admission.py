@@ -698,6 +698,23 @@ class TestRedisQueueAdmission(unittest.TestCase):
         self.assertEqual(manager.redis_client.zcard(manager.running_slots_key), 2)
         self.assertEqual(manager.queue_size(), 1)
 
+    def test_dispatcher_stops_before_claim_when_shutdown_during_recovery(self):
+        manager = self.managers[0]
+        manager.max_concurrent_tasks = 1
+        self._queue_tasks(manager, "waiting")
+        with (
+            patch.object(
+                manager,
+                "fail_tasks_of_expired_slots",
+                side_effect=manager._dispatcher_stop.set,
+            ),
+            patch.object(manager, "execute_task") as execute,
+        ):
+            manager._dispatch_queued_until_stopped()
+
+        execute.assert_not_called()
+        self.assertEqual(manager.queue_size(), 1)
+
     def test_dispatcher_stops_between_claims(self):
         manager = self.managers[0]
         manager.max_concurrent_tasks = 2

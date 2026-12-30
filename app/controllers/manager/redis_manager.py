@@ -199,8 +199,8 @@ class RedisTaskManager(TaskManager):
     def _fill_available_slots(self, stop: threading.Event | None = None):
         # Several leases can expire together. Claim until Redis reports no
         # work or no capacity before sleeping until the next lease deadline.
-        for claimed in range(self.max_concurrent_tasks):
-            if claimed and stop is not None and stop.is_set():
+        for _ in range(self.max_concurrent_tasks):
+            if stop is not None and stop.is_set():
                 break
             if not self.check_queue():
                 break
