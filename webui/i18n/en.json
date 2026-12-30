@@ -1,6 +1,7 @@
 {
   "Language": "English",
   "Translation": {
+    "Local Fooocus Image Help": "Generate images with your Fooocus model through your own ComfyUI. Free. Start ComfyUI first.",
     "codex.oauth.login": "Connect ChatGPT with a code",
     "codex.oauth.disconnect": "Disconnect ChatGPT",
     "codex.oauth.connected": "ChatGPT account connected. Requests use your Codex allowance.",
@@ -830,6 +831,9 @@
     "OFox Vendor Volcengine": "Volcano Engine (Mainland China)",
     "OFox Vendor Auto": "Auto (gateway load balancing)",
     "MuAPI AI Video": "MuAPI AI Video",
+    "Local Wan Video Help": "Generate clips with Wan 2.2 on your own ComfyUI. Free, but each clip can take many minutes. Start ComfyUI first.",
+    "ComfyUI Address": "ComfyUI Address",
+    "Please Enter the ComfyUI Address": "Please set the ComfyUI address in the material source settings.",
     "MuAPI AI Video Help": "Generate paid AI video clips through MuAPI's asynchronous text-to-video API, then reuse the existing narration, subtitle, and editing pipeline.",
     "MuAPI API Key": "MuAPI API Key ([Get API Key](https://muapi.ai))",
     "MuAPI API Key Help": "Create a MuAPI API key and keep it private. MuAPI generation is billed per submitted task.",

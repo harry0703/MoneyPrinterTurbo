@@ -62,6 +62,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
         "jalapeno": ("Jalapeno Cloud Video Help", "Jalapeno Cloud Video Base URL Help"),
         "wavespeed": ("WaveSpeed AI Video Help",),
         "muapi": ("MuAPI AI Video Help", "MuAPI API Key Help"),
+        "comfyui_wan": ("Local Wan Video Help",),
         "useapi": ("useapi.net AI Video Help", "useapi.net API Token Help"),
         "useapi_image": (
             "useapi.net Nano Banana Images Help",
@@ -69,6 +70,7 @@ def render_material_guide(panel, provider, group_help, *, tr):
         ),
         "clipcloud_image": ("ClipCloud AI Images Help", "ClipCloud API Key Help"),
         "codex_image": ("codex.image.help",),
+        "fooocus": ("Local Fooocus Image Help",),
         "openai_image": (
             "OpenAI Image Configuration Example",
             "OpenAI Image API Key Help",
@@ -225,6 +227,17 @@ def render_material_image_settings(provider, app_settings, *, tr):
 
         with st.container():
             render_codex_login(tr)
+    elif provider == "fooocus":
+        # Shares the ComfyUI server with the Local Wan video source.
+        address = st.text_input(
+            tr("ComfyUI Address"),
+            value=str(app_settings.get("comfyui_wan_base_url", "") or ""),
+            placeholder="http://127.0.0.1:8188",
+            key="fooocus_comfyui_address_input",
+            on_change=save_setting_from_widget,
+            args=("app", "comfyui_wan_base_url", "fooocus_comfyui_address_input", str.strip),
+        )
+        _set_runtime_config("app", "comfyui_wan_base_url", address.strip())
     elif provider == "openai_image":
         openai_image_base_url = st.text_input(
             tr("Base Url"),

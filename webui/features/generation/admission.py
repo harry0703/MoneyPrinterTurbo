@@ -267,6 +267,10 @@ def prepare_generation_inputs(
     ):
         raise GenerationAdmissionError(tr("Please Enter the Metaso MiniMax API Key"))
 
+    if params.video_source in {"comfyui_wan", "fooocus"} and not config.snapshot_config_with_pending(
+        config.app
+    ).get("comfyui_wan_base_url"):
+        raise GenerationAdmissionError(tr("Please Enter the ComfyUI Address"))
     if params.video_source == "muapi" and not (
         muapi.is_enabled(config.snapshot_config_with_pending(config.app))
     ):

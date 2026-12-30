@@ -22,13 +22,13 @@ def test_registry_preserves_existing_sources_and_ui_order():
         "stock_video": ("pexels", "pixabay", "coverr", "aigei"),
         "ai_video": (
             "metaso_minimax", "ofox", "loomloom", "volcengine_seedance",
-            "modelflare", "hiapi", "jalapeno", "hotapi", "infistar", "wavespeed", "muapi", "useapi", "yir",
+            "modelflare", "hiapi", "jalapeno", "hotapi", "infistar", "wavespeed", "muapi", "comfyui_wan", "useapi", "yir",
             "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter",
         ),
-        "ai_image": ("openai_image", "codex_image", "useapi_image", "clipcloud_image"),
+        "ai_image": ("openai_image", "codex_image", "useapi_image", "clipcloud_image", "fooocus"),
         "local": ("local",),
     }
-    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 28
+    assert len(MATERIAL_PROVIDER_REGISTRY) == len(MATERIAL_PROVIDERS) == 30
     assert SUPPORTED_VIDEO_SOURCES == set(MATERIAL_PROVIDERS)
     assert set(CLI_VIDEO_SOURCES) == SUPPORTED_VIDEO_SOURCES - {"loomloom"}
     start = CLI_VIDEO_SOURCES.index("volcengine_seedance")
@@ -75,6 +75,7 @@ DOWNLOAD_HANDLERS = {
     "volcengine_seedance": "_download_videos_seedance_on_demand",
     "jalapeno": "_download_videos_seedance_on_demand",
     "infistar": "_download_paid_content_on_demand",
+    "comfyui_wan": "_download_paid_content_on_demand",
     "modelflare": "_download_paid_content_on_demand",
     "hiapi": "_download_paid_content_on_demand",
     "hotapi": "_download_paid_content_on_demand",
@@ -89,6 +90,7 @@ DOWNLOAD_HANDLERS = {
     "codex_image": "_download_videos_openai_image_on_demand",
     "useapi_image": "_download_videos_openai_image_on_demand",
     "clipcloud_image": "_download_videos_openai_image_on_demand",
+    "fooocus": "_download_videos_openai_image_on_demand",
 }
 
 

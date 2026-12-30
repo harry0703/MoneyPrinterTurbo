@@ -39,6 +39,7 @@ SUPPORTED_SOURCES = {
     "ofox",
     "metaso_minimax",
     "muapi",
+    "comfyui_wan",
     "useapi",
     "infistar",
     "modelflare",
@@ -56,6 +57,7 @@ SUPPORTED_SOURCES = {
     "codex_image",
     "useapi_image",
     "clipcloud_image",
+    "fooocus",
     "local",
 }
 VOLCENGINE_ARK_API_KEY_URL = (

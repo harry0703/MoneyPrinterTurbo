@@ -368,6 +368,21 @@ def render_video_provider_settings(provider, app_settings, *, tr):
         _set_runtime_config(
             "app", "infistar_video_base_url", infistar_video_base_url.strip()
         )
+    elif provider == "comfyui_wan":
+        comfyui_wan_base_url = st.text_input(
+            tr("ComfyUI Address"),
+            value=str(app_settings.get("comfyui_wan_base_url", "") or ""),
+            placeholder="http://127.0.0.1:8188",
+            key="comfyui_wan_base_url_input",
+            on_change=save_setting_from_widget,
+            args=(
+                "app",
+                "comfyui_wan_base_url",
+                "comfyui_wan_base_url_input",
+                lambda value: value.strip(),
+            ),
+        )
+        _set_runtime_config("app", "comfyui_wan_base_url", comfyui_wan_base_url.strip())
     elif provider == "muapi":
         muapi_api_key = st.text_input(
             material_credential_label("MuAPI API Key", tr=tr),
@@ -841,5 +856,5 @@ def render_material_provider_settings(provider, *, tr):
         _set_runtime_config("app", "useapi_image_model", useapi_image_model)
     elif provider == "clipcloud_image":
         _render_clipcloud_provider_settings(app_settings, tr=tr)
-    elif provider in {"codex_image", "openai_image"}:
+    elif provider in {"codex_image", "openai_image", "fooocus"}:
         render_material_image_settings(provider, app_settings, tr=tr)

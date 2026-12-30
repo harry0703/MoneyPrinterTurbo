@@ -296,6 +296,7 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
             "infistar",
             "wavespeed",
             "muapi",
+            "comfyui_wan",
             "useapi",
             "yir",
             "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter",
@@ -303,6 +304,7 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
             "codex_image",
             "useapi_image",
             "clipcloud_image",
+            "fooocus",
             "local",
         ]
 

@@ -33,6 +33,8 @@ from app.services import (
     aigei,
     codex_image,
     generation_progress,
+    comfyui_fooocus_image,
+    comfyui_wan_video,
     infistar_video,
     hiapi_video,
     hotapi_video,
@@ -1117,6 +1119,15 @@ def download_videos(
     elif material_directory and not os.path.isdir(material_directory):
         material_directory = ""
 
+    if source == "comfyui_wan":
+        # Local and free, but slow: still generate only the clips the narration needs.
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=search_terms, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(comfyui_wan_video.generate_video, seconds=max_clip_duration),
+            error_type=comfyui_wan_video.ComfyUIWanError, label="Local Wan",
+            clip_speed=clip_speed,
+        )
     if source == "infistar":
         return _download_paid_content_on_demand(
             task_id=task_id, search_terms=search_terms, video_aspect=video_aspect,
@@ -1269,7 +1280,7 @@ def download_videos(
             source=source,
             endpoint_snapshot=jalapeno_video_endpoint,
         )
-    if source in {"openai_image", "codex_image", "useapi_image", "clipcloud_image"}:
+    if source in {"openai_image", "codex_image", "useapi_image", "clipcloud_image", "fooocus"}:
         # 与 WaveSpeed 相同的按需付费语义：文生图按张计费，逐段生成、凑够
         # 所需时长立即停止。生成结果是一次性的本地图片文件，也不参与 24
         # 小时搜索缓存——缓存会让不同任务反复拿到同一张图。
@@ -1279,6 +1290,11 @@ def download_videos(
                 "image_generator": image.generate_images_codex,
                 "provider": source,
                 "codex_image_context": codex_image_context,
+            }
+        elif source == "fooocus":
+            image_options = {
+                "image_generator": comfyui_fooocus_image.generate_images,
+                "provider": source,
             }
         elif source == "useapi_image":
             image_options = {

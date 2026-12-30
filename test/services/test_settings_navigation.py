@@ -33,6 +33,7 @@ FIELDS = {
     "infistar": ("ai_video", "infistar_video_api_key_input"),
     "wavespeed": ("ai_video", "wavespeed_api_keys_input"),
     "muapi": ("ai_video", "muapi_api_key_input"),
+    "comfyui_wan": ("ai_video", "comfyui_wan_base_url_input"),
     "useapi": ("ai_video", "useapi_api_token_input"),
     "yir": ("ai_video", "yir_api_key_input"),
     "pixelrouter": ("ai_video", "pixelrouter_api_key_input"),
@@ -45,6 +46,7 @@ FIELDS = {
     "codex_image": ("ai_image", "codex_image_timeout_input"),
     "useapi_image": ("ai_image", "useapi_image_api_token_input"),
     "clipcloud_image": ("ai_image", "clipcloud_api_key_input"),
+    "fooocus": ("ai_image", "fooocus_comfyui_address_input"),
 }
 
 

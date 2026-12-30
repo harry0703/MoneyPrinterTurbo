@@ -1,6 +1,10 @@
 {
   "Language": "Español",
   "Translation": {
+    "Local Fooocus Image Help": "Generate images with your Fooocus model through your own ComfyUI. Free. Start ComfyUI first.",
+    "Local Wan Video Help": "Generate clips with Wan 2.2 on your own ComfyUI. Free, but each clip can take many minutes. Start ComfyUI first.",
+    "ComfyUI Address": "ComfyUI Address",
+    "Please Enter the ComfyUI Address": "Please set the ComfyUI address in the material source settings.",
     "codex.oauth.login": "Conectar ChatGPT mediante código",
     "codex.oauth.disconnect": "Desconectar ChatGPT",
     "codex.oauth.connected": "Cuenta de ChatGPT conectada. Se utilizará tu cuota de Codex.",
