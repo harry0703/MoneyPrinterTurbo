@@ -192,6 +192,25 @@ def test_safety_margin_does_not_consume_trimmed_source(render_batch):
     assert result.warnings == []
 
 
+@pytest.mark.parametrize("green_frames,expected", [
+    (42, [["red.mp4", "green.mp4"], ["blue.mp4"]]),
+    (41, [["red.mp4", "green.mp4", "blue.mp4"]] * 2),
+])
+def test_batch_counts_only_materials_with_a_visible_frame(render_batch, green_frames, expected):
+    # 36 + 42 frames cover 2.6 seconds exactly, even though 1.2 + 1.4 < 2.6.
+    sources = {
+        "red.mp4": ("", 36 / 30),
+        "green.mp4": ("", green_frames / 30),
+        "blue.mp4": ("", 78 / 30),
+    }
+    result = render_batch(
+        sources=sources, source="local", match=False, count=2, duration=2.6,
+        mode=video.VideoConcatMode.sequential,
+    )
+    assert [item["local_files"] for item in result.selections] == expected
+    assert result.selections[1]["reused_files"] == [name for name in expected[1] if name in expected[0]]
+
+
 def test_short_sources_and_looping_still_fill_narration(render_batch):
     sources = {"short.mp4": ("room", 1), "long.mp4": ("window", 3)}
     result = render_batch(sources=sources, count=2)
