@@ -306,6 +306,41 @@ def test_failed_retry_and_last_success(native):
     assert Path(success["export"]["path"]).exists()
 
 
+@pytest.mark.parametrize("legacy_cache", [False, True])
+def test_truncated_narration_does_not_replace_last_export(
+    native, monkeypatch, legacy_cache
+):
+    project, request, _, root = native
+    project.render()
+    # Drop 0.1 s of mono PCM without changing the length in the WAV header.
+    voice = root / "voice.wav"
+    voice.write_bytes(voice.read_bytes()[:-9600])
+    project.create_revision(request, relative_to=root)
+    if legacy_cache:
+        # Recreate the old cache key and the successful partial decode.
+        with monkeypatch.context() as legacy:
+            legacy.setattr(video_project, "_NARRATION_DECODE_FLAGS", ())
+            project.render()
+    previous = project.metadata()["last_successful_export"]
+    stages = project.status()["stages"]
+
+    with pytest.raises(ProjectError, match="media command failed"):
+        project.render()
+    status = project.status()
+    assert status["failed_stage"] == "opening:audio"
+    assert status["stages"] == stages
+    assert {"export", "promoted", "scene_clips"}.isdisjoint(status)
+    assert "opening:audio" in _builds(project)
+    assert project.metadata()["last_successful_export"] == previous
+
+
+def test_narration_decoder_reports_an_error_but_exits_zero(tmp_path):
+    # Some FFmpeg builds only report the error on stderr even with -xerror.
+    decoder = [sys.executable, "-c", "import sys; sys.stderr.write('bad audio frame')"]
+    with pytest.raises(ProjectError, match="bad audio frame"):
+        VideoProject(tmp_path)._run([*decoder, "-xerror"], tmp_path / "cancel.json", 10)
+
+
 def test_cancel_then_explicit_retry(native):
     project, _, _, _ = native
 

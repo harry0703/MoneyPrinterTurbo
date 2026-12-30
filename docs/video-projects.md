@@ -86,6 +86,10 @@ All scene outputs use the same dimensions, frame rate and stereo 48kHz audio.
 The final BGM mix loops music to the timeline duration and does not normalize
 narration away. Zero BGM volume produces an unmixed export.
 
+If FFmpeg reports a decoding error while preparing narration, rendering stops
+at `<scene_id>:audio`. Repair or replace the recording and run `revise` again
+to snapshot the corrected file. A retry uses the original snapshot.
+
 `narration` is provenance text, not a TTS request. When changing narration, provide
 its newly prepared audio too; the CLI cannot verify that the recording speaks the
 text. Word-aligned subtitles, transitions, overlays and provider generation are
