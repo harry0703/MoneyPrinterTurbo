@@ -35,6 +35,21 @@ def _width(text, fontsize):
             80,
             ["新幹線の往復の料金は", "27,740円かかります"],
         ),
+        (
+            "新幹線の往復の料金は２７，７４０円かかります",
+            80,
+            ["新幹線の往復の料金は", "２７，７４０円かかります"],
+        ),
+        (
+            "上海的年均气温现在已经达到了２３．５摄氏度",
+            60,
+            ["上海的年均气温现在已经达到了", "２３．５摄氏度"],
+        ),
+        (
+            "お知らせはこちらからＡＢＣ１２３を参照",
+            68,
+            ["お知らせはこちらから", "ＡＢＣ１２３を参照"],
+        ),
     ],
 )
 def test_wrap_keeps_words_and_numbers_inside_chinese_or_japanese_whole(
@@ -85,6 +100,9 @@ def test_wrap_keeps_a_closing_mark_with_its_word_before_a_full_line():
         ("我喜欢的是“红楼梦”", "我喜欢的是“", ["我喜欢的是", "“红楼梦”"]),
         # The comma ends a phrase here, so the word after it can start a line.
         ("今天真好,Starbucks很近", "今天真好,Star", ["今天真好,", "Starbucks很", "近"]),
+        ("请选Ａ，Ｂ或Ｃ", "请选Ａ，", ["请选Ａ，", "Ｂ或Ｃ"]),
+        ("请在１０：３０到达", "请在１０：", ["请在", "１０：３０", "到达"]),
+        ("比去年增长１２％", "比去年增长１２", ["比去年增长", "１２％"]),
     ],
 )
 def test_wrap_keeps_opening_and_closing_marks_with_chinese_text(text, width_of, lines):

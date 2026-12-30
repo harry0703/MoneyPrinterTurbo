@@ -135,6 +135,29 @@ def test_discarding_audio_keeps_the_last_picture(
         assert _color(clip, last_frame / video.fps) == "blue"
 
 
+@pytest.mark.parametrize("frames", [1, 10])
+def test_sequential_video_keeps_the_last_frame_when_duration_rounds_down(
+    tmp_path, monkeypatch, frames
+):
+    blue, red, speech, output = (
+        tmp_path / name for name in ("blue.mp4", "red.mp4", "speech.wav", "combined.mp4")
+    )
+    _ffmpeg("-f", "lavfi", "-i", "color=blue:s=64x64:r=30", "-frames:v", frames, blue)
+    _ffmpeg("-f", "lavfi", "-i", "color=red:s=64x64:r=30:d=1", red)
+    _ffmpeg("-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono:d=1", speech)
+    monkeypatch.setitem(video.config.app, "video_codec", "libx264")
+    monkeypatch.setattr(VideoAspect, "to_resolution", lambda self: (64, 64))
+    video.combine_videos(
+        str(output), [str(blue), str(red)], str(speech),
+        video_aspect=VideoAspect.square, video_concat_mode=VideoConcatMode.sequential,
+        max_clip_duration=5, threads=1,
+    )  # fmt: skip
+    # MoviePy reports 0.03 or 0.33 seconds, enough for only 0 or 9 frames.
+    with VideoFileClip(str(output), audio=False) as rendered:
+        assert _color(rendered, (frames - 1) / 30) == "blue"
+        assert _color(rendered, frames / 30) == "red"
+
+
 def test_sequential_video_switches_at_the_last_picture(
     tmp_path, monkeypatch, short_video_with_long_audio
 ):

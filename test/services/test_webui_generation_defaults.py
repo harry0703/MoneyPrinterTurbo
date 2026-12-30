@@ -1,6 +1,7 @@
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
@@ -337,6 +338,23 @@ def test_invalid_saved_generation_settings_fall_back_without_breaking_webui():
     assert app.session_state["loomloom_candidate_count"] == 1
     assert app.session_state["loomloom_script_duration_seconds"] == 600
     assert app.session_state["loomloom_video_scene_count"] == 1
+
+
+@pytest.mark.parametrize("saved,shown", [(120, 100), (24, 30)])
+def test_saved_font_size_outside_slider_range_keeps_the_page_usable(saved, shown):
+    """The CLI reads the same key and accepts sizes the slider cannot show."""
+    test_ui_config = dict(
+        config.ui, language="en", voice_mode="none", font_size=saved
+    )
+
+    with (
+        patch.object(config, "app", dict(config.app, video_source="pexels")),
+        patch.object(config, "ui", test_ui_config),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = _new_app()
+
+    assert _widget_by_key(app.slider, "font_size_slider").value == shown
 
 
 def test_ofox_source_shows_unchecked_paid_task_confirmation():

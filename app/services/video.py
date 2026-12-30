@@ -626,6 +626,13 @@ def _run_concat_with_heartbeat(command: list[str], output_file: str):
         stop_event.set()
 
 
+def _concat_frame_limit(max_duration: float | None) -> int | float:
+    if max_duration is not None and max_duration > 0:
+        # Count frames starting before the same millisecond cutoff passed to FFmpeg's -t.
+        return math.ceil(Fraction(f"{max_duration:.3f}") * fps)
+    return math.inf
+
+
 def _concat_clips_by_stream_copy(
     clip_files: List[str],
     output_file: str,
@@ -666,10 +673,7 @@ def _concat_clips_by_stream_copy(
                 raise ValueError(f"stream parameters differ: {os.path.basename(path)}")
             return stream.frames
 
-    remaining = math.inf
-    if max_duration is not None and max_duration > 0:
-        # The number of frames that "-t" keeps when the clips are re-encoded.
-        remaining = math.ceil(round(max_duration, 3) * fps - 1e-6)
+    remaining = _concat_frame_limit(max_duration)
     parts = []
     frame_total = 0
     temp_files = []
@@ -928,8 +932,10 @@ def _open_image_clip_with_fallback(image_path: str):
         return ImageClip(sanitized_path), sanitized_path
 
 
-def _video_stream_end(stream, container, units_per_second: int) -> float | None:
-    """Return the picture end, including its start delay, if the container runs longer."""
+def _video_stream_end(
+    stream, container, units_per_second: int, moviepy_duration: float
+) -> float | None:
+    """Recover a picture end lost to rounding or hidden by a longer soundtrack."""
     if container.start_time is None or container.duration is None:
         return None
     if stream.start_time is None or not stream.time_base or (stream.duration or 0) <= 0:
@@ -940,9 +946,18 @@ def _video_stream_end(stream, container, units_per_second: int) -> float | None:
         return None
     container_start = Fraction(container.start_time, units_per_second)
     end = stream.start_time * stream.time_base - container_start + duration
-    # MoviePy rounds to hundredths of a second. Compare in the container's
-    # own units so a rounded duration cannot look like an audio tail.
-    if math.ceil(end * units_per_second) >= container.duration:
+    if end > moviepy_duration:
+        # MoviePy can report ten frames at 30 fps as 0.33 s and write only nine.
+        # Only recover that fraction when frame count, stream and container agree.
+        if (
+            not stream.guessed_rate
+            or duration * stream.guessed_rate != stream.frames
+            or round(float(end), 2) != moviepy_duration
+            or abs(end * units_per_second - container.duration) > 1
+        ):
+            return None
+    elif not container.streams.audio or math.ceil(end * units_per_second) >= container.duration:
+        # Rounding up to hundredths is not evidence of an audio tail.
         return None
     # MoviePy truncates duration * fps. Rounding 245/30 down loses frame 245.
     seconds = float(end)
@@ -970,17 +985,17 @@ def _use_decoded_video_timing(clip, video_path: str) -> None:
             stream = container.streams.best("video")
             rate = float(stream.guessed_rate or 0)
             video_end = None
-            # MoviePy uses the container duration even with audio=False. A longer
-            # discarded soundtrack would repeat the last frame over the next clip.
-            if clip.audio is None and container.streams.audio:
-                video_end = _video_stream_end(stream, container, av.time_base)
+            # With audio=False, the footage ends with the picture. The rounded
+            # container duration can lose a frame or include discarded audio.
+            if clip.audio is None:
+                video_end = _video_stream_end(stream, container, av.time_base, reader.duration)
     except Exception as exc:
         logger.debug(f"keep MoviePy timing for {video_path}: {exc}")
         return
 
-    trim_audio_tail = video_end is not None and 0 < video_end < reader.duration
+    change_duration = video_end is not None and video_end > 0
     change_rate = rate > 0 and rate != reader.fps
-    if trim_audio_tail:
+    if change_duration:
         reader.duration = clip.duration = clip.end = video_end
     if change_rate:
         logger.debug(
@@ -988,7 +1003,7 @@ def _use_decoded_video_timing(clip, video_path: str) -> None:
             f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
         )
         reader.fps = clip.fps = rate
-    if trim_audio_tail or change_rate:
+    if change_duration or change_rate:
         reader.n_frames = int(reader.duration * reader.fps)
 
 
@@ -1524,12 +1539,12 @@ def combine_videos(
         )
         if used_video_paths is not None:
             # Exclude safety-margin clips that FFmpeg trims entirely from the output.
-            elapsed = 0.0
+            remaining = _concat_frame_limit(audio_duration)
             for clip in processed_clips:
-                if elapsed >= audio_duration:
+                if remaining <= 0:
                     break
                 used_video_paths.append(clip.source_file_path)
-                elapsed += clip.duration
+                remaining -= round(clip.duration * fps)
     finally:
         # FFmpeg failures and timeouts must not strand one encoded MP4 per clip.
         # Repeated clips share a path; delete_files already deduplicates them.
@@ -1546,7 +1561,7 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     # 含阿拉伯字母的字幕整段由 khatt 整形绘制（见 subtitle_shaping），手工
     # 换行拆出的每一行（包括其中的英文翻译行）都要按 khatt 测量。
     if shaped is None:
-        shaped = subtitle_shaping.needs_shaping(text)
+        shaped = subtitle_shaping.needs_shaping(text, font)
     if "\n" in text:
         # Hard breaks in SRT text are separate layout lines. Measuring a token
         # across a newline makes Pillow count both lines as one wide string,
@@ -1624,6 +1639,12 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
             if units and (
                 unicodedata.category(char).startswith("M")
                 or units[-1][-1] in linkers
+                # Hangul vowels and final consonants can complete a syllable.
+                # Use NFC only to test the boundary, keeping the original letters.
+                or (
+                    "\u1161" <= char <= "\u11c2"
+                    and len(unicodedata.normalize("NFC", units[-1] + char)) == 1
+                )
             ):
                 units[-1] += char
             else:
@@ -1644,9 +1665,23 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         units = []
         previous = " "
         in_word = False
-        for unit in attached_text_units(line):
+        characters = attached_text_units(line)
+        for index, unit in enumerate(characters):
             closes = unit[0] in line_start_punctuation
-            is_word = not unit.isspace() and not is_wide(unit)
+            # Fullwidth letters and digits form words too. A fullwidth comma
+            # or colon joins digits in ２７，７４０ or １０：３０, but not phrases.
+            numeric_separator = (
+                unit in "，．："
+                and previous[0].isdecimal()
+                and index + 1 < len(characters)
+                and characters[index + 1][0].isdecimal()
+            )
+            is_word = not unit.isspace() and (
+                not is_wide(unit)
+                or (unit[0].isalnum() and unicodedata.east_asian_width(unit[0]) == "F")
+                or numeric_separator
+                or unit == "％"
+            )
             if (
                 not unit.isspace()
                 and not previous.isspace()
@@ -1914,7 +1949,7 @@ def subtitle_font_supports_text(font_path: str, text: str) -> bool:
     )[:64]
     if not sample:
         return True
-    if subtitle_shaping.needs_shaping(sample):
+    if subtitle_shaping.needs_shaping(sample, font_path):
         # 阿拉伯字母文本由 khatt 绘制，所选字体缺字时改用后备字体：
         # 判断实际用来绘制的字体能否画出全部字母和数字。
         return subtitle_shaping.supports_text(font_path, sample)
@@ -2010,7 +2045,7 @@ def generate_video(
         params.font_size = int(params.font_size)
         params.stroke_width = int(params.stroke_width)
         phrase = subtitle_item[1]
-        shaped = subtitle_shaping.needs_shaping(phrase)
+        shaped = subtitle_shaping.needs_shaping(phrase, font_path)
         clip_font = (
             subtitle_shaping.cue_font(shaped_font, font_path, phrase)
             if shaped
@@ -2041,6 +2076,7 @@ def generate_video(
             max_width=text_max_width,
             font=clip_font,
             fontsize=params.font_size,
+            shaped=shaped,
             fallbacks=clip_fallbacks,
         )
         interline = int(params.font_size * 0.25)
@@ -2251,8 +2287,13 @@ def generate_video(
                 font_size=params.font_size,
             )
 
+        subtitles = []
         if params.subtitle_enabled and subtitle_path and os.path.exists(subtitle_path):
             subtitles = moviepy_subtitles(subtitle_path)
+            if not subtitles:
+                logger.warning("No readable subtitle cues; rendering without captions")
+
+        if subtitles:
             font_path = _video_subtitle_font(
                 font_path, (text for _, text in subtitles)
             )

@@ -203,6 +203,27 @@ def test_actions_reject_other_tasks_but_accept_their_own_results(output, monkeyp
     open_folder.assert_called_once_with(own_video.parent)
 
 
+@pytest.mark.parametrize("action", ["history", "completion"])
+def test_open_task_folder_escapes_uri_characters(tmp_path, monkeypatch, action):
+    from webui.features.generation import run_view
+
+    root = tmp_path / "素材 #1 %20" / "tasks"
+    task_id = "12345678-1234-1234-1234-123456789abc"
+    folder = root / task_id
+    folder.mkdir(parents=True)
+    opened = Mock()
+    monkeypatch.setattr(actions.utils, "task_dir", lambda: str(root))
+    monkeypatch.setattr(actions, "_is_headless_server", lambda: False)
+    monkeypatch.setattr("webbrowser.open", opened)
+
+    if action == "history":
+        actions.open_task_path(task_id, folder, tr=str)
+    else:
+        run_view.open_task_folder(task_id)
+
+    opened.assert_called_once_with(folder.as_uri())
+
+
 def test_history_and_preview_cannot_change_owners(output, monkeypatch):
     from webui.features.tasks import history, restore
 
