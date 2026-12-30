@@ -89,15 +89,57 @@ def _ensure_model_loaded() -> bool:
     return True
 
 
-def _ends_sentence(word: str) -> bool:
+def _end_of_last_stop(text: str) -> int:
+    """Return the index after the punctuation mark that ends text, or 0 without one."""
     # Look past attached closing marks without removing them from the caption.
-    end = len(word)
+    end = len(text)
     while end:
-        char = word[end - 1]
+        char = text[end - 1]
         if not (char.isspace() or char in "\"'" or unicodedata.category(char) in {"Pe", "Pf"}):
             break
         end -= 1
-    return word.endswith(tuple(const.PUNCTUATIONS), 0, end)
+    return end if text.endswith(tuple(const.PUNCTUATIONS), 0, end) else 0
+
+
+def _find_sentence_ends(words) -> set[int]:
+    """
+    Return the indexes of the words of a segment that end a sentence.
+
+    The segment is split like a script, so that the dot of "Dr. Smith" or "9 a.m. sharp" ends
+    no caption. In Chinese and Japanese Whisper returns "3.14" as the words "3." and "14", and
+    "10:30" as "10:" and "30": those stay together as well.
+    """
+    text = ""
+    word_ends = []
+    for word in words:
+        if word.word[:1].isupper() and _end_of_last_stop(text):
+            # A capital letter starts a sentence here, also without a space before it.
+            text += " "
+        text += word.word
+        word_ends.append(len(text))
+
+    line_spans = []
+    line_end = 0
+    for line in utils.split_string_by_punctuations(
+        text, split_thai_and_lao_sentences=False
+    ):
+        line_start = text.index(line, line_end)
+        line_end = line_start + len(line)
+        line_spans.append((line_start, line_end))
+
+    sentence_ends = set()
+    word_start = 0
+    for index, word_end in enumerate(word_ends):
+        sentence_end = _end_of_last_stop(text[:word_end])
+        for line_start, line_end in line_spans:
+            if line_start < sentence_end <= line_end:
+                # The line goes on after this mark, or keeps it with a closing quote mark.
+                sentence_end = line_end
+                break
+        if word_start < sentence_end <= word_end:
+            sentence_ends.add(index)
+        word_start = word_end
+    return sentence_ends
 
 
 def create(
@@ -183,17 +225,18 @@ def create(
 
         if segment.words:
             is_segmented = False
+            sentence_ends = _find_sentence_ends(segment.words)
             for word in segment.words:
                 if not is_segmented:
                     seg_start = word.start
                     is_segmented = True
 
                 seg_end = word.end
-                # Accumulate words; only trailing punctuation ends a sentence.
+                # Accumulate words up to the end of the sentence.
                 seg_text += word.word
 
                 # Carry an invisible sentence into the next cue.
-                if _ends_sentence(word.word) and round(seg_end * 1000) > round(seg_start * 1000):
+                if words_idx in sentence_ends and round(seg_end * 1000) > round(seg_start * 1000):
                     # Punctuation inside a word (3.14, 1,000, 12:30) is not a
                     # sentence boundary. Remove only actual trailing delimiters.
                     seg_text = seg_text.rstrip().rstrip("".join(const.PUNCTUATIONS))
