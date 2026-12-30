@@ -3808,6 +3808,34 @@ class TestClaudeCodeProvider(unittest.TestCase):
             response = llm._generate_response("write something")
         self.assertIn("invalid response", response)
 
+    def test_non_object_json_output_is_reported_instead_of_crashing(self):
+        for stdout in ("[]", '"hello"', "123", "true"):
+            with self.subTest(stdout=stdout):
+                with (
+                    patch.object(
+                        claude_code.shutil, "which", return_value="/usr/bin/claude"
+                    ),
+                    patch.object(
+                        claude_code.subprocess,
+                        "run",
+                        return_value=self._completed(stdout=stdout),
+                    ),
+                ):
+                    response = llm._generate_response("write something")
+                self.assertIn("invalid response", response)
+
+        with (
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(
+                claude_code.subprocess,
+                "run",
+                return_value=self._completed(stdout="[]", stderr="boom", returncode=1),
+            ),
+        ):
+            response = llm._generate_response("write something")
+        self.assertIn("exited with code 1", response)
+        self.assertIn("boom", response)
+
     def test_empty_output_is_reported(self):
         with (
             patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
