@@ -96,12 +96,24 @@ def render_upload_post_settings(app_settings, *, tr):
                 manage_users_url=UPLOAD_POST_MANAGE_USERS_URL
             ))
 
+            saved_platforms = app_settings.get(
+                "upload_post_platforms", ["tiktok", "instagram"]
+            )
+            # 发布流程还接受 facebook、youtube_shorts 等名称；把配置中已有的平台加入
+            # 选项，否则 Streamlit 会因默认值不在选项中而报错。
+            # 旧配置也可能只写了一个字符串，不能把它拆成单个字母。
+            saved_names = (
+                [saved_platforms]
+                if isinstance(saved_platforms, str)
+                else saved_platforms
+            )
+            platform_options = list(
+                dict.fromkeys(["tiktok", "instagram", "youtube", *saved_names])
+            )
             upload_post_platforms = st.multiselect(
                 tr("Platforms"),
-                options=["tiktok", "instagram", "youtube"],
-                default=app_settings.get(
-                    "upload_post_platforms", ["tiktok", "instagram"]
-                ),
+                options=platform_options,
+                default=saved_platforms,
                 key="upload_post_platforms_multiselect",
                 on_change=save_setting_from_widget,
                 args=(
@@ -111,14 +123,13 @@ def render_upload_post_settings(app_settings, *, tr):
                     lambda value: value,
                 ),
             )
-            if upload_post_platforms != app_settings.get(
-                "upload_post_platforms", ["tiktok", "instagram"]
-            ):
+            if upload_post_platforms != saved_platforms:
                 _set_runtime_config(
                     "app", "upload_post_platforms", upload_post_platforms
                 )
 
-            if "youtube" in upload_post_platforms:
+            # 与发布流程的判断保持一致。
+            if any(name.startswith("youtube") for name in upload_post_platforms):
                 yt_status_options = ["public", "private", "unlisted"]
                 yt_saved = app_settings.get(
                     "upload_post_youtube_privacy_status", "public"
