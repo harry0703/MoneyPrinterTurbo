@@ -78,6 +78,7 @@ def test_nullable_api_mode_reaches_native_renderer_and_completes(tmp_path):
         patch.object(
             tm.upload_post.upload_post_service, "is_configured", return_value=False
         ),
+        patch.object(tm.rizamo.rizamo_service, "is_configured", return_value=False),
         patch.object(video, "AudioFileClip", return_value=audio),
         patch.object(
             video,

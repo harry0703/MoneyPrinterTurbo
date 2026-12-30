@@ -59,7 +59,7 @@ from app.services import (
     pixelrouter_video,
     martllm_video,
 )
-from app.services import upload_post
+from app.services import rizamo, upload_post
 from app.services import state as sm
 from app.utils import file_security, utils
 from app.utils.subtitle_writer import staged_subtitle_file
@@ -1534,6 +1534,67 @@ def recover_interrupted_cross_posts(page_size: int = 100) -> int | None:
     return recovered
 
 
+def _publish_with_rizamo(
+    task_id: str,
+    video_paths: tuple[str, ...],
+    text: str,
+    settings: dict,
+    results: list[dict],
+) -> None:
+    """Publish every video through Rizamo and add one result per video."""
+    service = rizamo.RizamoService(settings)
+
+    def is_wanted() -> bool:
+        return sm.state.get_task(task_id) is not None
+
+    try:
+        accounts = service.resolve_accounts()
+    except rizamo.RizamoError as exc:
+        logger.warning(f"skip Rizamo publish, task_id: {task_id}, error: {exc}")
+        results.append(
+            {"success": False, "service": "rizamo", "error": f"Rizamo: {exc}"}
+        )
+        return
+
+    for video_index, video_path in enumerate(video_paths, start=1):
+        position = len(results)
+
+        def save_draft(post_id: str) -> bool:
+            # The draft is sent only after its ID is in the task, so an
+            # interrupted job always leaves a post the user can look up.
+            results.append(
+                {
+                    "service": "rizamo",
+                    "video_index": video_index,
+                    "post_id": post_id,
+                    "status": "processing",
+                }
+            )
+            return (
+                _patch_cross_post_state(task_id, cross_post_results=list(results))
+                is True
+            )
+
+        outcome = service.publish_video(
+            video_path,
+            text,
+            accounts,
+            idempotency_key=f"mpt-{task_id}-{video_index}",
+            is_wanted=is_wanted,
+            on_draft=save_draft,
+        )
+        results[position:] = [{**outcome, "video_index": video_index}]
+        if (
+            _patch_cross_post_state(task_id, cross_post_results=list(results))
+            is not True
+        ):
+            logger.warning(
+                f"stop Rizamo batch because its result could not be saved, "
+                f"task_id: {task_id}, video_index: {video_index}"
+            )
+            return
+
+
 def _run_cross_post(
     task_id: str,
     video_paths: tuple[str, ...],
@@ -1544,6 +1605,7 @@ def _run_cross_post(
     youtube_privacy_status: str,
     youtube_made_for_kids: bool = False,
     upload_account: dict | None = None,
+    rizamo_settings: dict | None = None,
 ) -> None:
     """后台执行跨平台发布，并只补充发布相关的任务字段。"""
     results = []
@@ -1566,16 +1628,19 @@ def _run_cross_post(
                 )
             return
 
+        networks = list(platforms)
+        if rizamo_settings is not None:
+            networks += rizamo.RizamoService(rizamo_settings).networks
         logger.info(
-            f"cross-post started, task_id: {task_id}, platforms: {', '.join(platforms)}"
+            f"cross-post started, task_id: {task_id}, platforms: {', '.join(networks)}"
         )
         youtube_extra = None
         post_title = video_subject or "Check out this video! #shorts #viral"
-        if platforms:
+        if networks:
             has_youtube = any(platform.startswith("youtube") for platform in platforms)
             social_platform = "youtube_shorts"
             if not has_youtube:
-                first = (platforms[0] or "").strip().lower()
+                first = (networks[0] or "").strip().lower()
                 # llm.py resolves unknown ids to its default platform.
                 social_platform = _CROSS_POST_SOCIAL_PLATFORMS.get(first, first)
             metadata = llm.generate_social_metadata(
@@ -1600,7 +1665,7 @@ def _run_cross_post(
                 or "Check out this video! #shorts #viral"
             )
 
-        for video_path in video_paths:
+        for video_path in video_paths if platforms else ():
             pending_result_index = None
 
             def record_background_request(request_id: str) -> None:
@@ -1643,6 +1708,11 @@ def _run_cross_post(
                 results.append(result)
             else:
                 results[pending_result_index] = result
+
+        if rizamo_settings is not None:
+            _publish_with_rizamo(
+                task_id, video_paths, post_title, rizamo_settings, results
+            )
 
         failures = [result for result in results if not result.get("success")]
         if failures:
@@ -1746,6 +1816,7 @@ def _schedule_cross_post(
     platforms: list[str],
     youtube_privacy_status: str,
     youtube_made_for_kids: bool = False,
+    rizamo_settings: dict | None = None,
 ) -> str | None:
     """提交后台发布任务；成功返回 None，调度失败返回可查询的错误原因。"""
     if not _cross_post_slots.acquire(blocking=False):
@@ -1774,6 +1845,7 @@ def _schedule_cross_post(
             youtube_privacy_status,
             youtube_made_for_kids,
             upload_post.upload_post_service.snapshot_account(),
+            rizamo_settings,
         )
         _register_cross_post_future(task_id, future)
         future.add_done_callback(partial(_finalize_cross_post_future, task_id))
@@ -2332,11 +2404,21 @@ def _run_pipeline(
     platforms = (
         list(upload_post.upload_post_service.platforms) if cross_post_enabled else []
     )
-    should_cross_post = cross_post_enabled and bool(platforms)
     if cross_post_enabled and not platforms:
         logger.warning(
             f"skip cross-post because no platforms are configured, task_id: {task_id}"
         )
+    # The key and accounts are fixed here: later settings changes must not
+    # redirect a video that is already queued.
+    rizamo_settings = None
+    if rizamo.rizamo_service.is_configured() and rizamo.rizamo_service.auto_upload:
+        if rizamo.rizamo_service.accounts:
+            rizamo_settings = rizamo.rizamo_service.snapshot()
+        else:
+            logger.warning(
+                f"skip Rizamo because no accounts are selected, task_id: {task_id}"
+            )
+    should_cross_post = bool(platforms) or rizamo_settings is not None
     cross_post_state = const.CROSS_POST_STATE_PENDING if should_cross_post else None
 
     kwargs = {
@@ -2373,6 +2455,7 @@ def _run_pipeline(
             youtube_made_for_kids=(
                 upload_post.upload_post_service.youtube_made_for_kids
             ),
+            rizamo_settings=rizamo_settings,
         )
         # 队列满或线程池关闭属于同步可知的调度失败。任务状态已经由调度函数
         # 更新，这里同步修正返回快照，避免调用方收到与后续查询不一致的 pending。

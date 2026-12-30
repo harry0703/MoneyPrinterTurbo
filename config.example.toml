@@ -1222,6 +1222,18 @@ upload_post_youtube_made_for_kids = false
 # Cross-post jobs run in the current process and are not resumed after restart.
 upload_post_max_pending_tasks = 10
 
+# Rizamo can publish generated videos to your own TikTok (as a draft), Instagram,
+# Facebook, Threads, LinkedIn, and Bluesky accounts, next to or instead of Upload-Post.
+# Connect the accounts and create an API key at https://app.rizamo.com/developers
+# API documentation: https://docs.rizamo.com/
+rizamo_enabled = false
+rizamo_api_key = ""
+# Accounts as "network/handle", for example ["tiktok/cafelumen", "instagram/cafelumen"].
+# The WebUI lists the connected ones in Settings > Auto-Publish.
+rizamo_accounts = []
+# Automatically publish successful video outputs after generation.
+rizamo_auto_upload = false
+
 # =============================================================================
 # Whisper Subtitles / Whisper 字幕
 # =============================================================================

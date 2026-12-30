@@ -32,6 +32,10 @@ class TestTaskService(unittest.TestCase):
         # 影响后续恢复测试，同时不会触碰真正线程池中的生产任务。
         with tm._cross_post_registry_lock:
             tm._cross_post_futures.clear()
+        # Never publish with the Rizamo account of whoever runs the tests.
+        rizamo_off = patch.object(tm.rizamo, "rizamo_service", tm.rizamo.RizamoService({}))
+        rizamo_off.start()
+        self.addCleanup(rizamo_off.stop)
 
     def tearDown(self):
         with tm._cross_post_registry_lock:
