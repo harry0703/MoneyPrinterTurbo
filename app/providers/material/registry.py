@@ -36,6 +36,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("hotapi", "ai_video", "HotAPI", featured=True),
     MaterialProviderSpec("wavespeed", "ai_video", "WaveSpeed", "wavespeed_api_keys"),
     MaterialProviderSpec("muapi", "ai_video", "MuAPI"),
+    MaterialProviderSpec("comfyui_wan", "ai_video", "Local Wan 2.2 (ComfyUI)"),
     MaterialProviderSpec("useapi", "ai_video", "useapi.net AI Video", label_key="useapi.net AI Video"),
     MaterialProviderSpec("yir", "ai_video", "Yir AI Video", label_key="Yir AI Video"),
     MaterialProviderSpec("pixelrouter", "ai_video", "Pixel Router AI Video", label_key="Pixel Router AI Video"),
@@ -57,6 +58,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec("codex_image", "ai_image", "OpenAI Codex Images", label_key="codex.image.label"),
     MaterialProviderSpec("useapi_image", "ai_image", "useapi.net AI Image", label_key="useapi.net AI Image"),
     MaterialProviderSpec("clipcloud_image", "ai_image", "ClipCloud AI Images", label_key="ClipCloud AI Images"),
+    MaterialProviderSpec("fooocus", "ai_image", "Local Fooocus model (ComfyUI)"),
     MaterialProviderSpec("local", "local", "Local Files", label_key="Local file"),
 )
 

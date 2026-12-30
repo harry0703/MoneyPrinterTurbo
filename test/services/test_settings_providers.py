@@ -172,7 +172,9 @@ MATERIAL_VALUES = {
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},
+    "comfyui_wan": {"comfyui_wan_base_url": "http://127.0.0.1:8188"},
     "useapi": {"useapi_api_token": "synthetic-key"},
+    "fooocus": {"comfyui_wan_base_url": "http://127.0.0.1:8188"},
     "openai_image": {
         "openai_image_api_keys": ["synthetic-key"],
         "openai_image_base_url": "https://images.example/v1",
@@ -199,13 +201,14 @@ def test_every_material_provider_requires_local_configuration(provider_id):
         codex_connected=provider_id == "codex_image",
     )
     assert provider_id in result[group]
-    # The useapi.net video and image sources share one token by design.
+    # useapi.net sources share one token, and the local sources one ComfyUI address.
     assert {
         provider for providers in result.values() for provider in providers
     } == {provider_id} | SHARED_CREDENTIALS.get(provider_id, set())
 
 
-SHARED_CREDENTIALS = {"useapi": {"useapi_image"}, "useapi_image": {"useapi"}}
+SHARED_CREDENTIALS = {"useapi": {"useapi_image"}, "useapi_image": {"useapi"},
+                      "comfyui_wan": {"fooocus"}, "fooocus": {"comfyui_wan"}}
 
 
 def test_readiness_fixtures_cover_every_registered_remote_material_provider():

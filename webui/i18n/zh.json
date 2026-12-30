@@ -1,6 +1,7 @@
 {
   "Language": "简体中文",
   "Translation": {
+    "Local Fooocus Image Help": "Generate images with your Fooocus model through your own ComfyUI. Free. Start ComfyUI first.",
     "codex.oauth.login": "通过验证码连接 ChatGPT",
     "codex.oauth.disconnect": "断开 ChatGPT 连接",
     "codex.oauth.connected": "已连接 ChatGPT 账号。请求将使用你的 Codex 配额。",
@@ -830,6 +831,9 @@
     "OFox Vendor Volcengine": "火山引擎（中国大陆）",
     "OFox Vendor Auto": "自动分发（网关调度）",
     "MuAPI AI Video": "MuAPI AI 视频",
+    "Local Wan Video Help": "Generate clips with Wan 2.2 on your own ComfyUI. Free, but each clip can take many minutes. Start ComfyUI first.",
+    "ComfyUI Address": "ComfyUI Address",
+    "Please Enter the ComfyUI Address": "Please set the ComfyUI address in the material source settings.",
     "MuAPI AI Video Help": "通过 MuAPI 异步文生视频接口付费生成 AI 视频素材，并复用现有的配音、字幕和剪辑流程。",
     "MuAPI API Key": "MuAPI API Key（[获取 API Key](https://muapi.ai)）",
     "MuAPI API Key Help": "创建 MuAPI API Key 并妥善保管。MuAPI 按实际提交的任务计费。",

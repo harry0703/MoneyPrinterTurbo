@@ -1,6 +1,10 @@
 {
   "Language": "한국어",
   "Translation": {
+    "Local Fooocus Image Help": "Generate images with your Fooocus model through your own ComfyUI. Free. Start ComfyUI first.",
+    "Local Wan Video Help": "Generate clips with Wan 2.2 on your own ComfyUI. Free, but each clip can take many minutes. Start ComfyUI first.",
+    "ComfyUI Address": "ComfyUI Address",
+    "Please Enter the ComfyUI Address": "Please set the ComfyUI address in the material source settings.",
     "codex.oauth.login": "코드로 ChatGPT 연결",
     "codex.oauth.disconnect": "ChatGPT 연결 해제",
     "codex.oauth.connected": "ChatGPT 계정이 연결되었습니다. 요청에 Codex 사용 한도가 적용됩니다.",

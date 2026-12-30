@@ -200,12 +200,16 @@ def render_video_settings(
                 st.caption(tr("Metaso MiniMax H3 Help"))
             if params.video_source == "muapi":
                 st.caption(tr("MuAPI AI Video Help"))
+            if params.video_source == "comfyui_wan":
+                st.caption(tr("Local Wan Video Help"))
             if params.video_source == "useapi":
                 st.caption(tr("useapi.net AI Video Help"))
             if params.video_source == "useapi_image":
                 st.caption(tr("useapi.net Nano Banana Images Help"))
             if params.video_source == "clipcloud_image":
                 st.caption(tr("ClipCloud AI Images Help"))
+            if params.video_source == "fooocus":
+                st.caption(tr("Local Fooocus Image Help"))
             if params.video_source == "local":
                 uploaded_files = render_local_material_upload(tr=tr)
 
@@ -341,7 +345,7 @@ def render_video_settings(
             )
 
             if params.video_source in {
-                "local", "openai_image", "codex_image", "useapi_image", "clipcloud_image"
+                "local", "openai_image", "codex_image", "useapi_image", "clipcloud_image", "fooocus"
             }:
                 image_motion_labels = {
                     ImageMotion.static.value: tr("Static Image"),
@@ -400,6 +404,8 @@ def render_video_settings(
                         muapi.DEFAULT_MAX_DURATION_SECONDS + 1,
                     )
                 )
+            elif params.video_source == "comfyui_wan":
+                video_clip_durations = [2, 3, 4, 5]
             elif params.video_source == "useapi":
                 # Each model has its own lengths; Veo is generated at 8 seconds
                 # and trimmed, so shorter clips are offered for it as well.

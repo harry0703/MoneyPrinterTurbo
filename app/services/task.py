@@ -30,6 +30,7 @@ from app.services import (
     codex_oauth,
     elevenlabs_music,
     generation_progress,
+    comfyui_wan_video,
     infistar_video,
     hiapi_video,
     hotapi_video,
@@ -1142,6 +1143,12 @@ def get_video_materials(
                 details={"studiorouter_job_id": exc.task_id} if exc.task_id else None,
             )
             return None
+        except comfyui_wan_video.ComfyUIWanError as exc:
+            _mark_task_failed(
+                task_id, "materials", str(exc),
+                details={"comfyui_prompt_id": exc.task_id} if exc.task_id else None,
+            )
+            return None
         except muapi.MuAPIError as exc:
             # MuAPI tasks are billable after acceptance.  Preserve the remote
             # request ID on any ambiguous or post-completion failure so the
@@ -1269,6 +1276,7 @@ def generate_final_videos(
     allocate_batch_materials = params.video_count > 1 and params.video_source in {
         "pexels", "pixabay", "coverr", "aigei", "local", "modelflare", "hiapi", "hotapi", "yir",
         "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter",
+        "comfyui_wan",
     }
     source_usage = {}
     material_selections = []
@@ -1277,7 +1285,7 @@ def generate_final_videos(
         _get_material_source_groups(task_id, downloaded_videos)
         if (allocate_batch_materials and params.match_materials_to_script
             and params.video_source not in {"local", "modelflare", "hiapi", "hotapi", "yir", "pixelrouter", "martllm", "imagineart",
-                                            "loopling", "beatapi", "studiorouter"})
+                                            "loopling", "beatapi", "studiorouter", "comfyui_wan"})
         else {}
     )
     video_music_provider = _VIDEO_MUSIC_PROVIDERS.get(params.bgm_type)
@@ -2007,6 +2015,12 @@ def _run_pipeline(
             "preflight",
             "MuAPI video generation requires a MuAPI API key",
         )
+
+    if stop_at in {"materials", "video"} and params.video_source in {"comfyui_wan", "fooocus"}:
+        try:
+            comfyui_wan_video.check_server()
+        except comfyui_wan_video.ComfyUIWanError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
 
     if stop_at in {"materials", "video"} and params.video_source == "useapi":
         # Check the token, model and ratio before the script, voice and
