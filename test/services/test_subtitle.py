@@ -356,6 +356,58 @@ class TestSubtitleService(unittest.TestCase):
                 subtitle.create("audio.mp3", srt_path)
             self.assertEqual(captured_kwargs[0]["language"], "hi")
 
+    def test_validate_language_agrees_with_faster_whisper(self):
+        """The early check must match the one faster-whisper makes after loading the model."""
+        from faster_whisper.tokenizer import Tokenizer
+
+        def whisper_check(code):
+            vocabulary = SimpleNamespace(token_to_id=lambda _token: 0)
+            Tokenizer(vocabulary, multilingual=True, task="transcribe", language=code)
+
+        with patch.object(subtitle, "model_size", "large-v3"):
+            for value, code in (("en", "en"), (" ZH ", "zh"), ("yue", "yue")):
+                with (
+                    self.subTest(value=value),
+                    patch.object(subtitle.config, "whisper", {"language": value}),
+                ):
+                    whisper_check(code)
+                    self.assertEqual(subtitle.validate_language(), code)
+
+            for value in ("en-US", "zh_CN", "auto", "English"):
+                with (
+                    self.subTest(value=value),
+                    patch.object(subtitle.config, "whisper", {"language": value}),
+                ):
+                    with self.assertRaises(ValueError):
+                        whisper_check(value.lower())
+                    with self.assertRaisesRegex(
+                        ValueError, '"en" for English.*blank for auto-detection'
+                    ):
+                        subtitle.validate_language()
+
+    def test_validate_language_allows_what_whisper_does_not_reject(self):
+        """English-only models ignore the setting; without faster-whisper it is never used."""
+        missing_package = {"faster_whisper": None, "faster_whisper.tokenizer": None}
+        with patch.object(subtitle.config, "whisper", {"language": "en-US"}):
+            with patch.object(subtitle, "model_size", "base.en"):
+                self.assertEqual(subtitle.validate_language(), "en-us")
+            with (
+                patch.object(subtitle, "model_size", "large-v3"),
+                patch.dict(sys.modules, missing_package),
+            ):
+                self.assertEqual(subtitle.validate_language(), "en-us")
+
+    def test_transcription_rejects_invalid_language_before_loading_the_model(self):
+        """The WebUI transcript button does not go through the task preflight."""
+        with (
+            patch.object(subtitle, "model_size", "large-v3"),
+            patch.object(subtitle.config, "whisper", {"language": "en-US"}),
+            patch.object(subtitle, "_ensure_model_loaded", return_value=False) as load_model,
+        ):
+            with self.assertRaisesRegex(ValueError, "blank for auto-detection"):
+                subtitle.transcribe_audio_bytes(b"wav-audio")
+        load_model.assert_not_called()
+
     def test_sentence_mode_keeps_words_with_no_display_time(self):
         segment = SimpleNamespace(
             start=0.5, end=1.2,

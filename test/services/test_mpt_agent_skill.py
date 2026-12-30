@@ -1396,6 +1396,42 @@ class TestMptAgentSkill(unittest.TestCase):
             )
             self.assertEqual(command[-2:], ["--stop-at", "video"])
 
+    def test_generation_lists_numbered_finals_in_render_order(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            task_id = "12345678-1234-1234-1234-123456789abc"
+            folder = root / "storage" / "tasks" / task_id
+            folder.mkdir(parents=True)
+            (folder / "final-11.mp4").touch()
+            (folder / "final-12.mp4").mkdir()
+            (folder / "final-preview.mp4").write_bytes(b"preview")
+
+            with (
+                patch.dict(os.environ, {"MPT_HOME": ""}),
+                patch.object(mpt_agent.shutil, "which", return_value="uv"),
+                patch.object(mpt_agent, "run_checked"),
+                patch.object(mpt_agent.uuid, "uuid4", return_value=task_id),
+                patch.object(
+                    mpt_agent.subprocess, "run", return_value=SimpleNamespace(returncode=0)
+                ),
+            ):
+                with self.assertRaisesRegex(mpt_agent.SkillError, "without a valid final MP4"):
+                    mpt_agent.generate_video(root, "topic", [])
+                failed = json.loads(mpt_agent.result_manifest_path(root).read_text(encoding="utf-8"))
+                self.assertEqual(failed["status"], "failed")
+                self.assertEqual(failed["video_files"], [])
+
+                expected = [folder / f"final-{index}.mp4" for index in range(1, 11)]
+                for video in reversed(expected):
+                    video.write_bytes(b"video")
+                videos, _, _, manifest = mpt_agent.generate_video(
+                    root, "topic", ["--video-count", "10"]
+                )
+
+            self.assertEqual(videos, [path.resolve() for path in expected])
+            result = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(result["video_files"], [str(path) for path in videos])
+
     def test_generation_failure_prints_original_model_error(self):
         """生成失败时保留模型原始错误，避免 Skill 层猜测供应商语义。"""
         with tempfile.TemporaryDirectory() as temp_dir:

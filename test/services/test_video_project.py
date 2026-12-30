@@ -306,6 +306,41 @@ def test_failed_retry_and_last_success(native):
     assert Path(success["export"]["path"]).exists()
 
 
+@pytest.mark.parametrize("legacy_cache", [False, True])
+def test_truncated_narration_does_not_replace_last_export(
+    native, monkeypatch, legacy_cache
+):
+    project, request, _, root = native
+    project.render()
+    # Drop 0.1 s of mono PCM without changing the length in the WAV header.
+    voice = root / "voice.wav"
+    voice.write_bytes(voice.read_bytes()[:-9600])
+    project.create_revision(request, relative_to=root)
+    if legacy_cache:
+        # Recreate the old cache key and the successful partial decode.
+        with monkeypatch.context() as legacy:
+            legacy.setattr(video_project, "_NARRATION_DECODE_FLAGS", ())
+            project.render()
+    previous = project.metadata()["last_successful_export"]
+    stages = project.status()["stages"]
+
+    with pytest.raises(ProjectError, match="media command failed"):
+        project.render()
+    status = project.status()
+    assert status["failed_stage"] == "opening:audio"
+    assert status["stages"] == stages
+    assert {"export", "promoted", "scene_clips"}.isdisjoint(status)
+    assert "opening:audio" in _builds(project)
+    assert project.metadata()["last_successful_export"] == previous
+
+
+def test_narration_decoder_reports_an_error_but_exits_zero(tmp_path):
+    # Some FFmpeg builds only report the error on stderr even with -xerror.
+    decoder = [sys.executable, "-c", "import sys; sys.stderr.write('bad audio frame')"]
+    with pytest.raises(ProjectError, match="bad audio frame"):
+        VideoProject(tmp_path)._run([*decoder, "-xerror"], tmp_path / "cancel.json", 10)
+
+
 def test_cancel_then_explicit_retry(native):
     project, _, _, _ = native
 
@@ -393,6 +428,28 @@ def test_interrupted_status_requires_retry(native):
 def test_settings_validation(settings):
     with pytest.raises(ProjectError):
         RenderSettings.parse(settings)
+
+
+@pytest.mark.parametrize("command", ["plan", "status", "cancel"])
+def test_cli_rejects_empty_revision(tmp_path, monkeypatch, capsys, command):
+    monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
+    (tmp_path / "clip.mp4").write_bytes(b"local fixture")
+    project = VideoProject(tmp_path / "project")
+    revision = project.create_revision(
+        {"project_id": "demo", "scenes": [{"id": "opening", "footage": "clip.mp4"}]},
+        relative_to=tmp_path,
+    )
+    marker = project.directory / "revisions" / revision["revision_id"] / "cancel.json"
+    args = ["--project", str(project.directory), command]
+
+    with pytest.raises(SystemExit) as error:
+        main([*args, "--revision", ""])
+    assert error.value.code == 1
+    assert "IDs must be" in capsys.readouterr().err
+    assert not marker.exists()
+
+    assert main(args) == 0
+    assert marker.exists() == (command == "cancel")
 
 
 @pytest.mark.parametrize("with_bom", ["manifest", "preset"])

@@ -1246,6 +1246,7 @@ device = "cpu"
 compute_type = "int8"
 # Optional Whisper language code (e.g., "en", "zh", "hi") passed as language
 # to transcribe(). Leave empty or omit for automatic language detection.
+# Any other value, such as "en-US" or "auto", fails the task at the start.
 language = ""
 # Optional prompt that biases Whisper's decoder toward specific vocabulary
 # (brand names, technical terms). Passed as initial_prompt to transcribe().

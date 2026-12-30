@@ -1235,11 +1235,13 @@ def generate_video(
         )
         raise SkillError(error)
 
-    videos = sorted(
-        path.resolve()
-        for path in task_dir.glob("final-*.mp4")
-        if path.is_file() and path.stat().st_size > 0
-    )
+    # Match the CLI's render order even when the batch reaches final-10.mp4.
+    numbered_videos = []
+    for path in task_dir.glob("final-*.mp4"):
+        match = re.fullmatch(r"final-([0-9]+)\.mp4", path.name)
+        if match and path.is_file() and path.stat().st_size > 0:
+            numbered_videos.append((int(match[1]), path))
+    videos = [path.resolve() for _, path in sorted(numbered_videos)]
     if not videos:
         error = f"generation completed without a valid final MP4; log: {log_path}"
         write_result_manifest(
