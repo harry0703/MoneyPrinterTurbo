@@ -65,6 +65,7 @@ _BENGALI_SCRIPT_RANGES = (
 _THAI_SCRIPT_RANGES = (
     (0x0E01, 0x0E3A),
     (0x0E40, 0x0E4E),
+    (0x0E50, 0x0E59),
 )
 
 # 韩文字母（谚文）与音节，不含韩元符号（₩）和带圈字母。
@@ -116,10 +117,10 @@ _KOREAN_FALLBACK_FONT_NAME = "NanumGothic-Bold.ttf"
 
 
 def _in_ranges(char: str, ranges: tuple[tuple[int, int], ...]) -> bool:
-    # 只看字母、标记和符号（L/M/S 类）：共享标点（如阿拉伯逗号/问号或天城文
-    # 句号 danda）以及纯数字不应单独触发复杂文字整形。
+    # 字体回退也要覆盖各文字的十进制数字，仍然排除共享标点（如天城文句号 danda）。
     code = ord(char)
-    return unicodedata.category(char)[0] in "LMS" and any(
+    category = unicodedata.category(char)
+    return (category[0] in "LMS" or category == "Nd") and any(
         start <= code <= end for start, end in ranges
     )
 
@@ -148,17 +149,26 @@ def _is_hangul_char(char: str) -> bool:
     return _in_ranges(char, _HANGUL_SCRIPT_RANGES)
 
 
-def needs_shaping(text: str | None) -> bool:
-    """文本是否包含需要整形的复杂文字（阿拉伯字母、希伯来文、天城文、孟加拉文、泰文或韩文）。"""
-    return any(
-        _is_arabic_char(char)
-        or _is_hebrew_char(char)
-        or _is_devanagari_char(char)
-        or _is_bengali_char(char)
-        or _is_thai_char(char)
-        or _is_hangul_char(char)
-        for char in text or ""
-    )
+def needs_shaping(text: str | None, font_path: str | None = None) -> bool:
+    """字幕是否需要 khatt 整形或补齐所选字体缺少的数字。"""
+    digits = []
+    for char in text or "":
+        if (
+            _is_arabic_char(char)
+            or _is_hebrew_char(char)
+            or _is_devanagari_char(char)
+            or _is_bengali_char(char)
+            or _is_thai_char(char)
+            or _is_hangul_char(char)
+        ):
+            if not char.isdecimal():
+                return True
+            digits.append(char)
+    # 数字本身不需要整形，但逐词字幕可能只含数字，此时也要能使用后备字体。
+    if digits and font_path:
+        _, fell_back = resolve_font(font_path, "".join(digits))
+        return fell_back
+    return False
 
 
 def can_split_words(text: str) -> bool:
@@ -559,7 +569,9 @@ def video_font(font_path: str, subtitles: Iterable[str]) -> str:
     逐条字幕各自选择字体时，同一视频中的字幕可能在两种字体之间来回切换，
     因此按全部字幕一次确定；字体回退和无法绘制的字符各提示一次。
     """
-    text = "\n".join(subtitle for subtitle in subtitles if needs_shaping(subtitle))
+    text = "\n".join(
+        subtitle for subtitle in subtitles if needs_shaping(subtitle, font_path)
+    )
     if not text:
         return font_path
     font, fell_back = resolve_font(font_path, text)
@@ -673,9 +685,9 @@ def text_clip(native, *, shaped_font: str | None = None, **kwargs):
     其余缺字由 :func:`fallback_fonts` 补全。
     """
     text = kwargs.get("text")
-    if not needs_shaping(text):
-        return native(**kwargs)
     font = kwargs.get("font") or ""
+    if not needs_shaping(text, font):
+        return native(**kwargs)
     active_font = (
         resolve_font(font, text)[0]
         if shaped_font is None

@@ -1561,7 +1561,7 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     # 含阿拉伯字母的字幕整段由 khatt 整形绘制（见 subtitle_shaping），手工
     # 换行拆出的每一行（包括其中的英文翻译行）都要按 khatt 测量。
     if shaped is None:
-        shaped = subtitle_shaping.needs_shaping(text)
+        shaped = subtitle_shaping.needs_shaping(text, font)
     if "\n" in text:
         # Hard breaks in SRT text are separate layout lines. Measuring a token
         # across a newline makes Pillow count both lines as one wide string,
@@ -1944,7 +1944,7 @@ def subtitle_font_supports_text(font_path: str, text: str) -> bool:
     )[:64]
     if not sample:
         return True
-    if subtitle_shaping.needs_shaping(sample):
+    if subtitle_shaping.needs_shaping(sample, font_path):
         # 阿拉伯字母文本由 khatt 绘制，所选字体缺字时改用后备字体：
         # 判断实际用来绘制的字体能否画出全部字母和数字。
         return subtitle_shaping.supports_text(font_path, sample)
@@ -2011,7 +2011,7 @@ def generate_video(
         params.font_size = int(params.font_size)
         params.stroke_width = int(params.stroke_width)
         phrase = subtitle_item[1]
-        shaped = subtitle_shaping.needs_shaping(phrase)
+        shaped = subtitle_shaping.needs_shaping(phrase, font_path)
         clip_font = (
             subtitle_shaping.cue_font(shaped_font, font_path, phrase)
             if shaped
@@ -2042,6 +2042,7 @@ def generate_video(
             max_width=text_max_width,
             font=clip_font,
             fontsize=params.font_size,
+            shaped=shaped,
             fallbacks=clip_fallbacks,
         )
         interline = int(params.font_size * 0.25)
