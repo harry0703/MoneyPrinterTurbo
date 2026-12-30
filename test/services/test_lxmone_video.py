@@ -561,3 +561,138 @@ def test_cli_single_and_batch_require_charge_confirmation():
     with pytest.raises(ValueError, match="--confirm-lxmone-charge"):
         cli._validate_batch_task_params(params, lxmone_charge_confirmed=False, **batch_kwargs)
     cli._validate_batch_task_params(params, lxmone_charge_confirmed=True, **batch_kwargs)
+
+
+def _live_seedance_26_flash_fixtures(task_id: str, cdn_url: str) -> tuple[dict, dict]:
+    """Redacted response shapes captured from a live 5s seedance-2.6-flash run."""
+    submit_body = {
+        "id": task_id,
+        "model": "seedance-2.6-flash",
+        "object": "video",
+        "progress": 0,
+        "request_id": task_id,
+        "status": "queued",
+        "task_id": task_id,
+    }
+    completed_body = {
+        "id": task_id,
+        "task_id": task_id,
+        "request_id": task_id,
+        "status": "completed",
+        "model": "seedance-2.6-flash",
+        "progress": 100,
+        "metadata": {"url": cdn_url, "direct_url": cdn_url},
+        "url": cdn_url,
+        "video_url": cdn_url,
+        "result_url": cdn_url,
+        "download_url": cdn_url,
+        "video": {"url": cdn_url},
+        "outputs": [
+            {
+                "content_url": cdn_url,
+                "download_url": cdn_url,
+                "mime_type": "video/mp4",
+                "type": "video",
+            }
+        ],
+        "completed_at": "2026-12-30T05:54:49.444849Z",
+    }
+    return submit_body, completed_body
+
+
+def test_live_seedance_26_flash_redacted_fixture_direct_download(monkeypatch, tmp_path, settings):
+    live_task_id = "video_dfa_00000000000000000000000000000000"
+    live_cdn_url = "https://cdn.storage.example/clips/redacted-live.mp4?sig=redacted"
+    submit_body, completed_body = _live_seedance_26_flash_fixtures(live_task_id, live_cdn_url)
+
+    clip = tmp_path / "live_fixture.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-f", "lavfi",
+            "-i", "color=c=navy:s=854x480:d=5:r=4", "-c:v", "libx264", str(clip),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    post = Mock(return_value=_raw_response(200, submit_body))
+    get = Mock(side_effect=[
+        _raw_response(200, completed_body),
+        _raw_response(200, clip.read_bytes(), headers={"Content-Type": "video/mp4"}),
+    ])
+    monkeypatch.setattr(provider.requests, "post", post)
+    monkeypatch.setattr(provider.requests, "get", get)
+
+    result = provider.generate_video(
+        search_term="golden-hour ocean wave",
+        video_aspect="16:9",
+        output_dir=tmp_path / "output",
+        settings=settings,
+    )
+
+    assert post.call_args.args == (SUBMIT_URL,)
+    assert [c.args for c in get.call_args_list] == [
+        (f"{provider.DEFAULT_BASE_URL}/videos/{live_task_id}",),
+        (live_cdn_url,),
+    ]
+    assert get.call_args_list[0].kwargs["headers"] == {"Authorization": f"Bearer {KEY}"}
+    assert get.call_args_list[1].kwargs["headers"] == {}
+    assert result.duration == pytest.approx(5.0, abs=0.3)
+    assert result.source_info["asset_id"] == live_task_id
+    assert result.source_info["rendition"] == {
+        "id": "seedance-2.6-flash", "width": 854, "height": 480,
+    }
+
+
+def test_live_seedance_26_flash_redacted_fixture_content_302_fallback(monkeypatch, tmp_path, settings):
+    live_task_id = "video_dfa_00000000000000000000000000000001"
+    live_cdn_url = "https://cdn.storage.example/clips/redacted-content.mp4?sig=redacted"
+    submit_body, completed_body = _live_seedance_26_flash_fixtures(live_task_id, live_cdn_url)
+    # Remove direct URL fields to exercise the /v1/videos/{id}/content 302 redirect path.
+    no_direct_poll = {
+        k: v for k, v in completed_body.items()
+        if k not in {"video_url", "metadata", "url", "result_url", "download_url", "video", "outputs"}
+    }
+
+    clip = tmp_path / "live_content_fixture.mp4"
+    subprocess.run(
+        [
+            imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-f", "lavfi",
+            "-i", "color=c=teal:s=854x480:d=5:r=4", "-c:v", "libx264", str(clip),
+        ],
+        check=True,
+        capture_output=True,
+    )
+    content_url = f"{provider.DEFAULT_BASE_URL}/videos/{live_task_id}/content"
+    post = Mock(return_value=_raw_response(200, submit_body))
+    get = Mock(side_effect=[
+        _raw_response(200, no_direct_poll),
+        _raw_response(
+            302,
+            b"",
+            headers={"Location": live_cdn_url, "Content-Type": "text/html; charset=utf-8"},
+        ),
+        _raw_response(200, clip.read_bytes(), headers={"Content-Type": "video/mp4"}),
+    ])
+    monkeypatch.setattr(provider.requests, "post", post)
+    monkeypatch.setattr(provider.requests, "get", get)
+
+    result = provider.generate_video(
+        search_term="golden-hour ocean wave",
+        video_aspect="16:9",
+        output_dir=tmp_path / "output",
+        settings=settings,
+    )
+
+    assert [c.args for c in get.call_args_list] == [
+        (f"{provider.DEFAULT_BASE_URL}/videos/{live_task_id}",),
+        (content_url,),
+        (live_cdn_url,),
+    ]
+    assert get.call_args_list[1].kwargs["headers"] == {"Authorization": f"Bearer {KEY}"}
+    assert get.call_args_list[2].kwargs["headers"] == {}
+    assert all(c.kwargs["allow_redirects"] is False for c in get.call_args_list)
+    assert result.duration == pytest.approx(5.0, abs=0.3)
+    assert result.source_info["asset_id"] == live_task_id
+    assert result.source_info["rendition"] == {
+        "id": "seedance-2.6-flash", "width": 854, "height": 480,
+    }
