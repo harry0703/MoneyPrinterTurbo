@@ -25,6 +25,15 @@ class _Rejected(ValueError):
     """ViceVox rejected the request before creating actions."""
 
 
+class _Gone(Exception):
+    """The task record was deleted; stop the rest of the publish batch."""
+
+
+def _require_task(task_id):
+    if sm.state.get_task(task_id) is None:
+        raise _Gone
+
+
 def _api(method, path, key, *, headers=None, **kwargs):
     response = requests.request(
         method,
@@ -119,7 +128,11 @@ def _publish(path, task_id, index, subject, workspace, accounts, key):
     # an empty receipt: without action IDs the only safe result is unknown.
     receipt = path.parent / f".vicevox-{index}.json"
     if not receipt.exists():
+        _require_task(task_id)
         media = _upload(path, workspace, key)
+        # Check again before claiming the receipt so a deletion cannot leave a
+        # file that looks like a post was attempted.
+        _require_task(task_id)
         try:
             claim = receipt.open("x", encoding="utf-8")
         except FileExistsError:
@@ -178,9 +191,15 @@ def _account_result(account, action):
 def _run(task_id, paths, subject, workspace, accounts, key):
     results = []
     for index, video in enumerate(paths, 1):
+        try:
+            _require_task(task_id)
+        except _Gone:
+            return
         path = Path(video)
         try:
             outcomes = _publish(path, task_id, index, subject, workspace, accounts, key)
+        except _Gone:
+            return
         except Exception:
             # Provider exceptions may contain a signed upload URL or headers.
             status = (
@@ -192,7 +211,9 @@ def _run(task_id, paths, subject, workspace, accounts, key):
                 {"account_id": account, "status": status} for account in accounts
             ]
         results.append({"video_index": index, "accounts": outcomes})
-        sm.state.patch_task(task_id, vicevox_results=results)
+        # A missing task cannot keep this result, so later videos must not post.
+        if not sm.state.patch_task(task_id, vicevox_results=results):
+            return
 
 
 def schedule(task_id, paths, subject):
