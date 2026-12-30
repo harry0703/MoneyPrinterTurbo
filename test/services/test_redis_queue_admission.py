@@ -663,6 +663,56 @@ class TestRedisQueueAdmission(unittest.TestCase):
             manager.running_slots_key, "crashed-worker"
         ))
 
+    def _queue_tasks(self, manager, *task_ids):
+        manager.max_queued_tasks = len(task_ids)
+        for task_id in task_ids:
+            manager.enqueue_new_task({
+                "func": tm.start,
+                "kwargs": {
+                    "task_id": task_id,
+                    "params": VideoParams(video_subject="Coffee"),
+                },
+            })
+
+    def test_dispatcher_fills_slots_that_expire_together_before_waiting(self):
+        manager = self.managers[0]
+        manager.max_concurrent_tasks = 2
+        self._queue_tasks(manager, "first", "second", "third")
+        manager.redis_client.zadd(
+            manager.running_slots_key, {"crashed-1": 0, "crashed-2": 0}
+        )
+
+        # Stop at the first sleep. No new request or task completion wakes the
+        # dispatcher between the two claims.
+        stop = manager._dispatcher_stop
+        with (
+            patch.object(manager, "execute_task") as execute,
+            patch.object(stop, "wait", side_effect=lambda delay: stop.set()),
+        ):
+            manager._dispatch_queued_until_stopped()
+
+        self.assertEqual(
+            [call.kwargs["task_id"] for call in execute.call_args_list],
+            ["first", "second"],
+        )
+        self.assertEqual(manager.redis_client.zcard(manager.running_slots_key), 2)
+        self.assertEqual(manager.queue_size(), 1)
+
+    def test_dispatcher_stops_between_claims(self):
+        manager = self.managers[0]
+        manager.max_concurrent_tasks = 2
+        self._queue_tasks(manager, "first", "second")
+        with patch.object(
+            manager,
+            "execute_task",
+            side_effect=lambda *args, **kwargs: manager._dispatcher_stop.set(),
+        ) as execute:
+            manager._dispatch_queued_until_stopped()
+
+        execute.assert_called_once()
+        self.assertEqual(execute.call_args.kwargs["task_id"], "first")
+        self.assertEqual(manager.queue_size(), 1)
+
     def test_simultaneous_managers_cannot_exceed_shared_capacity(self):
         # Start both process-local managers together without coupling the test
         # to a particular Redis command inside add_task(). The Lua admission
