@@ -1,4 +1,4 @@
-"""所选字体缺少拉丁字母（如越南语）时，字幕改用自带的 Be Vietnam Pro。"""
+"""所选字体缺少拉丁字母（如越南语、罗马尼亚语）时，字幕改用能画全的自带字体。"""
 
 import shutil
 import subprocess
@@ -6,8 +6,10 @@ import unicodedata
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import pytest
 from moviepy import TextClip
+from PIL import ImageFont
 
 from app.models.schema import VideoAspect, VideoParams
 from app.services import video
@@ -15,7 +17,41 @@ from app.services import video
 FONT_DIR = Path(__file__).resolve().parents[2] / "resource/fonts"
 DEFAULT_FONT = "STHeitiMedium.ttc"
 FALLBACK_FONT = "BeVietnamPro-Bold.ttf"
+SECOND_FALLBACK_FONT = "Charm-Regular.ttf"
 VIETNAMESE = "Trí tuệ nhân tạo đang thay đổi cuộc sống"
+ROMANIAN = "Știința și viața"
+MISSING_GLYPH = "\U0010ffff"
+
+
+@pytest.fixture(params=["pillow-default", "without-raqm"])
+def text_layout(request, monkeypatch):
+    """分别用 Pillow 自己选的排版方式和基本排版运行；系统没有 FriBiDi 时 Pillow 只有后者。"""
+    if request.param == "without-raqm":
+        monkeypatch.setattr(ImageFont.core, "HAVE_RAQM", False)
+    video._subtitle_font_supports_sample.cache_clear()
+    yield
+    video._subtitle_font_supports_sample.cache_clear()
+
+
+def _romanian_font():
+    # Be Vietnam Pro 的 Ș ș Ț ț 要靠 Raqm 组合，没有 Raqm 时画不出来。
+    return FALLBACK_FONT if ImageFont.core.HAVE_RAQM else SECOND_FALLBACK_FONT
+
+
+def _picture(font, text):
+    clip = TextClip(font=str(font), text=text, font_size=32, color="white", size=(1200, 90))
+    return clip.mask.get_frame(0)
+
+
+def _undrawn_letters(font, text):
+    """返回画出来是方框、空白或丢了附加符号的字符，只看像素，不看字体名。"""
+    drawn = _picture(font, text)
+    return {
+        char
+        for char in set(text) - {" "}
+        for stand_in in {MISSING_GLYPH, unicodedata.normalize("NFD", char)[0]} - {char}
+        if np.array_equal(drawn, _picture(font, text.replace(char, stand_in)))
+    }
 
 
 def _drawn_fonts(tmp_path, monkeypatch, subtitles, font_name=DEFAULT_FONT, **style):
@@ -58,15 +94,74 @@ needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="native FFm
 @pytest.mark.parametrize("font_name", [DEFAULT_FONT, "MicrosoftYaHeiBold.ttc"])
 @pytest.mark.parametrize(
     "text",
-    [VIETNAMESE, unicodedata.normalize("NFD", VIETNAMESE), "Știința și viața"],
+    [VIETNAMESE, unicodedata.normalize("NFD", VIETNAMESE), ROMANIAN],
     ids=["vietnamese", "vietnamese-decomposed", "romanian"],
 )
-def test_letters_missing_from_the_font_use_the_bundled_one(tmp_path, monkeypatch, font_name, text):
+def test_letters_missing_from_the_font_use_the_bundled_one(
+    tmp_path, monkeypatch, text_layout, font_name, text
+):
     # 同一条视频只用一种字体，没有缺字的字幕也一起换。
+    expected = _romanian_font() if text == ROMANIAN else FALLBACK_FONT
     assert _drawn_fonts(tmp_path, monkeypatch, ["Hello", text], font_name) == [
-        ("Hello", FALLBACK_FONT),
-        (text, FALLBACK_FONT),
+        ("Hello", expected),
+        (text, expected),
     ]
+
+
+@pytest.mark.parametrize("font_name", [DEFAULT_FONT, "MicrosoftYaHeiBold.ttc"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Ș ș Ț ț",
+        ROMANIAN,
+        "ÎN ȚARĂ CÂND ȘTIINȚA crește viața",
+        VIETNAMESE,
+        f"{ROMANIAN} {VIETNAMESE}",
+    ],
+    ids=[
+        "romanian-letters", "romanian", "romanian-capitals",
+        "vietnamese", "romanian-and-vietnamese",
+    ],
+)
+def test_every_letter_is_really_drawn(text_layout, font_name, text):
+    selected = str(FONT_DIR / font_name)
+    assert _undrawn_letters(selected, text)
+    assert _undrawn_letters(video._video_subtitle_font(selected, [text]), text) == set()
+
+
+@pytest.mark.parametrize("text", [ROMANIAN, VIETNAMESE], ids=["romanian", "vietnamese"])
+def test_decomposed_letters_are_drawn_with_the_same_font(text_layout, text):
+    selected = str(FONT_DIR / DEFAULT_FONT)
+    decomposed = unicodedata.normalize("NFD", text)
+    font = video._video_subtitle_font(selected, [decomposed])
+    assert font == video._video_subtitle_font(selected, [text]) != selected
+    assert _undrawn_letters(font, decomposed) == set()
+    if ImageFont.core.HAVE_RAQM:
+        # 只有 Raqm 会把附加符号组合到字母上；基本排版逐个画出，位置可能偏移。
+        assert np.array_equal(_picture(font, decomposed), _picture(font, text))
+
+
+def test_second_bundled_font_is_used_only_when_the_first_cannot_draw_everything(text_layout):
+    def chosen(selected, *subtitles):
+        return Path(video._video_subtitle_font(str(FONT_DIR / selected), subtitles)).name
+
+    assert chosen(DEFAULT_FONT, "Hello", ROMANIAN) == _romanian_font()
+    assert chosen(DEFAULT_FONT, VIETNAMESE) == FALLBACK_FONT
+    assert chosen(DEFAULT_FONT, VIETNAMESE, ROMANIAN) == _romanian_font()
+    # 所选字体自己能画全，或哪个自带字体都画不全时，仍用所选字体。
+    assert chosen("Charm-Bold.ttf", ROMANIAN) == "Charm-Bold.ttf"
+    assert chosen(DEFAULT_FONT, ROMANIAN, "你好世界") == DEFAULT_FONT
+    # 泰文字幕由 khatt 绘制，其中的泰文数字不影响其他字幕的字体。
+    assert chosen(DEFAULT_FONT, "Hello", "ปี ๒๕๖๙") == DEFAULT_FONT
+    assert chosen(DEFAULT_FONT, VIETNAMESE, "ปี ๒๕๖๙") == FALLBACK_FONT
+
+
+def test_missing_bundled_font_files_are_skipped(tmp_path, monkeypatch):
+    monkeypatch.setattr(video.utils, "font_dir", lambda: str(tmp_path))
+    selected = str(FONT_DIR / DEFAULT_FONT)
+    assert video._video_subtitle_font(selected, [ROMANIAN]) == selected
+    shutil.copy(FONT_DIR / SECOND_FALLBACK_FONT, tmp_path)
+    assert video._video_subtitle_font(selected, [ROMANIAN]) == str(tmp_path / SECOND_FALLBACK_FONT)
 
 
 @needs_ffmpeg
