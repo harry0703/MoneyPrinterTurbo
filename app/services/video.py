@@ -29,6 +29,8 @@ from moviepy import (
     VideoFileClip,
     afx,
 )
+from moviepy.tools import cross_platform_popen_params, ffmpeg_escape_filename
+from moviepy.video.io.ffmpeg_reader import FFMPEG_BINARY, FFMPEG_VideoReader
 from moviepy.video.tools.subtitles import SubtitlesClip
 from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps
 
@@ -1007,6 +1009,112 @@ def _use_decoded_video_timing(clip, video_path: str) -> None:
         reader.n_frames = int(reader.duration * reader.fps)
 
 
+# PyAV reports color tags as ITU-T H.273 numbers. 2 means that the tag is missing.
+_HDR_TRANSFERS = {16: "smpte2084", 18: "arib-std-b67"}
+_COLOR_UNSPECIFIED = 2
+# Reference white is 203 nits (ITU-R BT.2408) and becomes 1.0. The curve keeps darker
+# colors as they are and compresses highlights of up to 1000 nits into the rest.
+_HDR_TO_SDR_FILTER = (
+    "zscale={source}:t=linear:p=709:m=gbr:npl=203,"
+    "format=gbrpf32le,tonemap=mobius:desat=0:peak=4.926,zscale=t=709,format=gbrp"
+)
+
+
+def _hdr_source_options(video_path: str) -> str | None:
+    """Describe the colors of HDR footage as zscale input options, or return None."""
+    try:
+        import av
+
+        with av.open(video_path) as container:
+            tags = {
+                (codec.color_trc, codec.color_primaries, codec.colorspace)
+                for codec in (
+                    stream.codec_context
+                    for stream in container.streams.video
+                    if not stream.disposition & av.stream.Disposition.attached_pic
+                )
+            }
+    except Exception as exc:
+        logger.debug(f"cannot read the color tags of {video_path}: {exc}")
+        return None
+    # FFmpeg chooses the track that MoviePy reads, so all of them have to agree.
+    if len(tags) != 1:
+        return None
+    transfer, primaries, matrix = tags.pop()
+    if transfer not in _HDR_TRANSFERS:
+        return None
+    options = f"tin={_HDR_TRANSFERS[transfer]}"
+    # HLG can also be recorded with BT.709 colors, so only fill in what is missing.
+    if primaries == _COLOR_UNSPECIFIED:
+        options += ":pin=2020"
+    if matrix == _COLOR_UNSPECIFIED:
+        options += ":min=2020_ncl"
+    return options
+
+
+class _HdrVideoReader(FFMPEG_VideoReader):
+    """Read HDR footage in the BT.709 colors that the rest of the pipeline expects."""
+
+    def __init__(self, filename: str, source_options: str):
+        self._filter = _HDR_TO_SDR_FILTER.format(source=source_options)
+        super().__init__(filename, decode_file=False)
+
+    def initialize(self, start_time=0):
+        # MoviePy has no option for a filter. Apart from the filter, this is its own
+        # command, with the same program and seek, so that it returns the same frames.
+        self.close(delete_lastread=False)
+        self.pos = self.get_frame_number(start_time)
+        source = ["-i", ffmpeg_escape_filename(self.filename)]
+        if self.pos:
+            start_time = self.pos / self.fps - 0.00001
+            offset = min(1, start_time)
+            source = [
+                "-ss", f"{start_time - offset:.6f}", *source, "-ss", f"{offset:.6f}",
+            ]
+        command = [
+            FFMPEG_BINARY, *source, "-loglevel", "error",
+            "-f", "image2pipe",
+            "-vf", f"{self._filter},scale={self.size[0]}:{self.size[1]}",
+            "-sws_flags", self.resize_algo, "-pix_fmt", self.pixel_format,
+            "-vcodec", "rawvideo", "-",
+        ]
+        self.proc = subprocess.Popen(
+            command,
+            **cross_platform_popen_params(
+                {
+                    "bufsize": self.bufsize,
+                    "stdout": subprocess.PIPE,
+                    "stderr": subprocess.PIPE,
+                    "stdin": subprocess.DEVNULL,
+                }
+            ),
+        )
+        self.last_read = self.read_frame()
+
+
+def _convert_hdr_to_sdr(clip, video_path: str) -> None:
+    """
+    Tone-map HDR footage, which iPhones record by default, while it is decoded.
+
+    MoviePy converts the pixels to RGB but ignores the HLG or PQ curve and the wider
+    primaries. The rendered video is tagged BT.709, so it would show them gray and flat.
+    """
+    source_options = _hdr_source_options(video_path)
+    if source_options is None:
+        return
+    try:
+        reader = _HdrVideoReader(video_path, source_options)
+    except OSError as exc:
+        # The zscale filter needs an FFmpeg build with zimg.
+        logger.warning(
+            f"cannot convert HDR video to SDR, its colors will look washed out: "
+            f"path={video_path}, error={exc}"
+        )
+        return
+    clip.reader.close()
+    clip.reader = reader
+
+
 _moviepy_reader_open_lock = threading.Lock()
 
 
@@ -1041,6 +1149,7 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
             f"{video_path}, chars: {len(moviepy_stdout)}"
         )
 
+    _convert_hdr_to_sdr(clip, video_path)
     _use_decoded_video_timing(clip, video_path)
     return clip
 
