@@ -284,7 +284,8 @@ class VideoProject:
         return self.directory / "revisions" / _identifier(revision)
 
     def revision(self, revision: str | None = None) -> dict:
-        revision = revision or self.metadata()["current_revision"]
+        if revision is None:
+            revision = self.metadata()["current_revision"]
         return self._read(self._revision_path(revision) / "spec.json")
 
     def _asset(self, value: str, relative_to: Path) -> dict:
@@ -507,7 +508,8 @@ class VideoProject:
         return planned
 
     def status(self, revision: str | None = None) -> dict:
-        revision = revision or self.metadata()["current_revision"]
+        if revision is None:
+            revision = self.metadata()["current_revision"]
         status = self._read(self._revision_path(revision) / "status.json")
         self._localize_output_path(status.get("export"))
         for clip in status.get("scene_clips", []):
@@ -516,7 +518,8 @@ class VideoProject:
 
     def cancel(self, revision: str | None = None) -> None:
         with _lock(self.lock_path):
-            revision = revision or self.metadata()["current_revision"]
+            if revision is None:
+                revision = self.metadata()["current_revision"]
             self.revision(revision)
             _atomic_json(
                 self._revision_path(revision) / "cancel.json", {"cancelled": True}
