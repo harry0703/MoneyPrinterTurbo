@@ -8,7 +8,7 @@ from app.services import llm, subtitle, voice
 from app.utils import utils
 
 
-@pytest.mark.parametrize("space", ["\u00a0", "\u202f"])
+@pytest.mark.parametrize("space", ["  ", "\t", "\u00a0", "\u202f"])
 def test_nonbreaking_spaces_in_portuguese_and_spanish_abbreviations(space):
     for line in (
         f"O Sr.{space}Silva chegou",
