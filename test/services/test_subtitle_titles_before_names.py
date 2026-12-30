@@ -284,9 +284,9 @@ def test_tts_words_give_a_title_and_its_name_one_subtitle(
 
 def test_whisper_subtitles_give_a_title_and_its_name_one_subtitle(tmp_path):
     """
-    create() ends a Whisper cue at each word that ends with a punctuation mark,
-    so a transcript that writes "Dr." ends one there. correct() then gives the
-    title and the name the one script line that holds them.
+    create() ends a Whisper cue where a script line ends, so a transcript that
+    writes "Dr." keeps the title and the name in one cue, and correct() finds the
+    script lines in the cues as they are.
     """
     words = [
         SimpleNamespace(start=0.0, end=0.52, word=" According"),
@@ -316,8 +316,7 @@ def test_whisper_subtitles_give_a_title_and_its_name_one_subtitle(tmp_path):
     ):
         subtitle.create("audio.mp3", str(subtitle_file))
     assert [item[2] for item in subtitle.file_to_subtitles(str(subtitle_file))] == [
-        "According to Dr",
-        "Matthew Walker",
+        "According to Dr. Matthew Walker",
         "adults need seven to nine hours of sleep",
     ]
 
