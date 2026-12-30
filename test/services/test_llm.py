@@ -874,6 +874,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(droprouter.requires_api_key)
         self.assertEqual(droprouter.api_key_url, "https://droprouter.com/")
         self.assertEqual(droprouter.model_docs_url, "https://droprouter.com/models")
+        llmhub = get_llm_provider("llmhub")
+        self.assertEqual(llmhub.default_model, "qwen4-max")
+        self.assertEqual(llmhub.default_base_url, "https://api.llmhub.com.cn/v1")
+        self.assertEqual(llmhub.adapter, "openai_compatible")
+        self.assertTrue(llmhub.requires_api_key)
+        self.assertEqual(llmhub.api_key_url, "https://www.llmhub.com.cn/keys")
+        self.assertEqual(llmhub.model_docs_url, "https://www.llmhub.com.cn/pricing")
         sidehop = get_llm_provider("sidehop")
         self.assertEqual(sidehop.default_model, "glm-5.3")
         self.assertEqual(sidehop.default_base_url, "https://api.sidehop.com/v1")
@@ -1074,6 +1081,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "hopscotch",
                 "beatapi",
                 "droprouter",
+                "llmhub",
                 "sidehop",
                 "gutsverse",
                 "aigrow",

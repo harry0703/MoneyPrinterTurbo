@@ -868,6 +868,14 @@ droprouter_api_key = ""
 droprouter_base_url = ""
 droprouter_model_name = ""
 
+# LLM Hub (OpenAI-compatible Chat Completions gateway)
+# API key: https://www.llmhub.com.cn/keys
+# Models and pricing: https://www.llmhub.com.cn/pricing
+# Docs: https://docs.llmhub.com.cn/395160172e0
+llmhub_api_key = ""
+llmhub_base_url = ""
+llmhub_model_name = ""
+
 # Sidehop, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, GLM, Qwen, MiniMax, Gemma, gpt-oss and uncensored models).
 # API key: https://sidehop.com/dashboard/keys/
 # Model list and prices: https://sidehop.com/models/
