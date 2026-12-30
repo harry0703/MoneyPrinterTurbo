@@ -464,7 +464,7 @@
     "llm_provider_label.scrokroad": "Scrokroad",
     "llm_provider_tips.scrokroad": "##### Scrokroad 配置说明\n- **API Key**: 在 [Scrokroad 控制台]({api_key_url}) 创建 API Key；调用 API 需要预付费额度\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；其它模型 ID 见 [模型列表]({model_docs_url})\n\nScrokroad 是兼容 OpenAI 接口的开放权重模型 API。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "llm_provider_label.hopbase": "HopBase",
-    "llm_provider_tips.hopbase": "##### HopBase 配置说明\n- **API Key**: 登录 [HopBase]({api_key_url}) 后创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`，其他对话模型 ID 见 [模型列表和价格]({model_docs_url})\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
+    "llm_provider_tips.hopbase": "##### HopBase 配置说明\n- **API Key**: 在 [HopBase]({api_key_url}) 创建或编辑 Key 时，选择包含目标模型的分组。\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 用同一个 Key 请求 `GET https://api.hop-base.com/v1/models`，检查返回列表中是否有默认模型 `{default_model}`。如果没有，请调整 Key 的分组，或从返回列表中选择支持 Chat Completions 的模型并填写其准确 ID。\n\n[公开目录]({model_docs_url}) 可用于查价。可用模型取决于 Key 的分组，调用分组外的模型会返回 `404 model_not_found`。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",

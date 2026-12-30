@@ -117,3 +117,8 @@ def test_hopbase_settings_help(lang):
     assert "https://api.hop-base.com/v1" in tips
     assert "gpt-5.4-mini" in tips
     assert "https://api.hop-base.com/api/v1/models/pricing" in tips
+    assert "GET https://api.hop-base.com/v1/models" in tips
+    assert "Chat Completions" in tips
+    assert "404 model_not_found" in tips
+    assert ("group" if lang == "en" else "分组") in tips
+    assert ("same key" if lang == "en" else "同一个 Key") in tips

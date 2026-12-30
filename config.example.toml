@@ -939,7 +939,10 @@ scrokroad_base_url = ""
 scrokroad_model_name = ""
 
 # HopBase, an OpenAI-compatible gateway for text generation.
-# API key: https://hop-base.com
+# When creating or editing a key at https://hop-base.com, select a group that includes your model.
+# Use the same key with GET https://api.hop-base.com/v1/models to check for gpt-5.4-mini.
+# If absent, change groups or set hopbase_model_name to an exact Chat Completions model ID
+# returned for that key. Models outside the key's groups return 404 model_not_found.
 # Model list and pricing: https://api.hop-base.com/api/v1/models/pricing
 hopbase_api_key = ""
 hopbase_base_url = ""
