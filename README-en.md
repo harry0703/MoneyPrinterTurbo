@@ -321,6 +321,7 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
 - [x] Export portrait `9:16 (1080×1920)`, landscape `16:9 (1920×1080)`, or square `1:1 (1080×1080)` videos
 - [x] Set up one-click publishing to automatically upload finished videos to **TikTok, Instagram, and YouTube Shorts**
 - [x] Generate publishing titles, captions, and hashtags with an LLM, and configure YouTube visibility and whether the video is made for kids
+- [x] Publish through your own [Rizamo](https://rizamo.com) account as another option: Instagram, Facebook, Threads, LinkedIn, Bluesky, and TikTok as a draft
 - [x] Use the separate [local video project CLI](docs/video-projects.md) to revise scenes, compare versions, and reuse unchanged render artifacts
 
 ## Gallery 🎬

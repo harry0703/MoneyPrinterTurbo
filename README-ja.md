@@ -321,6 +321,7 @@
 - [x] 縦型 `9:16（1080×1920）`、横型 `16:9（1920×1080）`、正方形 `1:1（1080×1080）` に対応
 - [x] 動画生成後、**TikTok、Instagram、YouTube Shorts** へワンクリックで自動公開可能
 - [x] LLM で公開用のタイトル、投稿文、ハッシュタグを生成し、YouTube の公開範囲と子ども向け設定を指定可能
+- [x] 自分の [Rizamo](https://rizamo.com) アカウントからの公開も選択可能：Instagram、Facebook、Threads、LinkedIn、Bluesky、TikTok（下書き）
 - [x] 専用の [CLI でローカル動画プロジェクトを編集](docs/video-projects.md)できます。シーンを修正したり、バージョンを比較したり、変更していない箇所のレンダリング結果を再利用したりできます
 
 ## ギャラリー 🎬

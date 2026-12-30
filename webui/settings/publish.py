@@ -2,7 +2,8 @@
 
 import streamlit as st
 
-from webui.core.settings import _set_runtime_config
+from app.services import rizamo
+from webui.core.settings import _set_runtime_config, credential_signature
 from webui.core.widgets import save_setting_from_widget
 
 # Upload-Post 的 API Key 与发布用户分别在两个页面管理，并且发布用户名称
@@ -10,6 +11,16 @@ from webui.core.widgets import save_setting_from_widget
 # 也方便用户从 WebUI 直接完成首次配置和后续账号维护。
 UPLOAD_POST_API_KEYS_URL = "https://app.upload-post.com/api-keys"
 UPLOAD_POST_MANAGE_USERS_URL = "https://app.upload-post.com/manage-users"
+RIZAMO_SIGNUP_URL = "https://rizamo.com/?utm_source=moneyprinterturbo&utm_medium=integration"
+RIZAMO_API_KEYS_URL = "https://app.rizamo.com/developers"
+RIZAMO_NETWORK_NAMES = {
+    "tiktok": "TikTok",
+    "instagram": "Instagram",
+    "facebook": "Facebook",
+    "threads": "Threads",
+    "linkedin": "LinkedIn",
+    "bluesky": "Bluesky",
+}
 
 
 def render_upload_post_settings(app_settings, *, tr):
@@ -195,3 +206,88 @@ def render_upload_post_settings(app_settings, *, tr):
                 _set_runtime_config(
                     "app", "upload_post_auto_upload", upload_post_auto_upload
                 )
+
+
+def _rizamo_account_label(entry):
+    network, handle = rizamo.split_account(entry)
+    return f"{RIZAMO_NETWORK_NAMES.get(network, network)} · {handle}"
+
+
+def _rizamo_checkbox(label, config_key, app_settings):
+    widget_key = f"{config_key}_checkbox"
+    saved = app_settings.get(config_key, False) is True
+    value = st.checkbox(
+        label,
+        value=saved,
+        key=widget_key,
+        on_change=save_setting_from_widget,
+        args=("app", config_key, widget_key, lambda value: value),
+    )
+    if value != saved:
+        _set_runtime_config("app", config_key, value)
+
+
+def render_rizamo_settings(app_settings, *, tr):
+    with st.container(key="rizamo_settings"):
+        st.caption(tr("Publish generated videos to your own accounts using rizamo.com"))
+        with st.expander(tr("Provider Setup Guide")):
+            st.markdown(
+                tr("Rizamo Setup Guide").format(
+                    signup_url=RIZAMO_SIGNUP_URL, api_keys_url=RIZAMO_API_KEYS_URL
+                )
+            )
+        _rizamo_checkbox(tr("Enable Rizamo Integration"), "rizamo_enabled", app_settings)
+
+        saved_key = app_settings.get("rizamo_api_key", "")
+        api_key = st.text_input(
+            tr("Rizamo API Key"),
+            value=saved_key,
+            type="password",
+            key="rizamo_api_key_input",
+            on_change=save_setting_from_widget,
+            args=("app", "rizamo_api_key", "rizamo_api_key_input", lambda value: value),
+        )
+        if api_key != saved_key:
+            _set_runtime_config("app", "rizamo_api_key", api_key)
+
+        # The list is read only when the user asks for it, and belongs to one key.
+        signature = credential_signature(api_key)
+        loaded = st.session_state.get("rizamo_loaded_accounts", {})
+        if st.button(
+            tr("Load Rizamo Accounts"),
+            key="rizamo_load_accounts_button",
+            disabled=not api_key.strip(),
+        ):
+            try:
+                accounts = rizamo.RizamoService({"rizamo_api_key": api_key}).list_accounts()
+            except rizamo.RizamoError as exc:
+                st.error(tr("Rizamo Load Failed").format(error=exc))
+            else:
+                loaded = {
+                    "signature": signature,
+                    "profiles": {
+                        account["entry"]: account.get("profileId") for account in accounts
+                    },
+                }
+                st.session_state["rizamo_loaded_accounts"] = loaded
+                if not accounts:
+                    st.warning(tr("Rizamo No Accounts"))
+        profiles = loaded.get("profiles", {}) if loaded.get("signature") == signature else {}
+
+        saved_accounts = list(app_settings.get("rizamo_accounts", []) or [])
+        selected = st.multiselect(
+            tr("Rizamo Accounts"),
+            options=list(dict.fromkeys([*profiles, *saved_accounts])),
+            default=saved_accounts,
+            format_func=_rizamo_account_label,
+            help=tr("Rizamo Accounts Help"),
+            key="rizamo_accounts_input",
+            on_change=save_setting_from_widget,
+            args=("app", "rizamo_accounts", "rizamo_accounts_input", lambda value: value),
+        )
+        if selected != saved_accounts:
+            _set_runtime_config("app", "rizamo_accounts", selected)
+        if len({profiles[entry] for entry in selected if entry in profiles}) > 1:
+            st.warning(tr("Rizamo Profiles Warning"))
+
+        _rizamo_checkbox(tr("Enable Auto-Publish"), "rizamo_auto_upload", app_settings)

@@ -62,7 +62,8 @@ def test_full_video_keeps_unscaled_narration_for_its_existing_mixer(tmp_path):
           patch.object(tm, 'generate_subtitle', return_value=''),
           patch.object(tm, 'get_video_materials', return_value=['material.mp4']),
           patch.object(tm, 'generate_final_videos', side_effect=render),
-          patch.object(tm.upload_post.upload_post_service, 'is_configured', return_value=False)):
+          patch.object(tm.upload_post.upload_post_service, 'is_configured', return_value=False),
+          patch.object(tm.rizamo.rizamo_service, 'is_configured', return_value=False)):
         result = tm.start('video-volume', params)
     assert result['videos'] == ['video.mp4']
     assert observed == pytest.approx([3000 / 32768 / np.sqrt(2)], abs=0.004)

@@ -60,6 +60,7 @@ class TestPartialBatchResults(unittest.TestCase):
                 (tm.video, "combine_videos", {"side_effect": combine}),
                 (tm.video, "generate_video", {"side_effect": render}),
                 (tm.upload_post.upload_post_service, "is_configured", {"return_value": False}),
+                (tm.rizamo.rizamo_service, "is_configured", {"return_value": False}),
             ):
                 stack.enter_context(patch.object(owner, name, **options))
             schedule = stack.enter_context(patch.object(tm, "_schedule_cross_post"))
