@@ -1,6 +1,7 @@
 import sys
 import tempfile
 import threading
+import unicodedata
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -355,6 +356,84 @@ class TestSubtitleService(unittest.TestCase):
                 subtitle.create("audio.mp3", srt_path)
             self.assertEqual(captured_kwargs[0]["language"], "hi")
 
+    def test_validate_language_agrees_with_faster_whisper(self):
+        """The early check must match the one faster-whisper makes after loading the model."""
+        from faster_whisper.tokenizer import Tokenizer
+
+        def whisper_check(code):
+            vocabulary = SimpleNamespace(token_to_id=lambda _token: 0)
+            Tokenizer(vocabulary, multilingual=True, task="transcribe", language=code)
+
+        with patch.object(subtitle, "model_size", "large-v3"):
+            for value, code in (("en", "en"), (" ZH ", "zh"), ("yue", "yue")):
+                with (
+                    self.subTest(value=value),
+                    patch.object(subtitle.config, "whisper", {"language": value}),
+                ):
+                    whisper_check(code)
+                    self.assertEqual(subtitle.validate_language(), code)
+
+            for value in ("en-US", "zh_CN", "auto", "English"):
+                with (
+                    self.subTest(value=value),
+                    patch.object(subtitle.config, "whisper", {"language": value}),
+                ):
+                    with self.assertRaises(ValueError):
+                        whisper_check(value.lower())
+                    with self.assertRaisesRegex(
+                        ValueError, '"en" for English.*blank for auto-detection'
+                    ):
+                        subtitle.validate_language()
+
+    def test_validate_language_allows_what_whisper_does_not_reject(self):
+        """English-only models ignore the setting; without faster-whisper it is never used."""
+        missing_package = {"faster_whisper": None, "faster_whisper.tokenizer": None}
+        with patch.object(subtitle.config, "whisper", {"language": "en-US"}):
+            with patch.object(subtitle, "model_size", "base.en"):
+                self.assertEqual(subtitle.validate_language(), "en-us")
+            with (
+                patch.object(subtitle, "model_size", "large-v3"),
+                patch.dict(sys.modules, missing_package),
+            ):
+                self.assertEqual(subtitle.validate_language(), "en-us")
+
+    def test_transcription_rejects_invalid_language_before_loading_the_model(self):
+        """The WebUI transcript button does not go through the task preflight."""
+        with (
+            patch.object(subtitle, "model_size", "large-v3"),
+            patch.object(subtitle.config, "whisper", {"language": "en-US"}),
+            patch.object(subtitle, "_ensure_model_loaded", return_value=False) as load_model,
+        ):
+            with self.assertRaisesRegex(ValueError, "blank for auto-detection"):
+                subtitle.transcribe_audio_bytes(b"wav-audio")
+        load_model.assert_not_called()
+
+    def test_sentence_mode_keeps_words_with_no_display_time(self):
+        segment = SimpleNamespace(
+            start=0.5, end=1.2,
+            words=[
+                SimpleNamespace(start=0.5, end=0.5001, word=" Wait!"),
+                SimpleNamespace(start=0.5, end=1.2, word=" Let me,"),
+                SimpleNamespace(start=1.2, end=1.2, word=" finish"),
+            ],
+        )
+        unaligned = SimpleNamespace(
+            start=1.5, end=2.0,
+            words=[SimpleNamespace(start=1.5, end=1.5, word=" Stop!")],
+        )
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        with tempfile.TemporaryDirectory() as tmp_dir, patch.object(subtitle, "model") as model:
+            model.transcribe.return_value = ([segment, unaligned], info)
+            path = str(Path(tmp_dir) / "sentences.srt")
+            subtitle.create("audio.mp3", path)
+            self.assertEqual(
+                subtitle.file_to_subtitles(path),
+                [
+                    (1, "00:00:00,500 --> 00:00:01,200", "Wait! Let me finish"),
+                    (2, "00:00:01,500 --> 00:00:02,000", "Stop!"),
+                ],
+            )
+
     def test_word_level_keeps_words_with_no_display_time(self):
         words = [
             SimpleNamespace(start=0.5, end=0.72, word=" it,"),
@@ -695,6 +774,20 @@ class TestSubtitleService(unittest.TestCase):
             subtitle.correct(str(subtitle_file), script)
             items = subtitle.file_to_subtitles(str(subtitle_file))
         return [(item[1], item[2]) for item in items]
+
+    def test_correct_merges_cues_across_unicode_forms_without_shifting_the_next_line(self):
+        for script_form, cue_form in (("NFD", "NFC"), ("NFC", "NFD")):
+            with self.subTest(script_form=script_form, cue_form=cue_form):
+                greeting = unicodedata.normalize(script_form, "안녕하세요")
+                cues = [
+                    ("00:00:00,000 --> 00:00:01,000", unicodedata.normalize(cue_form, "안녕")),
+                    ("00:00:01,000 --> 00:00:02,000", unicodedata.normalize(cue_form, "하세요")),
+                    ("00:00:02,000 --> 00:00:03,000", "산책해요"),
+                ]
+                self.assertEqual(
+                    self._correct_cues(cues, f"{greeting}. 산책해요."),
+                    [("00:00:00,000 --> 00:00:02,000", greeting), cues[2]],
+                )
 
     def test_correct_shares_a_cue_that_holds_the_next_script_line(self):
         """

@@ -1089,6 +1089,20 @@ class TestCli(unittest.TestCase):
             cli.parse_args(["--video-subject", "test", "--video-source", "local"])
         self.assertNotEqual(cm.exception.code, 0)
 
+    def test_local_source_rejects_material_lists_without_a_path(self):
+        for stage, materials in (("materials", ","), ("video", " ,\t, ")):
+            with self.subTest(stage=stage):
+                errors = io.StringIO()
+                with redirect_stderr(errors), self.assertRaises(SystemExit) as raised:
+                    cli.parse_args([
+                        "--video-script", "Local preview",
+                        "--video-source", "local",
+                        "--video-materials", materials,
+                        "--stop-at", stage,
+                    ])
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn("--video-materials is required", errors.getvalue())
+
     def test_local_source_does_not_require_materials_before_material_stage(self):
         for stop_at in ("script", "audio", "subtitle"):
             with self.subTest(stop_at=stop_at):
@@ -1377,6 +1391,27 @@ class TestCli(unittest.TestCase):
             )
 
         self.assertEqual(cm.exception.code, 2)
+
+    def test_blank_batch_file_does_not_run_defaults_as_a_single_task(self):
+        for option in (["--batch-file", ""], ["--batch-file="], ["--batch-file", "  "]):
+            with self.subTest(option=option):
+                output, errors = io.StringIO(), io.StringIO()
+                with (
+                    patch(
+                        "app.services.task.start", return_value={"script": "prepared"}
+                    ) as start,
+                    redirect_stdout(output),
+                    redirect_stderr(errors),
+                    self.assertRaises(SystemExit) as cm,
+                ):
+                    cli.run_cli(
+                        [*option, "--video-script", "prepared", "--stop-at", "script"]
+                    )
+
+                self.assertEqual(cm.exception.code, 2)
+                self.assertIn("--batch-file path cannot be empty", errors.getvalue())
+                self.assertEqual(output.getvalue(), "")
+                start.assert_not_called()
 
     def test_batch_json_array_merges_cli_defaults_and_prints_summary(self):
         with tempfile.TemporaryDirectory() as temp_dir:

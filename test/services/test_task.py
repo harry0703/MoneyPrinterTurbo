@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from app.providers.material import image as image_provider
 from app.providers.material import wavespeed
 from app.services import task as tm
-from app.models.schema import MaterialInfo, VideoParams
+from app.models.schema import MaterialInfo, SubtitleRequest, VideoParams
 from app.services.state import MemoryState, RedisState
 from app.utils import utils
 
@@ -568,6 +568,56 @@ class TestTaskService(unittest.TestCase):
         self.assertEqual(failed_task["state"], tm.const.TASK_STATE_FAILED)
         self.assertEqual(failed_task["failed_stage"], "preflight")
         self.assertIn("API key", failed_task["error"])
+
+    def test_start_rejects_invalid_whisper_language_before_costly_pipeline_steps(self):
+        """A language Whisper does not know must not cost a script and a narration first."""
+        uploaded_voiceover = VideoParams(
+            video_subject="test", voice_name="no-voice", custom_audio_file="voice.mp3"
+        )
+        for language, params, stop_at in (
+            ("en-US", VideoParams(video_subject="test"), "video"),
+            ("auto", VideoParams(video_subject="test"), "video"),
+            ("en-US", SubtitleRequest(video_script="test"), "subtitle"),
+            ("en-US", VideoParams(video_subject="test"), "materials"),
+            ("en-US", uploaded_voiceover, "video"),
+        ):
+            with (
+                self.subTest(language=language, stop_at=stop_at),
+                patch.dict(tm.config.app, {"subtitle_provider": "whisper"}),
+                patch.object(tm.config, "whisper", {"language": language}),
+                patch.object(tm.subtitle, "model_size", "large-v3"),
+                patch.object(tm.utils, "check_ffmpeg_ready", return_value=True),
+                patch.object(tm, "generate_script", return_value="") as generate_script,
+                patch.object(tm.sm, "state", MemoryState()),
+            ):
+                result = tm.start("invalid-whisper-language", params, stop_at=stop_at)
+
+                generate_script.assert_not_called()
+                self.assertEqual(result["failed_stage"], "preflight")
+                self.assertIn('"en" for English', result["error"])
+                self.assertIn("blank for auto-detection", result["error"])
+
+    def test_start_ignores_whisper_language_when_whisper_is_not_used(self):
+        """A value that Whisper never reads must not stop the task."""
+        for provider, params, stop_at in (
+            ("edge", VideoParams(video_subject="test"), "video"),
+            ("whisper", VideoParams(video_subject="test", subtitle_enabled=False), "video"),
+            ("whisper", VideoParams(video_subject="test", voice_name="no-voice"), "video"),
+            ("whisper", VideoParams(video_subject="test"), "audio"),
+        ):
+            with (
+                self.subTest(provider=provider, stop_at=stop_at),
+                patch.dict(tm.config.app, {"subtitle_provider": provider}),
+                patch.object(tm.config, "whisper", {"language": "en-US"}),
+                patch.object(tm.subtitle, "model_size", "large-v3"),
+                patch.object(tm.utils, "check_ffmpeg_ready", return_value=True),
+                patch.object(tm, "generate_script", return_value="") as generate_script,
+                patch.object(tm.sm, "state", MemoryState()),
+            ):
+                result = tm.start("unused-whisper-language", params, stop_at=stop_at)
+
+                generate_script.assert_called_once()
+                self.assertEqual(result["failed_stage"], "script")
 
     def test_start_does_not_require_sonilo_key_when_volume_is_zero(self):
         """0 音量不会使用 Sonilo，因此缺少 Key 时仍应进入正常任务流水线。"""
@@ -1387,6 +1437,52 @@ class TestTaskService(unittest.TestCase):
 
         self.assertEqual(subtitle_path, "")
         create_subtitle.assert_not_called()
+        whisper_create.assert_not_called()
+
+    def test_generate_subtitle_without_voiceover_does_not_use_whisper(self):
+        """
+        无配音模式的音轨是静音占位，Whisper 识别不到任何内容。
+        即使配置了 Whisper，也应使用按文案估算的时间轴，避免视频丢失字幕。
+        """
+        script = "Hello world. Second sentence."
+        task_id = "test-no-voice-whisper-subtitle"
+        task_dir = utils.task_dir(task_id)
+        audio_file = os.path.join(task_dir, "audio.mp3")
+        params = VideoParams(
+            video_subject="no voiceover",
+            video_script=script,
+            voice_name=tm.voice.NO_VOICE_NAME,
+            subtitle_enabled=True,
+        )
+
+        try:
+            with (
+                patch.object(
+                    tm.config,
+                    "app",
+                    dict(tm.config.app, subtitle_provider="whisper"),
+                ),
+                patch.object(tm.voice, "generate_silent_audio", return_value=True),
+                patch.object(tm.subtitle, "create") as whisper_create,
+            ):
+                sub_maker = tm.voice.tts(
+                    text=script,
+                    voice_name=params.voice_name,
+                    voice_rate=1.0,
+                    voice_file=audio_file,
+                )
+                subtitle_path = tm.generate_subtitle(
+                    task_id=task_id,
+                    params=params,
+                    video_script=script,
+                    sub_maker=sub_maker,
+                    audio_file=audio_file,
+                )
+            captions = [cue[2] for cue in tm.subtitle.file_to_subtitles(subtitle_path)]
+        finally:
+            shutil.rmtree(task_dir, ignore_errors=True)
+
+        self.assertEqual(captions, ["Hello world", "Second sentence"])
         whisper_create.assert_not_called()
 
     def test_generate_subtitle_does_not_fallback_to_whisper_when_edge_fails(self):

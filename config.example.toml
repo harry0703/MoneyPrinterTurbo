@@ -922,6 +922,22 @@ voight_api_key = ""
 voight_base_url = ""
 voight_model_name = ""
 
+# Flatkey, a prepaid AI infrastructure platform for image, video and text models.
+# Only the text models are used here, through the OpenAI-compatible API.
+# API key: https://console.flatkey.ai/sign-up?redirect=/keys&utm_source=moneyprinterturbo
+# Model list and prices: https://flatkey.ai/models?utm_source=moneyprinterturbo
+# Docs: https://docs.flatkey.ai/quickstart
+flatkey_api_key = ""
+flatkey_base_url = ""
+flatkey_model_name = ""
+
+# Scrokroad, an OpenAI-compatible API for open-weight models, on prepaid credits.
+# API key: https://scrokroad.com/dashboard/keys
+# Model list: https://scrokroad.com/models
+scrokroad_api_key = ""
+scrokroad_base_url = ""
+scrokroad_model_name = ""
+
 # Anubis Router (OpenAI-compatible gateway).
 # Create an API key at https://anubisrouter.com/console/keys.
 # Set model_name to a model ID supported by your Anubis Router account.
@@ -1153,6 +1169,12 @@ subtitle_provider = "edge"
 # "h264_mf", "h264_videotoolbox".
 # video_codec = "libx264"
 
+# Join the processed clips by stream copy instead of encoding the whole video
+# again. Off by default. Only for libx264 clips, and needs FFmpeg 4.4 or newer.
+# If the clips differ or the copy fails or times out, they are re-encoded as
+# before, with a time limit of its own, and the log says so.
+# video_concat_stream_copy = false
+
 # -----------------------------------------------------------------------------
 # Storage and Task Runtime / 存储与任务运行
 # -----------------------------------------------------------------------------
@@ -1221,6 +1243,7 @@ device = "cpu"
 compute_type = "int8"
 # Optional Whisper language code (e.g., "en", "zh", "hi") passed as language
 # to transcribe(). Leave empty or omit for automatic language detection.
+# Any other value, such as "en-US" or "auto", fails the task at the start.
 language = ""
 # Optional prompt that biases Whisper's decoder toward specific vocabulary
 # (brand names, technical terms). Passed as initial_prompt to transcribe().

@@ -74,6 +74,8 @@ from app.providers.llm.definitions import (
     xindu,
     ainestra,
     voight,
+    flatkey,
+    scrokroad,
     anubis_router,
     ollama,
     rapid_mlx,
@@ -177,6 +179,8 @@ _PROVIDER_ENTRIES = (
     (xindu.PROVIDER, "gateway"),
     (ainestra.PROVIDER, "gateway"),
     (voight.PROVIDER, "gateway"),
+    (flatkey.PROVIDER, "gateway"),
+    (scrokroad.PROVIDER, "gateway"),
     (anubis_router.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),

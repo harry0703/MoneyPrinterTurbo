@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 
 import redis
 from fastapi.testclient import TestClient
+from PIL import Image
 
 from app import asgi
 from app.config import config
@@ -20,10 +21,12 @@ from app.controllers.v1 import video as video_controller
 from app.models import const
 from app.models.exception import HttpException
 from app.models.schema import (
+    MaterialInfo,
     TaskDeletionResponse,
     TaskListResponse,
     TaskQueryResponse,
     TaskVideoRequest,
+    VideoParams,
 )
 from app.services import material_upload
 from app.services import state as sm
@@ -86,6 +89,66 @@ class TestVideoControllerHelpers(unittest.TestCase):
         self.assertEqual(response["data"]["files"], [
             {"name": "photo.PNG", "size": 5, "file": "photo.PNG"}
         ])
+
+    def test_local_material_list_keeps_only_the_uploaded_photo_after_processing(self):
+        photo = BytesIO()
+        exif = Image.Exif()
+        exif[274] = 6  # A phone photo that needs an upright copy before rendering.
+        Image.new("RGB", (640, 480), "blue").save(photo, "JPEG", exif=exif)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.dict(config.app, {"api_key": ""}),
+            patch.object(utils, "storage_dir", return_value=directory),
+        ):
+            client = TestClient(asgi.app)
+            endpoint = "/api/v1/video_materials"
+            upload = client.post(
+                endpoint, files={"file": ("photo.jpg", photo.getvalue(), "image/jpeg")}
+            )
+            self.assertEqual(upload.status_code, 200)
+            source = upload.json()["data"]["file"]
+            params = VideoParams(
+                video_subject="photo",
+                video_source="local",
+                video_clip_duration=1,
+                video_materials=[MaterialInfo(provider="local", url=source)],
+            )
+            (clip,) = video_controller.tm.get_video_materials("photo", params, [], 1)
+            response = client.get(endpoint)
+
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(
+                [item["file"] for item in response.json()["data"]["files"]], [source]
+            )
+            self.assertTrue(Path(clip).is_file())
+            self.assertTrue(list(Path(directory).glob("*.sanitized.png")))
+
+    def test_local_material_list_distinguishes_render_names_from_user_files(self):
+        digest, duration = "a" * 64, "b" * 16
+        rendered = [
+            f"{digest}.zoom-{duration}.mp4",  # Before smooth zoom.
+            f"{digest}.zoom-smooth-1080x1920-{duration}.mp4",
+            f"{digest}.static-1080x810-{duration}.mp4",
+            f"{digest}.static-{duration}.mp4",
+        ]
+        originals = [
+            "photo.sanitized.png",
+            f"{digest}.png",
+            f"{digest}.mp4",
+            f"scene.zoom-smooth-{duration}.mp4",
+            f"{digest}.static-take.mp4",
+            f"{digest}.static-preview-{duration}.mp4",
+            f"{digest}.pan-{duration}.mp4",
+            f"{digest}.zoom-1080x1920-{duration}.mp4",
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            for name in rendered + originals:
+                (Path(directory) / name).write_bytes(b"media")
+            with patch.object(utils, "storage_dir", return_value=directory):
+                response = video_controller.get_video_materials_list(self._request())
+            self.assertEqual(
+                [item["file"] for item in response["data"]["files"]], sorted(originals)
+            )
 
     def test_fastapi_startup_recovers_interrupted_cross_posts(self):
         """API 进程启动时必须执行一次发布遗留状态恢复。"""

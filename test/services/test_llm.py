@@ -954,6 +954,26 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(voight.requires_api_key)
         self.assertEqual(voight.api_key_url, "https://dashboard.voight.xyz/keys")
         self.assertEqual(voight.model_docs_url, "https://voight.xyz/models")
+        flatkey = get_llm_provider("flatkey")
+        self.assertEqual(flatkey.default_model, "deepseek-v4-1-flash-1214")
+        self.assertEqual(flatkey.default_base_url, "https://router.flatkey.ai/v1")
+        self.assertEqual(flatkey.adapter, "openai_compatible")
+        self.assertTrue(flatkey.requires_api_key)
+        self.assertEqual(
+            flatkey.api_key_url,
+            "https://console.flatkey.ai/sign-up?redirect=/keys&utm_source=moneyprinterturbo",
+        )
+        self.assertEqual(
+            flatkey.model_docs_url,
+            "https://flatkey.ai/models?utm_source=moneyprinterturbo",
+        )
+        scrokroad = get_llm_provider("scrokroad")
+        self.assertEqual(scrokroad.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(scrokroad.default_base_url, "https://api.scrokroad.com/v1")
+        self.assertEqual(scrokroad.adapter, "openai_compatible")
+        self.assertTrue(scrokroad.requires_api_key)
+        self.assertEqual(scrokroad.api_key_url, "https://scrokroad.com/dashboard/keys")
+        self.assertEqual(scrokroad.model_docs_url, "https://scrokroad.com/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1063,6 +1083,8 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "xindu",
                 "ainestra",
                 "voight",
+                "flatkey",
+                "scrokroad",
                 "anubis_router",
                 "ollama",
                 "rapid_mlx",
@@ -1979,6 +2001,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nharyai")
+
+    def test_flatkey_requires_its_own_api_key(self):
+        """Flatkey 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "flatkey",
+                "flatkey_api_key": "",
+                "flatkey_base_url": "",
+                "flatkey_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_flatkey_uses_default_base_url_and_model_id(self):
+        """Flatkey 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "flatkey",
+                "flatkey_api_key": "flatkey-test-key",
+                "flatkey_base_url": "",
+                "flatkey_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nflatkey")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="flatkey-test-key",
+            base_url="https://router.flatkey.ai/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-v4-1-flash-1214",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nflatkey")
 
     def test_rapid_mlx_uses_local_default_without_api_key(self):
         """Rapid-MLX 默认连接本机服务，无需 Key，也不得改用 OpenAI 的配置或环境变量中的 Key。"""
@@ -3721,6 +3808,34 @@ class TestClaudeCodeProvider(unittest.TestCase):
         ):
             response = llm._generate_response("write something")
         self.assertIn("invalid response", response)
+
+    def test_non_object_json_output_is_reported_instead_of_crashing(self):
+        for stdout in ("[]", '"hello"', "123", "true"):
+            with self.subTest(stdout=stdout):
+                with (
+                    patch.object(
+                        claude_code.shutil, "which", return_value="/usr/bin/claude"
+                    ),
+                    patch.object(
+                        claude_code.subprocess,
+                        "run",
+                        return_value=self._completed(stdout=stdout),
+                    ),
+                ):
+                    response = llm._generate_response("write something")
+                self.assertIn("invalid response", response)
+
+        with (
+            patch.object(claude_code.shutil, "which", return_value="/usr/bin/claude"),
+            patch.object(
+                claude_code.subprocess,
+                "run",
+                return_value=self._completed(stdout="[]", stderr="boom", returncode=1),
+            ),
+        ):
+            response = llm._generate_response("write something")
+        self.assertIn("exited with code 1", response)
+        self.assertIn("boom", response)
 
     def test_empty_output_is_reported(self):
         with (

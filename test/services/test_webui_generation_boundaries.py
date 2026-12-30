@@ -116,7 +116,7 @@ def test_paid_estimate_ignores_saved_rate_when_voice_provider_cannot_change_spee
     monkeypatch.setattr(video_providers, "estimate_voiceover_duration_range", estimate)
     params = _params("wavespeed", video_script=script, voice_name="gemini:Zephyr-Bright", voice_rate=2.0)
     video_providers.estimate_paid_material_count(params, "tts", {})
-    estimate.assert_called_once_with(script, 1.0)
+    estimate.assert_called_once_with(script, 1.0, "gemini:Zephyr-Bright")
 
 
 def test_paid_estimate_rounds_up_only_for_a_real_coverage_shortfall(monkeypatch):

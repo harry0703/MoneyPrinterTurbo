@@ -92,3 +92,24 @@ def test_music_with_a_stored_length_is_opened_as_it_is(tmp_path, name, encoder):
     assert sorted(path.name for path in tmp_path.iterdir()) == sorted(
         ["final.mp4", "input.mp4", "speech.wav", name]
     )
+
+
+def test_mp3_loop_keeps_the_recorded_pause_without_repeating_encoder_padding(tmp_path):
+    music = tmp_path / "loop.mp3"
+    # A 1.008 s loop with 50 ms of intentional silence at the end.
+    _ffmpeg(
+        "-f", "lavfi", "-i", "sine=frequency=400:sample_rate=24000:duration=0.958",
+        "-af", "apad=whole_dur=1.008", "-c:a", "libmp3lame", music,
+    )
+    uploaded = music.read_bytes()
+
+    samples, opened = _render(tmp_path, music)
+
+    assert opened == str(music)
+    assert music.read_bytes() == uploaded
+    level = _rms(samples, 0.2, 0.3)
+    assert level > 0.04
+    for repeat in (1, 4):
+        start = repeat * 1.008
+        assert _rms(samples, start - 0.020, start - 0.010) < level * 0.1
+        assert _rms(samples, start + 0.010, start + 0.020) == pytest.approx(level, rel=0.2)

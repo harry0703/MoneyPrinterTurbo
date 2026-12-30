@@ -250,6 +250,11 @@ configured Jalapeno Cloud LLM key; a dedicated video key takes priority.
 
 Use `MPT_ERROR` and `LOG_FILE` to repair a recoverable problem and retry once. Ask the user only if the repair requires a new API key. If the retry fails, report the failed stage, a short error, and the log path.
 
+If the helper cannot prepare dependencies with `uv`, it records `status=failed`
+with an empty `video_files` list. No video task or log exists yet, so use
+`MPT_ERROR` for details. If the helper reports that it could not update
+`latest-result.json`, ignore the file for this run.
+
 A terminal-tool path validation error is not a video-generation failure because the helper did not start. Correct the working directory and retry the relative command once. Never ask the user to copy `mpt_agent.py`, run commands manually, or confirm whether the agent should continue.
 
 ## Configuration and Background Fallback

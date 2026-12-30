@@ -75,6 +75,8 @@ timeline order. Each entry contains `scene_id`, `path`, and `sha256` for
 the rendered MP4. Use these paths to import individual clips into an editor
 without splitting the final export. The clips have the normalized narration
 or silence. The background-music mix is applied to the assembled export.
+If you move or copy the entire directory, point `--project` at the new
+location and run `status` to get updated paths without rendering again.
 
 Audio determines the duration of narrated scenes. Silent scenes use `duration`
 (default five seconds). Scenes end on a video frame boundary, with silence
@@ -83,6 +85,10 @@ is trimmed. Source video audio is replaced with the prepared narration or silenc
 All scene outputs use the same dimensions, frame rate and stereo 48kHz audio.
 The final BGM mix loops music to the timeline duration and does not normalize
 narration away. Zero BGM volume produces an unmixed export.
+
+If FFmpeg reports a decoding error while preparing narration, rendering stops
+at `<scene_id>:audio`. Repair or replace the recording and run `revise` again
+to snapshot the corrected file. A retry uses the original snapshot.
 
 `narration` is provenance text, not a TTS request. When changing narration, provide
 its newly prepared audio too; the CLI cannot verify that the recording speaks the

@@ -4,6 +4,7 @@ import mimetypes
 import os
 import webbrowser
 from collections.abc import Mapping
+from pathlib import Path
 from uuid import UUID
 
 import streamlit as st
@@ -38,7 +39,7 @@ def open_task_folder(task_id):
             return
 
         if os.path.isdir(path):
-            webbrowser.open(f"file://{path}")
+            webbrowser.open(Path(path).as_uri())
     except Exception as e:
         logger.exception(f"failed to open task folder: task_id={task_id}, error={e}")
 

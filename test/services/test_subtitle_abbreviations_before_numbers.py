@@ -14,6 +14,11 @@ from app.utils import utils
             "Fig. 3 shows the trend in Vol. 2, pp. 10 to 12. See the chart.",
             ["Fig. 3 shows the trend in Vol. 2", "pp. 10 to 12", "See the chart"],
         ),
+        ("It weighs approx. 50 kg. Lift it.", ["It weighs approx. 50 kg", "Lift it"]),
+        (
+            "Approx. 3 in 10 failed. See p. 12, Ch. 3 and Nos. 1 to 4.",
+            ["Approx. 3 in 10 failed", "See p. 12", "Ch. 3 and Nos. 1 to 4"],
+        ),
         (
             "It happened on Jan. 5 and again on Sept. 9. Snow fell both times.",
             [

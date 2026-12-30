@@ -5,6 +5,7 @@ import io
 import math
 import os
 import random
+import re
 import gc
 import subprocess
 import sys
@@ -13,6 +14,7 @@ import threading
 import time
 import unicodedata
 from contextlib import ExitStack, contextmanager, redirect_stdout
+from fractions import Fraction
 from functools import lru_cache
 from typing import Callable, List
 from loguru import logger
@@ -624,6 +626,126 @@ def _run_concat_with_heartbeat(command: list[str], output_file: str):
         stop_event.set()
 
 
+def _concat_frame_limit(max_duration: float | None) -> int | float:
+    if max_duration is not None and max_duration > 0:
+        # Count frames starting before the same millisecond cutoff passed to FFmpeg's -t.
+        return math.ceil(Fraction(f"{max_duration:.3f}") * fps)
+    return math.inf
+
+
+def _concat_clips_by_stream_copy(
+    clip_files: List[str],
+    output_file: str,
+    threads: int,
+    output_dir: str,
+    max_duration: float | None,
+) -> None:
+    """
+    Join the processed clips without encoding them again, or raise.
+
+    Clips after the end of the narration are left out. A copied H.264 stream
+    cannot end at any frame, so the clip in which the narration ends is written
+    once more, with the encoder settings of the other clips.
+    """
+    if _get_effective_video_codec() != _DEFAULT_VIDEO_CODEC:
+        raise ValueError(f"only {_DEFAULT_VIDEO_CODEC} clips are copied")
+    # Imported here like in _use_decoded_frame_rate: without PyAV, re-encode.
+    import av
+
+    expected = None
+
+    def count_frames(path: str) -> int:
+        """Return the number of frames, or raise if a copy cannot join the clip."""
+        nonlocal expected
+        with av.open(path) as container:
+            stream = container.streams.video[0]
+            codec = stream.codec_context
+            # The extradata is the H.264 header: profile, level, size, sample
+            # aspect ratio and reference frames.
+            parameters = (
+                codec.name, codec.extradata, stream.time_base,
+                codec.pix_fmt, stream.average_rate, codec.color_range,
+                codec.color_primaries, codec.color_trc, codec.colorspace,
+            )
+            # What the re-encode would write: limited range (1) BT.709 (1, 1, 1).
+            expected = expected or (*parameters[:3], "yuv420p", fps, 1, 1, 1, 1)
+            if parameters != expected:
+                raise ValueError(f"stream parameters differ: {os.path.basename(path)}")
+            return stream.frames
+
+    remaining = _concat_frame_limit(max_duration)
+    parts = []
+    frame_total = 0
+    temp_files = []
+
+    def create_temp_file(suffix: str) -> str:
+        descriptor, path = tempfile.mkstemp(
+            prefix="stream-copy-", suffix=suffix, dir=output_dir or "."
+        )
+        os.close(descriptor)
+        temp_files.append(path)
+        return path
+
+    try:
+        for clip_file in clip_files:
+            if remaining <= 0:
+                break
+            frames = count_frames(clip_file)
+            if frames > remaining:
+                last_clip_file = create_temp_file(".mp4")
+                with _open_video_clip_quietly(clip_file) as clip:
+                    _write_videofile_with_codec_fallback(
+                        # Half a frame more, as MoviePy rounds the count down.
+                        clip.subclipped(0, (remaining + 0.5) / fps),
+                        last_clip_file,
+                        codec=_DEFAULT_VIDEO_CODEC,
+                        threads=threads or 2,
+                        logger=None,
+                        fps=fps,
+                    )
+                clip_file = last_clip_file
+                frames = count_frames(clip_file)
+            # Without its length FFmpeg takes that of the container, which can be
+            # longer than the frames and would move every later clip.
+            parts.append(
+                f"file '{_format_ffmpeg_concat_path(clip_file)}'\n"
+                f"duration {frames / fps:.6f}\n"
+            )
+            frame_total += frames
+            remaining -= frames
+
+        list_file = create_temp_file(".txt")
+        with open(list_file, "w", encoding="utf-8") as fp:
+            fp.writelines(parts)
+        # The microseconds lost in these lengths add up over many clips. Put each
+        # frame back on the frame grid. libx264 reorders at most two frames here,
+        # so decoding starts two frames earlier.
+        frame_grid = (
+            f"setts=pts=round(PTS*TB*{fps})/{fps}/TB:dts=(N-2)/{fps}/TB"
+        )
+        result = _run_concat_with_heartbeat(
+            [
+                utils.get_ffmpeg_binary(), "-nostdin", "-y", "-loglevel", "error",
+                "-f", "concat", "-safe", "0", "-i", list_file,
+                "-map", "0:v:0", "-c", "copy", "-bsf:v", frame_grid, output_file,
+            ],
+            output_file,
+        )
+        if result.returncode != 0:
+            raise RuntimeError((result.stderr or "").strip() or "ffmpeg concat failed")
+        # FFmpeg can skip an unreadable clip and still report success.
+        count_frames(output_file)
+        with av.open(output_file) as container:
+            times = sorted(
+                packet.pts * packet.time_base * fps
+                for packet in container.demux(video=0) if packet.pts is not None
+            )
+        if times != list(range(frame_total)):
+            raise RuntimeError("the copied video does not match its clips")
+    finally:
+        delete_files(temp_files)
+
+
 def concat_video_clips_with_ffmpeg(
     clip_files: List[str],
     output_file: str,
@@ -694,6 +816,17 @@ def concat_video_clips_with_ffmpeg(
             dir=os.path.dirname(os.path.abspath(output_file)),
         )
         os.close(descriptor)
+        if config.app.get("video_concat_stream_copy", False):
+            try:
+                _concat_clips_by_stream_copy(
+                    clip_files, staged_output, threads, output_dir, max_duration
+                )
+            except Exception as exc:
+                logger.warning(f"stream copy concat not possible, re-encoding: {exc}")
+            else:
+                logger.info("concatenated clips by stream copy")
+                os.replace(staged_output, output_file)
+                return _DEFAULT_VIDEO_CODEC
         effective_codec = _get_effective_video_codec()
         try:
             result_codec = run_concat(effective_codec)
@@ -799,9 +932,41 @@ def _open_image_clip_with_fallback(image_path: str):
         return ImageClip(sanitized_path), sanitized_path
 
 
-def _use_decoded_frame_rate(clip, video_path: str) -> None:
+def _video_stream_end(
+    stream, container, units_per_second: int, moviepy_duration: float
+) -> float | None:
+    """Recover a picture end lost to rounding or hidden by a longer soundtrack."""
+    if container.start_time is None or container.duration is None:
+        return None
+    if stream.start_time is None or not stream.time_base or (stream.duration or 0) <= 0:
+        return None
+    duration = stream.duration * stream.time_base
+    # A short duration tag must not cut off frames known to be in the stream.
+    if stream.guessed_rate and round(duration * stream.guessed_rate) < stream.frames:
+        return None
+    container_start = Fraction(container.start_time, units_per_second)
+    end = stream.start_time * stream.time_base - container_start + duration
+    if end > moviepy_duration:
+        # MoviePy can report ten frames at 30 fps as 0.33 s and write only nine.
+        # Only recover that fraction when frame count, stream and container agree.
+        if (
+            not stream.guessed_rate
+            or duration * stream.guessed_rate != stream.frames
+            or round(float(end), 2) != moviepy_duration
+            or abs(end * units_per_second - container.duration) > 1
+        ):
+            return None
+    elif not container.streams.audio or math.ceil(end * units_per_second) >= container.duration:
+        # Rounding up to hundredths is not evidence of an audio tail.
+        return None
+    # MoviePy truncates duration * fps. Rounding 245/30 down loses frame 245.
+    seconds = float(end)
+    return math.nextafter(seconds, math.inf) if seconds < end else seconds
+
+
+def _use_decoded_video_timing(clip, video_path: str) -> None:
     """
-    Read variable frame rate footage at the rate FFmpeg decodes it.
+    Read footage at the rate FFmpeg decodes it and stop at the end of the picture.
 
     MoviePy finds a frame by its number, counted at the average rate of the
     file. FFmpeg sends it a constant rate instead, repeating frames where the
@@ -810,25 +975,36 @@ def _use_decoded_frame_rate(clip, video_path: str) -> None:
     applies FFmpeg's own rule for that rate. It is not always the "tbr" value
     MoviePy can read, which is 90000 for some files with uneven timestamps.
     """
+    reader = getattr(clip, "reader", None)
+    if reader is None:
+        return
     try:
-        # Imported here like faster-whisper, which installs PyAV: without it,
-        # or for a file it cannot read, the rate MoviePy found is kept.
         import av
 
         with av.open(video_path) as container:
-            rate = float(container.streams.best("video").guessed_rate)
+            stream = container.streams.best("video")
+            rate = float(stream.guessed_rate or 0)
+            video_end = None
+            # With audio=False, the footage ends with the picture. The rounded
+            # container duration can lose a frame or include discarded audio.
+            if clip.audio is None:
+                video_end = _video_stream_end(stream, container, av.time_base, reader.duration)
     except Exception as exc:
-        logger.debug(f"keep the average frame rate of {video_path}: {exc}")
+        logger.debug(f"keep MoviePy timing for {video_path}: {exc}")
         return
-    reader = getattr(clip, "reader", None)
-    if reader is None or rate <= 0 or rate == reader.fps:
-        return
-    logger.debug(
-        f"variable frame rate video: path={video_path}, "
-        f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
-    )
-    reader.fps = clip.fps = rate
-    reader.n_frames = int(reader.duration * rate)
+
+    change_duration = video_end is not None and video_end > 0
+    change_rate = rate > 0 and rate != reader.fps
+    if change_duration:
+        reader.duration = clip.duration = clip.end = video_end
+    if change_rate:
+        logger.debug(
+            f"variable frame rate video: path={video_path}, "
+            f"average={reader.fps:.2f} fps, decoded={rate:.2f} fps"
+        )
+        reader.fps = clip.fps = rate
+    if change_duration or change_rate:
+        reader.n_frames = int(reader.duration * reader.fps)
 
 
 _moviepy_reader_open_lock = threading.Lock()
@@ -865,7 +1041,7 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
             f"{video_path}, chars: {len(moviepy_stdout)}"
         )
 
-    _use_decoded_frame_rate(clip, video_path)
+    _use_decoded_video_timing(clip, video_path)
     return clip
 
 
@@ -1363,12 +1539,12 @@ def combine_videos(
         )
         if used_video_paths is not None:
             # Exclude safety-margin clips that FFmpeg trims entirely from the output.
-            elapsed = 0.0
+            remaining = _concat_frame_limit(audio_duration)
             for clip in processed_clips:
-                if elapsed >= audio_duration:
+                if remaining <= 0:
                     break
                 used_video_paths.append(clip.source_file_path)
-                elapsed += clip.duration
+                remaining -= round(clip.duration * fps)
     finally:
         # FFmpeg failures and timeouts must not strand one encoded MP4 per clip.
         # Repeated clips share a path; delete_files already deduplicates them.
@@ -1385,7 +1561,7 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     # 含阿拉伯字母的字幕整段由 khatt 整形绘制（见 subtitle_shaping），手工
     # 换行拆出的每一行（包括其中的英文翻译行）都要按 khatt 测量。
     if shaped is None:
-        shaped = subtitle_shaping.needs_shaping(text)
+        shaped = subtitle_shaping.needs_shaping(text, font)
     if "\n" in text:
         # Hard breaks in SRT text are separate layout lines. Measuring a token
         # across a newline makes Pillow count both lines as one wide string,
@@ -1463,6 +1639,12 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
             if units and (
                 unicodedata.category(char).startswith("M")
                 or units[-1][-1] in linkers
+                # Hangul vowels and final consonants can complete a syllable.
+                # Use NFC only to test the boundary, keeping the original letters.
+                or (
+                    "\u1161" <= char <= "\u11c2"
+                    and len(unicodedata.normalize("NFC", units[-1] + char)) == 1
+                )
             ):
                 units[-1] += char
             else:
@@ -1483,9 +1665,23 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         units = []
         previous = " "
         in_word = False
-        for unit in attached_text_units(line):
+        characters = attached_text_units(line)
+        for index, unit in enumerate(characters):
             closes = unit[0] in line_start_punctuation
-            is_word = not unit.isspace() and not is_wide(unit)
+            # Fullwidth letters and digits form words too. A fullwidth comma
+            # or colon joins digits in ２７，７４０ or １０：３０, but not phrases.
+            numeric_separator = (
+                unit in "，．："
+                and previous[0].isdecimal()
+                and index + 1 < len(characters)
+                and characters[index + 1][0].isdecimal()
+            )
+            is_word = not unit.isspace() and (
+                not is_wide(unit)
+                or (unit[0].isalnum() and unicodedata.east_asian_width(unit[0]) == "F")
+                or numeric_separator
+                or unit == "％"
+            )
             if (
                 not unit.isspace()
                 and not previous.isspace()
@@ -1572,9 +1768,9 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
     if current:
         lines.append(current)
 
-    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整；泰文字母互不
-    # 连写，仍需调整。
-    keep_words = shaped and not subtitle_shaping.is_thai(text)
+    # 阿拉伯字母单词不能拆开（会破坏字母连写），不做下面的标点调整；泰文字母和韩文
+    # 音节互不连写，仍需调整。
+    keep_words = shaped and not subtitle_shaping.can_split_words(text)
     for index in range(1, 1 if keep_words else len(lines)):
         # 中文长句按字符拆分时，最后一个句号、逗号等闭合标点可能被单独
         # 放到下一行，导致字幕背景被异常撑高，视觉上像一个小点掉在正文
@@ -1748,7 +1944,7 @@ def subtitle_font_supports_text(font_path: str, text: str) -> bool:
     )[:64]
     if not sample:
         return True
-    if subtitle_shaping.needs_shaping(sample):
+    if subtitle_shaping.needs_shaping(sample, font_path):
         # 阿拉伯字母文本由 khatt 绘制，所选字体缺字时改用后备字体：
         # 判断实际用来绘制的字体能否画出全部字母和数字。
         return subtitle_shaping.supports_text(font_path, sample)
@@ -1815,7 +2011,7 @@ def generate_video(
         params.font_size = int(params.font_size)
         params.stroke_width = int(params.stroke_width)
         phrase = subtitle_item[1]
-        shaped = subtitle_shaping.needs_shaping(phrase)
+        shaped = subtitle_shaping.needs_shaping(phrase, font_path)
         clip_font = (
             subtitle_shaping.cue_font(shaped_font, font_path, phrase)
             if shaped
@@ -1846,6 +2042,7 @@ def generate_video(
             max_width=text_max_width,
             font=clip_font,
             fontsize=params.font_size,
+            shaped=shaped,
             fallbacks=clip_fallbacks,
         )
         interline = int(params.font_size * 0.25)
@@ -2056,8 +2253,13 @@ def generate_video(
                 font_size=params.font_size,
             )
 
+        subtitles = []
         if params.subtitle_enabled and subtitle_path and os.path.exists(subtitle_path):
             subtitles = moviepy_subtitles(subtitle_path)
+            if not subtitles:
+                logger.warning("No readable subtitle cues; rendering without captions")
+
+        if subtitles:
             shaped_font = subtitle_shaping.video_font(
                 font_path, (text for _, text in subtitles)
             )
@@ -2080,6 +2282,10 @@ def generate_video(
             video_clip = video_effects.OpaqueCompositeVideoClip(
                 [video_clip, *text_clips]
             )
+            # MoviePy uses the latest end across layers. A late cue must not append
+            # black frames or extend the music loop beyond the footage.
+            if video_clip.duration > source_video_clip.duration:
+                video_clip = video_clip.with_duration(source_video_clip.duration)
             clip_stack.callback(video_clip.close)
 
         bgm_enabled = bgm_service.should_use_bgm(
@@ -2109,6 +2315,7 @@ def generate_video(
         if bgm_file:
             try:
                 bgm_source_file = bgm_file
+                decoded_duration = 0.0
                 bgm_effects = [afx.MultiplyVolume(params.bgm_volume)]
                 # 服务内解析的随机/自定义音乐可能比成片短，需要循环铺满；任务层
                 # 通过 override 传入的文件表示提供商已经完成时长适配。这里依据
@@ -2124,8 +2331,11 @@ def generate_video(
                             ignore_cleanup_errors=True,
                         )
                     )
+                    decoded_duration = voice.get_decoded_audio_duration(bgm_file)
                     bgm_source_file = voice.ensure_stored_duration(
-                        bgm_file, os.path.join(bgm_temp_dir, "bgm.wav")
+                        bgm_file,
+                        os.path.join(bgm_temp_dir, "bgm.wav"),
+                        decoded_duration=decoded_duration,
                     )
                     bgm_effects.append(afx.AudioLoop(duration=video_clip.duration))
                 # Fade the complete playback timeline, not each source loop.
@@ -2133,6 +2343,10 @@ def generate_video(
                 bgm_source_clip = clip_stack.enter_context(
                     AudioFileClip(bgm_source_file)
                 )
+                # A valid MP3 header can include encoder padding. Repeating
+                # that duration leaves a silent gap after every decoded pass.
+                if 0 < decoded_duration < bgm_source_clip.duration:
+                    bgm_source_clip = bgm_source_clip.with_duration(decoded_duration)
                 bgm_clip = bgm_source_clip.with_effects(bgm_effects)
                 audio_clip = CompositeAudioClip([audio_clip, bgm_clip])
             except Exception:
@@ -2171,6 +2385,39 @@ def generate_video(
 _ZOOM_CACHE_TAG = "-smooth"
 
 
+def is_image_render_intermediate(filename: str) -> bool:
+    """Recognize the upright copies and clips written beside local source images."""
+    digest, _, suffix = filename.partition(".")
+    if not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return False
+    if suffix == "sanitized.png":
+        return True
+
+    motion_and_size, _, duration = suffix.rpartition("-")
+    if not re.fullmatch(r"[0-9a-f]{16}\.mp4", duration):
+        return False
+    if motion_and_size == ImageMotion.zoom.value:
+        # Before smooth zoom, clips had no motion tag or output size.
+        return True
+    return re.fullmatch(
+        rf"(?:{ImageMotion.static.value}|{ImageMotion.zoom.value}{re.escape(_ZOOM_CACHE_TAG)})"
+        r"(?:-[1-9][0-9]*x[1-9][0-9]*)?",
+        motion_and_size,
+    ) is not None
+
+
+def _image_on_black(clip) -> Image.Image:
+    # The clip is shown on black. Scaling the colors and the mask separately
+    # would mix the colors stored under transparent pixels into the edges.
+    image = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
+    if clip.mask is None:
+        return image
+    mask = Image.fromarray((clip.mask.get_frame(0) * 255).astype("uint8"))
+    opaque = Image.new("RGB", image.size)
+    opaque.paste(image, mask=mask)
+    return opaque
+
+
 def _smooth_zoom_clip(clip, zoom_amount: float):
     """
     以亚像素精度生成缓慢放大的片段，画布尺寸保持不变。
@@ -2182,18 +2429,14 @@ def _smooth_zoom_clip(clip, zoom_amount: float):
 
     这里固定输出尺寸，每帧以图片中心为原点做仿射变换（BICUBIC 插值），
     缩放比例随时间连续变化。构图与旧实现一致：从原图开始，以中心为基准
-    放大并裁掉超出画布的部分。带透明通道的图片同样处理遮罩。
+    放大并裁掉超出画布的部分。带透明通道的图片先合成到黑色画布上。
     """
-    base = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
+    base = _image_on_black(clip)
     width, height = base.size
     center_x, center_y = width / 2.0, height / 2.0
     duration = clip.duration or 1.0
-    mask_base = None
-    if clip.mask is not None:
-        mask_frame = np.asarray(clip.mask.get_frame(0)) * 255
-        mask_base = Image.fromarray(mask_frame.clip(0, 255).astype("uint8"))
 
-    def warp(image, t, resample):
+    def draw(t):
         progress = min(max(t, 0.0), duration) / duration
         scale = 1.0 + zoom_amount * progress
         # 输出像素 (x, y) 取自原图 (cx + (x - cx) / s, cy + (y - cy) / s)。
@@ -2201,21 +2444,12 @@ def _smooth_zoom_clip(clip, zoom_amount: float):
             1 / scale, 0, center_x - center_x / scale,
             0, 1 / scale, center_y - center_y / scale,
         )
-        return image.transform(
-            (width, height), Image.AFFINE, coefficients, resample=resample
+        frame = base.transform(
+            (width, height), Image.Transform.AFFINE, coefficients, resample=Image.Resampling.BICUBIC
         )
+        return np.asarray(frame)
 
-    zoomed = VideoClip(
-        lambda t: np.asarray(warp(base, t, Image.BICUBIC)), duration=clip.duration
-    )
-    if mask_base is not None:
-        mask = VideoClip(
-            lambda t: np.asarray(warp(mask_base, t, Image.BILINEAR)) / 255.0,
-            is_mask=True,
-            duration=clip.duration,
-        )
-        zoomed = zoomed.with_mask(mask)
-    return zoomed.with_position("center")
+    return VideoClip(draw, duration=clip.duration).with_position("center")
 
 
 def _image_size_in_video(
@@ -2249,14 +2483,7 @@ def _image_clip_at_size(clip, size: tuple[int, int], zoom_amount: float):
     and would alias when it scales down. The box of resize() may start and end between
     two pixels, so the zoom is as smooth as there.
     """
-    image = Image.fromarray(np.asarray(clip.get_frame(0)).astype("uint8"))
-    if clip.mask is not None:
-        # The clip is shown on black. Scaling the colors and the mask separately would
-        # mix the colors stored under transparent pixels into the edges.
-        mask = Image.fromarray((clip.mask.get_frame(0) * 255).astype("uint8"))
-        opaque = Image.new("RGB", image.size)
-        opaque.paste(image, mask=mask)
-        image = opaque
+    image = _image_on_black(clip)
     width, height = image.size
     shown_width = min(width, height * size[0] / size[1])
     shown_height = min(height, width * size[1] / size[0])

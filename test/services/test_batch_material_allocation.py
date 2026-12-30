@@ -30,7 +30,7 @@ class FakeClip:
 def render_batch(tmp_path):
     def run(*, sources, duration=5.9, match=True, count=3, speed=1,
             source="pexels", subtitle_enabled=True, voice_name="test-voice",
-            fail_first=False, material_sources=None):
+            fail_first=False, material_sources=None, mode=video.VideoConcatMode.random):
         task_id = "allocation-test"
         manifest = tmp_path / "script.json"
         manifest.write_text(json.dumps({"material_sources": material_sources or [
@@ -39,7 +39,7 @@ def render_batch(tmp_path):
         ]}), encoding="utf-8")
         params = VideoParams(
             video_subject="test", video_source=source, video_count=count,
-            match_materials_to_script=match, video_clip_duration=3,
+            match_materials_to_script=match, video_clip_duration=3, video_concat_mode=mode,
             video_clip_speed=speed, bgm_type="", subtitle_enabled=subtitle_enabled,
             voice_name=voice_name,
         )
@@ -142,6 +142,22 @@ def test_random_batch_uses_new_sources_before_reuse(render_batch, source):
     assert result.warnings == []
 
 
+@pytest.mark.parametrize("mode,order", [
+    ("sequential", [0, 1, 2, 3]),
+    ("random", [3, 2, 1, 0]),
+    (None, [3, 2, 1, 0]),
+])
+def test_batch_honors_clip_order_without_script_matching(render_batch, mode, order):
+    sources = {f"{i}.mp4": ("room", 3) for i in range(4)}
+    # A real shuffle could leave the clips in their original order.
+    with patch.object(video.random, "shuffle", list.reverse):
+        result = render_batch(sources=sources, source="local", match=False, count=2, mode=mode)
+    assert [item["local_files"] for item in result.selections] == [
+        [f"{i}.mp4" for i in order[:2]], [f"{i}.mp4" for i in order[2:]],
+    ]
+    assert result.warnings == []
+
+
 def test_shortage_reuses_only_exhausted_keyword_candidates(render_batch):
     sources = {
         "room-0.mp4": ("room", 6), "window.mp4": ("window", 6),
@@ -174,6 +190,25 @@ def test_safety_margin_does_not_consume_trimmed_source(render_batch):
         ["clip-0.mp4", "clip-1.mp4"], ["clip-2.mp4", "clip-3.mp4"],
     ]
     assert result.warnings == []
+
+
+@pytest.mark.parametrize("green_frames,expected", [
+    (42, [["red.mp4", "green.mp4"], ["blue.mp4"]]),
+    (41, [["red.mp4", "green.mp4", "blue.mp4"]] * 2),
+])
+def test_batch_counts_only_materials_with_a_visible_frame(render_batch, green_frames, expected):
+    # 36 + 42 frames cover 2.6 seconds exactly, even though 1.2 + 1.4 < 2.6.
+    sources = {
+        "red.mp4": ("", 36 / 30),
+        "green.mp4": ("", green_frames / 30),
+        "blue.mp4": ("", 78 / 30),
+    }
+    result = render_batch(
+        sources=sources, source="local", match=False, count=2, duration=2.6,
+        mode=video.VideoConcatMode.sequential,
+    )
+    assert [item["local_files"] for item in result.selections] == expected
+    assert result.selections[1]["reused_files"] == [name for name in expected[1] if name in expected[0]]
 
 
 def test_short_sources_and_looping_still_fill_narration(render_batch):

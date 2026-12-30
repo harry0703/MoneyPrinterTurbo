@@ -61,7 +61,21 @@ def test_correct_merges_a_title_separated_by_a_nonbreaking_space(tmp_path):
             "Prof. Stephen Hawking wrote A Brief History of Time.",
             ["Prof. Stephen Hawking wrote A Brief History of Time"],
         ),
+        (
+            "Doç. Dr. Ayşe Yılmaz konuştu. Uzm. Dr. Ali Kaya söz aldı.",
+            ["Doç. Dr. Ayşe Yılmaz konuştu", "Uzm. Dr. Ali Kaya söz aldı"],
+        ),
+        ("Sn.\u00a0Öztürk geldi.", ["Sn.\u00a0Öztürk geldi"]),
         ("El Dr. García trabaja en Madrid.", ["El Dr. García trabaja en Madrid"]),
+        (
+            "In 1944 Gen. Patton led the army. Lt. Col. James Smith was with him.",
+            ["In 1944 Gen. Patton led the army", "Lt. Col. James Smith was with him"],
+        ),
+        (
+            "Sen. Warren met Gov. Newsom and Rep. Lee.",
+            ["Sen. Warren met Gov. Newsom and Rep. Lee"],
+        ),
+        ("Capt. Cook sailed with Sgt. Evans.", ["Capt. Cook sailed with Sgt. Evans"]),
     ],
 )
 def test_script_split_keeps_a_title_with_the_name_after_it(script, lines):
@@ -86,6 +100,8 @@ def test_script_split_keeps_a_title_with_the_name_after_it(script, lines):
             ["The delay is only 5 ms", "That is fast"],
         ),
         ("Thank you for watching, Dr.", ["Thank you for watching", "Dr"]),
+        ("Doç.\nDr. Kaya konuştu.", ["Doç", "Dr. Kaya konuştu"]),
+        ("Do one more rep. Then rest.", ["Do one more rep", "Then rest"]),
     ],
 )
 def test_script_split_still_ends_a_line_where_a_sentence_can_end(script, lines):
@@ -268,9 +284,9 @@ def test_tts_words_give_a_title_and_its_name_one_subtitle(
 
 def test_whisper_subtitles_give_a_title_and_its_name_one_subtitle(tmp_path):
     """
-    create() ends a Whisper cue at each word that ends with a punctuation mark,
-    so a transcript that writes "Dr." ends one there. correct() then gives the
-    title and the name the one script line that holds them.
+    create() ends a Whisper cue where a script line ends, so a transcript that
+    writes "Dr." keeps the title and the name in one cue, and correct() finds the
+    script lines in the cues as they are.
     """
     words = [
         SimpleNamespace(start=0.0, end=0.52, word=" According"),
@@ -300,8 +316,7 @@ def test_whisper_subtitles_give_a_title_and_its_name_one_subtitle(tmp_path):
     ):
         subtitle.create("audio.mp3", str(subtitle_file))
     assert [item[2] for item in subtitle.file_to_subtitles(str(subtitle_file))] == [
-        "According to Dr",
-        "Matthew Walker",
+        "According to Dr. Matthew Walker",
         "adults need seven to nine hours of sleep",
     ]
 
