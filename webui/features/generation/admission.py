@@ -7,7 +7,7 @@ from app.providers.material import image
 from app.providers.material.common import normalize_api_keys
 from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.services import (
-    aigei, beatapi_video, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom, loopling_video,
+    aigei, beatapi_video, flatkey_video, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loomloom, loopling_video,
     material_billing, metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, muapi, ofox, useapi,
     studiorouter_video, volcengine_seedance, voice, yir_video,
 )
@@ -286,6 +286,12 @@ def prepare_generation_inputs(
         try:
             loopling_video.video_settings(config.snapshot_config_with_pending(config.app))
         except loopling_video.LooplingVideoError as exc:
+            raise GenerationAdmissionError(tr(str(exc)))
+
+    if params.video_source == "flatkey":
+        try:
+            flatkey_video.video_settings(config.snapshot_config_with_pending(config.app))
+        except flatkey_video.FlatkeyVideoError as exc:
             raise GenerationAdmissionError(tr(str(exc)))
 
     material_charge_signature = None

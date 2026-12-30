@@ -50,6 +50,7 @@ MATERIAL_PROVIDER_REGISTRY = (
     MaterialProviderSpec(
         "studiorouter", "ai_video", "Studio Router AI Video", label_key="Studio Router AI Video",
     ),
+    MaterialProviderSpec("flatkey", "ai_video", "Flatkey"),
     MaterialProviderSpec(
         "openai_image", "ai_image", "OpenAI-compatible Image API",
         label_key="OpenAI Compatible Text-to-Image",

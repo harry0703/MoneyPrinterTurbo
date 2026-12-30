@@ -463,6 +463,10 @@ Batch manifests:
         help="confirm paid Studio Router video generation for materials or video output",
     )
     material_group.add_argument(
+        "--confirm-flatkey-charge", action="store_true",
+        help="confirm paid Flatkey video generation for materials or video output",
+    )
+    material_group.add_argument(
         "--confirm-hiapi-charge", action="store_true",
         help="confirm paid HiAPI video generation for materials or video output",
     )
@@ -974,6 +978,9 @@ Batch manifests:
     if (not args.batch_file and args.video_source == "studiorouter"
             and stage_requires_materials and not args.confirm_studiorouter_charge):
         parser.error("--confirm-studiorouter-charge is required with --video-source studiorouter")
+    if (not args.batch_file and args.video_source == "flatkey"
+            and stage_requires_materials and not args.confirm_flatkey_charge):
+        parser.error("--confirm-flatkey-charge is required with --video-source flatkey")
     if (not args.batch_file and args.video_source == "hiapi"
             and stage_requires_materials and not args.confirm_hiapi_charge):
         parser.error("--confirm-hiapi-charge is required with --video-source hiapi")
@@ -1397,6 +1404,7 @@ def _validate_batch_task_params(
     loopling_charge_confirmed: bool = False,
     beatapi_charge_confirmed: bool = False,
     studiorouter_charge_confirmed: bool = False,
+    flatkey_charge_confirmed: bool = False,
     hiapi_charge_confirmed: bool = False,
     hotapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
@@ -1538,6 +1546,9 @@ def _validate_batch_task_params(
         raise ValueError(
             "--confirm-studiorouter-charge is required for Studio Router video generation"
         )
+    if (params.video_source == "flatkey" and stop_at in {"materials", "video"}
+            and not flatkey_charge_confirmed):
+        raise ValueError("--confirm-flatkey-charge is required for Flatkey video generation")
     if (params.video_source == "hiapi" and stop_at in {"materials", "video"}
             and not hiapi_charge_confirmed):
         raise ValueError("--confirm-hiapi-charge is required for HiAPI video generation")
@@ -1682,6 +1693,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 loopling_charge_confirmed=args.confirm_loopling_charge,
                 beatapi_charge_confirmed=args.confirm_beatapi_charge,
                 studiorouter_charge_confirmed=args.confirm_studiorouter_charge,
+                flatkey_charge_confirmed=args.confirm_flatkey_charge,
                 hiapi_charge_confirmed=args.confirm_hiapi_charge,
                 hotapi_charge_confirmed=args.confirm_hotapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,

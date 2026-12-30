@@ -796,6 +796,8 @@ def render_material_provider_settings(provider, *, tr):
         _render_studiorouter_provider_settings(app_settings, tr=tr)
     elif provider == "beatapi":
         _render_video_key(app_settings, "beatapi_video_api_key", "BeatAPI Video API Key", tr=tr)
+    elif provider == "flatkey":
+        _render_video_key(app_settings, "flatkey_video_api_key", "Flatkey Video API Key", tr=tr)
     elif provider == "wavespeed":
         render_wavespeed_settings(tr=tr)
     elif provider == "useapi":

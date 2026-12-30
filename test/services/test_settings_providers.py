@@ -38,6 +38,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.delenv("BEATAPI_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("BEATAPI_API_KEY", raising=False)
     monkeypatch.delenv("STUDIOROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("FLATKEY_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
     monkeypatch.delenv("CLIPCLOUD_API_KEY", raising=False)
 
@@ -169,6 +170,7 @@ MATERIAL_VALUES = {
     "loopling": {"loopling_api_key": "synthetic-key"},
     "beatapi": {"beatapi_video_api_key": "synthetic-key"},
     "studiorouter": {"studiorouter_api_key": "synthetic-key"},
+    "flatkey": {"flatkey_video_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},
@@ -212,7 +214,7 @@ def test_readiness_fixtures_cover_every_registered_remote_material_provider():
     assert set(MATERIAL_VALUES) == {provider for ids in GROUPS.values() for provider in ids}
 
 
-@pytest.mark.parametrize("provider_id", ["jalapeno", "hiapi", "hotapi"])
+@pytest.mark.parametrize("provider_id", ["jalapeno", "hiapi", "hotapi", "flatkey"])
 def test_video_readiness_accepts_existing_shared_llm_credentials(provider_id):
     result = settings_providers.configured_material_providers(
         {f"{provider_id}_api_key": "shared-synthetic-key"}, GROUPS

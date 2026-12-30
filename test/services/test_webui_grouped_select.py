@@ -298,7 +298,7 @@ def test_grouped_video_source_keeps_groups_and_accessible_label_binding():
             "muapi",
             "useapi",
             "yir",
-            "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter",
+            "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "flatkey",
             "openai_image",
             "codex_image",
             "useapi_image",
