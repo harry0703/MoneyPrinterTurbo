@@ -153,6 +153,17 @@ def test_closing_mark_does_not_start_a_thai_line():
     assert wrapped.split("\n") == ["สวัสดีครั", "บ”"]
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("มาทำ", "มา\nทำ"), ("ดื่มน้ำ", "ดื่ม\nน้ำ"), ("ดื่มน้ำ”", "ดื่ม\nน้ำ”")],
+)
+def test_wrapping_keeps_sara_am_with_the_consonant(text, expected):
+    # Force a break before the vowel or the closing quote.
+    max_width = subtitle_shaping.text_width(text[:-1], THAI_FONT, 60)
+    wrapped, _ = vd.wrap_text(text, max_width, font=THAI_FONT, fontsize=60)
+    assert wrapped == expected
+
+
 class _FakeAudio:
     duration = 3
 

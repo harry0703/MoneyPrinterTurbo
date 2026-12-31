@@ -1638,6 +1638,9 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         for char in token:
             if units and (
                 unicodedata.category(char).startswith("M")
+                # Thai SARA AM and Lao AM are letters (Lo) but stay with
+                # the preceding consonant and any tone mark.
+                or char in "\u0e33\u0eb3"
                 or units[-1][-1] in linkers
                 # Hangul vowels and final consonants can complete a syllable.
                 # Use NFC only to test the boundary, keeping the original letters.
