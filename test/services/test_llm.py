@@ -974,6 +974,19 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(scrokroad.requires_api_key)
         self.assertEqual(scrokroad.api_key_url, "https://scrokroad.com/dashboard/keys")
         self.assertEqual(scrokroad.model_docs_url, "https://scrokroad.com/models")
+        quicksilverpro = get_llm_provider("quicksilverpro")
+        self.assertEqual(quicksilverpro.default_model, "deepseek-v4.1-flash-1214")
+        self.assertEqual(
+            quicksilverpro.default_base_url, "https://api.quicksilverpro.io/v1"
+        )
+        self.assertEqual(quicksilverpro.adapter, "openai_compatible")
+        self.assertTrue(quicksilverpro.requires_api_key)
+        self.assertEqual(
+            quicksilverpro.api_key_url, "https://quicksilverpro.io/dashboard/"
+        )
+        self.assertEqual(
+            quicksilverpro.model_docs_url, "https://quicksilverpro.io/models/"
+        )
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1085,6 +1098,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "voight",
                 "flatkey",
                 "scrokroad",
+                "quicksilverpro",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
@@ -2065,6 +2079,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nflatkey")
+
+    def test_quicksilverpro_requires_its_own_api_key(self):
+        """QuickSilver Pro 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "quicksilverpro",
+                "quicksilverpro_api_key": "",
+                "quicksilverpro_base_url": "",
+                "quicksilverpro_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_quicksilverpro_uses_default_base_url_and_model_id(self):
+        """QuickSilver Pro 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "quicksilverpro",
+                "quicksilverpro_api_key": "quicksilverpro-test-key",
+                "quicksilverpro_base_url": "",
+                "quicksilverpro_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nquicksilverpro")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="quicksilverpro-test-key",
+            base_url="https://api.quicksilverpro.io/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-v4.1-flash-1214",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nquicksilverpro")
 
     def test_rapid_mlx_uses_local_default_without_api_key(self):
         """Rapid-MLX 默认连接本机服务，无需 Key，也不得改用 OpenAI 的配置或环境变量中的 Key。"""

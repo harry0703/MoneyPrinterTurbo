@@ -938,6 +938,14 @@ scrokroad_api_key = ""
 scrokroad_base_url = ""
 scrokroad_model_name = ""
 
+# QuickSilver Pro, a prepaid, OpenAI-compatible API for open and commercial models.
+# API key: https://quicksilverpro.io/dashboard/
+# Model list: https://quicksilverpro.io/models/
+# Docs: https://quicksilverpro.io/docs/quickstart/
+quicksilverpro_api_key = ""
+quicksilverpro_base_url = ""
+quicksilverpro_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

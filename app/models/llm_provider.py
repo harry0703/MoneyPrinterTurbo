@@ -76,6 +76,7 @@ from app.providers.llm.definitions import (
     voight,
     flatkey,
     scrokroad,
+    quicksilverpro,
     ollama,
     rapid_mlx,
     dory2_metal,
@@ -180,6 +181,7 @@ _PROVIDER_ENTRIES = (
     (voight.PROVIDER, "gateway"),
     (flatkey.PROVIDER, "gateway"),
     (scrokroad.PROVIDER, "gateway"),
+    (quicksilverpro.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (rapid_mlx.PROVIDER, "local"),
