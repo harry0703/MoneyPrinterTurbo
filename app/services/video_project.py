@@ -360,7 +360,8 @@ class VideoProject:
                 {
                     "id": scene_id,
                     "narration": narration,
-                    "duration": duration,
+                    # Equivalent JSON numbers must share a cache key.
+                    "duration": float(duration),
                     "footage": self._asset(raw["footage"], Path(relative_to)),
                     "audio": self._asset(raw["audio"], Path(relative_to))
                     if raw.get("audio")
