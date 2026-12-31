@@ -75,6 +75,7 @@ from app.providers.llm.definitions import (
     ainestra,
     voight,
     flatkey,
+    builditomi,
     scrokroad,
     ollama,
     rapid_mlx,
@@ -179,6 +180,7 @@ _PROVIDER_ENTRIES = (
     (ainestra.PROVIDER, "gateway"),
     (voight.PROVIDER, "gateway"),
     (flatkey.PROVIDER, "gateway"),
+    (builditomi.PROVIDER, "gateway"),
     (scrokroad.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),

@@ -931,6 +931,14 @@ flatkey_api_key = ""
 flatkey_base_url = ""
 flatkey_model_name = ""
 
+# BuildItOmi, an OpenAI-compatible API for its own Arka models.
+# API key: https://arka.builditomi.com/keys
+# Prices: https://arka.builditomi.com/billing
+# Docs: https://arka.builditomi.com/docs
+builditomi_api_key = ""
+builditomi_base_url = ""
+builditomi_model_name = ""
+
 # Scrokroad, an OpenAI-compatible API for open-weight models, on prepaid credits.
 # API key: https://scrokroad.com/dashboard/keys
 # Model list: https://scrokroad.com/models
