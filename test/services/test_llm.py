@@ -1093,6 +1093,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "litellm",
                 "groq",
                 "pollinations",
+                "supertoken",
             ],
         )
         self.assertEqual(
