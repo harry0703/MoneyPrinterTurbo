@@ -84,6 +84,7 @@ from app.providers.llm.definitions import (
     litellm,
     groq,
     pollinations,
+    supertoken,
 )
 from app.providers.llm.spec import LLMProviderSpec
 
@@ -190,6 +191,7 @@ _PROVIDER_ENTRIES = (
     # 其它推理与公共服务
     (groq.PROVIDER, "official"),
     (pollinations.PROVIDER, "gateway"),
+    (supertoken.PROVIDER, "gateway"),
 )
 
 LLM_PROVIDER_REGISTRY = tuple(provider for provider, _ in _PROVIDER_ENTRIES)
