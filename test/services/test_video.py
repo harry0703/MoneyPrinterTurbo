@@ -320,6 +320,33 @@ class TestVideoService(unittest.TestCase):
         self.assertEqual(source_video.close_calls, 2)
         self.assertEqual(voice_source.close_calls, 1)
 
+    def test_generate_video_keeps_narration_when_srt_has_no_captions(self):
+        params = vd.VideoParams(video_subject="test", subtitle_enabled=True, bgm_type="")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            subtitle = Path(tmp_dir) / "subtitle.srt"
+            for content in (
+                "",
+                "1\n00:00:01,000 -->\nIncomplete\n",
+                "1\n00:00:00,000 --> 00:00:01,000\n   \n",
+            ):
+                with self.subTest(content=content):
+                    subtitle.write_text(content, encoding="utf-8")
+                    source = _FakeMoviePyClip()
+                    voice = _FakeMoviePyClip()
+                    with (
+                        patch.object(vd, "_open_video_clip_quietly", return_value=source),
+                        patch.object(vd, "AudioFileClip", return_value=voice),
+                        patch.object(source, "with_audio", wraps=source.with_audio) as attach,
+                        patch.object(vd, "_write_videofile_with_codec_fallback") as writer,
+                        patch.object(vd, "_get_configured_video_codec", return_value="libx264"),
+                    ):
+                        vd.generate_video(
+                            "combined.mp4", "voice.mp3", str(subtitle),
+                            os.path.join(tmp_dir, "final.mp4"), params,
+                        )
+                    attach.assert_called_once_with(voice)
+                    writer.assert_called_once()
+
     def test_generate_video_composites_subtitles_on_an_opaque_canvas(self):
         """
         The subtitle composite must stay opaque. A transparent canvas makes

@@ -1123,23 +1123,28 @@ def get_audio_duration(target: Union[str, SubMaker]) -> float:
 _STORED_DURATION_TOLERANCE_SECONDS = 0.1
 
 
-def _get_decoded_audio_duration(audio_file: str) -> float:
+def get_decoded_audio_duration(audio_file: str) -> float:
     """Return how long an audio file is when FFmpeg decodes all of it, or 0."""
+    # Count decoded samples at MoviePy's playback rate. The time= status has
+    # only centisecond precision and FFmpeg 6.1 reports the last packet's start.
+    rate = 44100
     result = _run_tts_ffmpeg(
-        [utils.get_ffmpeg_binary(), "-nostdin", "-i", audio_file, "-vn", "-f", "null", "-"],
+        [
+            utils.get_ffmpeg_binary(), "-nostdin", "-i", audio_file, "-vn",
+            "-progress", "pipe:1", "-ac", "1", "-ar", str(rate),
+            "-f", "s16le", "-y", os.devnull,
+        ],
         "audio length check",
     )
     if result is None or result.returncode != 0:
         return 0.0
-    # FFmpeg reports its position while it decodes, and once more at the end.
-    positions = re.findall(r"time=(\d+):(\d+):(\d+\.\d+)", result.stderr)
-    if not positions:
-        return 0.0
-    hours, minutes, seconds = positions[-1]
-    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
+    sizes = re.findall(r"^total_size=(\d+)$", result.stdout, re.MULTILINE)
+    return int(sizes[-1]) / (2 * rate) if sizes else 0.0  # mono, 16 bits per sample
 
 
-def ensure_stored_duration(audio_file: str, output_file: str) -> str:
+def ensure_stored_duration(
+    audio_file: str, output_file: str, *, decoded_duration: float | None = None
+) -> str:
     """
     Return audio_file, or a WAV copy in output_file if it does not store its length.
 
@@ -1149,8 +1154,12 @@ def ensure_stored_duration(audio_file: str, output_file: str) -> str:
     its last 4 seconds. For a voiceover that starts with silence the estimate is
     too long, and the video went on after its end. Background music is looped by
     this length, so it got gaps of silence.
+
+    Callers that need the decoded length for looping can pass it in to avoid
+    repeating the length check.
     """
-    decoded_duration = _get_decoded_audio_duration(audio_file)
+    if decoded_duration is None:
+        decoded_duration = get_decoded_audio_duration(audio_file)
     if not decoded_duration:
         return audio_file
     stored_duration = get_audio_duration(audio_file)

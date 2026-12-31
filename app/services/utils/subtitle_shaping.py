@@ -1,14 +1,16 @@
-"""复杂文字（阿拉伯字母、希伯来文、天城文与泰文）字幕的整形（shaping）适配层。
+"""复杂文字（阿拉伯字母、希伯来文、天城文、孟加拉文、泰文与韩文）字幕的整形（shaping）适配层。
 
 阿拉伯文、波斯文、乌尔都文等阿拉伯字母文字必须先按上下文选择字形、连写，
 再从右到左排版，才能正确显示；天城文（印地语、马拉地语、梵语、尼泊尔语等）
 同样需要 OpenType GSUB/GPOS 整形来完成前置元音符号（如 ि）重排、连字（如 क्ष）
-以及上下附标定位；泰文的声调符号则要抬到上方元音之上（如 ที่）。希伯来文字母不连写，
+以及上下附标定位，孟加拉文（孟加拉语、阿萨姆语）也一样（如 কি、ক্ষ）；
+泰文的声调符号则要抬到上方元音之上（如 ที่）。希伯来文字母不连写，
 但同样要从右到左排版。Pillow 只有在带 Raqm 构建时才会整形，而 Windows 等常见安装没有
 Raqm，导致阿拉伯字母断开倒序、希伯来文倒序、天城文元音错位与连字失效、泰文声调符号
-叠在元音上看不见。
+叠在元音上看不见。韩文音节通常无需整形，但项目原有字体都没有韩文字形，需要逐字符
+回退到其他字体，拆开的字母（NFD）也要先组合成音节。
 
-这里把含阿拉伯字母、希伯来文、天城文或泰文的字幕交给 khatt（HarfBuzz 整形 + FreeType 光栅化，
+这里把含阿拉伯字母、希伯来文、天城文、孟加拉文、泰文或韩文的字幕交给 khatt（HarfBuzz 整形 + FreeType 光栅化，
 由 wheel 自带，不依赖系统库）测量和绘制；khatt 从不调用 Pillow 的文字排版，
 因此无论 Pillow 是否带 Raqm，结果都一致，也不会出现二次整形。
 其他语言仍走 MoviePy 原生 TextClip，渲染结果保持不变。
@@ -53,10 +55,27 @@ _DEVANAGARI_SCRIPT_RANGES = (
     (0x11B00, 0x11B5F),
 )
 
+# 孟加拉文字母、元音符号和数字，不含塔卡符号（৳）等货币符号。
+_BENGALI_SCRIPT_RANGES = (
+    (0x0980, 0x09F1),
+    (0x09FC, 0x09FE),
+)
+
 # 泰文字母、元音符号和声调符号，不含泰铢符号（฿）。
 _THAI_SCRIPT_RANGES = (
     (0x0E01, 0x0E3A),
     (0x0E40, 0x0E4E),
+    (0x0E50, 0x0E59),
+)
+
+# 韩文字母（谚文）与音节，不含韩元符号（₩）和带圈字母。
+_HANGUL_SCRIPT_RANGES = (
+    (0x1100, 0x11FF),
+    (0x3131, 0x318E),
+    (0xA960, 0xA97C),
+    (0xAC00, 0xD7A3),
+    (0xD7B0, 0xD7FB),
+    (0xFFA0, 0xFFDC),
 )
 
 _DEVANAGARI_FONT_NAMES = (
@@ -87,15 +106,21 @@ FALLBACK_FONT = "noto-naskh"
 # 项目自带字体也不含希伯来字形，而 khatt 自带的 Rubik（SIL OFL 1.1）包含。
 HEBREW_FALLBACK_FONT = "rubik"
 
+# 项目自带的 Noto Sans Bengali（SIL OFL 1.1）不含拉丁字母，缺少的字符仍由所选字体绘制。
+_BENGALI_FALLBACK_FONT_NAME = "NotoSansBengali-Bold.ttf"
+
 # 项目自带的 Charm 同时包含泰文和拉丁字形，所选字体没有泰文字形时改用它。
 _THAI_FALLBACK_FONT_NAME = "Charm-Bold.ttf"
 
+# 项目自带的 Nanum Gothic（SIL OFL 1.1）包含全部现代韩文音节，所选字体没有韩文字形时改用它。
+_KOREAN_FALLBACK_FONT_NAME = "NanumGothic-Bold.ttf"
+
 
 def _in_ranges(char: str, ranges: tuple[tuple[int, int], ...]) -> bool:
-    # 只看字母、标记和符号（L/M/S 类）：共享标点（如阿拉伯逗号/问号或天城文
-    # 句号 danda）以及纯数字不应单独触发复杂文字整形。
+    # 字体回退也要覆盖各文字的十进制数字，仍然排除共享标点（如天城文句号 danda）。
     code = ord(char)
-    return unicodedata.category(char)[0] in "LMS" and any(
+    category = unicodedata.category(char)
+    return (category[0] in "LMS" or category == "Nd") and any(
         start <= code <= end for start, end in ranges
     )
 
@@ -112,27 +137,73 @@ def _is_devanagari_char(char: str) -> bool:
     return _in_ranges(char, _DEVANAGARI_SCRIPT_RANGES)
 
 
+def _is_bengali_char(char: str) -> bool:
+    return _in_ranges(char, _BENGALI_SCRIPT_RANGES)
+
+
 def _is_thai_char(char: str) -> bool:
     return _in_ranges(char, _THAI_SCRIPT_RANGES)
 
 
-def needs_shaping(text: str | None) -> bool:
-    """文本是否包含需要整形的复杂文字（阿拉伯字母、希伯来文、天城文或泰文）。"""
-    return any(
+def _is_hangul_char(char: str) -> bool:
+    return _in_ranges(char, _HANGUL_SCRIPT_RANGES)
+
+
+def needs_shaping(text: str | None, font_path: str | None = None) -> bool:
+    """字幕是否需要 khatt 整形或补齐所选字体缺少的数字。"""
+    digits = []
+    for char in text or "":
+        if (
+            _is_arabic_char(char)
+            or _is_hebrew_char(char)
+            or _is_devanagari_char(char)
+            or _is_bengali_char(char)
+            or _is_thai_char(char)
+            or _is_hangul_char(char)
+        ):
+            if not char.isdecimal():
+                return True
+            digits.append(char)
+    # 数字本身不需要整形，但逐词字幕可能只含数字，此时也要能使用后备字体。
+    if digits and font_path:
+        _, fell_back = resolve_font(font_path, "".join(digits))
+        return fell_back
+    return False
+
+
+def can_split_words(text: str) -> bool:
+    """换行时能否拆开单词。泰文字母和韩文音节互不连写，可以拆开；其他复杂文字不行。"""
+    return not any(
         _is_arabic_char(char)
         or _is_hebrew_char(char)
         or _is_devanagari_char(char)
-        or _is_thai_char(char)
-        for char in text or ""
+        or _is_bengali_char(char)
+        for char in text
     )
 
 
 def is_thai(text: str) -> bool:
-    """文本中需要整形的文字是否只有泰文。泰文字母互不连写，换行时可以拆开单词。"""
-    return any(_is_thai_char(char) for char in text) and not any(
-        _is_arabic_char(char) or _is_hebrew_char(char) or _is_devanagari_char(char)
-        for char in text
+    """文本中需要整形的文字是否只有泰文。"""
+    return (
+        any(_is_thai_char(char) for char in text)
+        and can_split_words(text)
+        and not any(_is_hangul_char(char) for char in text)
     )
+
+
+def _is_korean(text: str) -> bool:
+    """文本中需要整形的文字是否只有韩文。"""
+    return (
+        any(_is_hangul_char(char) for char in text)
+        and can_split_words(text)
+        and not any(_is_thai_char(char) for char in text)
+    )
+
+
+def _is_bengali(text: str) -> bool:
+    """文本中需要整形的文字是否只有孟加拉文。"""
+    others = "".join(char for char in text if not _is_bengali_char(char))
+    return others != text and not needs_shaping(others)
 
 
 def _has_rtl_chars(text: str) -> bool:
@@ -163,7 +234,7 @@ def direction_mark(text: str) -> str:
 
 
 def _break_script_runs(text: str) -> str:
-    """让泰文和天城文从自己的整形分段开始，不与前面的其他文字合并。
+    """让泰文、天城文和孟加拉文从自己的整形分段开始，不与前面的其他文字合并。
 
     khatt 把连续的从左到右文字作为一段整形，并按其中第一个字母判断整段属于哪种
     文字：``iPhone ที่ซื้อ`` 会按拉丁文整形，声调符号的位置仍然不对。这里在文字切换
@@ -175,8 +246,13 @@ def _break_script_runs(text: str) -> str:
     for char in text:
         if char == "\n":
             run_script = ""
-        elif _is_thai_char(char) or _is_devanagari_char(char):
-            script = "thai" if _is_thai_char(char) else "devanagari"
+        elif (
+            _is_thai_char(char) or _is_devanagari_char(char) or _is_bengali_char(char)
+        ):
+            if _is_thai_char(char):
+                script = "thai"
+            else:
+                script = "devanagari" if _is_devanagari_char(char) else "bengali"
             if run_script not in ("", script):
                 buf.append(LRM + RLM)
             run_script = script
@@ -288,9 +364,32 @@ def _find_devanagari_fallback_font(
     return None
 
 
+def _bengali_fallback_font(missing: Iterable[str]) -> str | None:
+    """能补上 ``missing`` 中孟加拉文字符的后备字体；没有缺少孟加拉文字符时返回 ``None``。"""
+    font = paths.resource_directory("fonts") / _BENGALI_FALLBACK_FONT_NAME
+    if not any(_is_bengali_char(char) for char in missing) or not font.is_file():
+        return None
+    return str(font)
+
+
 def _thai_fallback_font() -> str | None:
     font = paths.resource_directory("fonts") / _THAI_FALLBACK_FONT_NAME
     return str(font) if font.is_file() else None
+
+
+def _korean_fallback_font(missing: Iterable[str], text: str) -> str | None:
+    """能补上 ``text`` 中 ``missing`` 里韩文字符的后备字体；一个也补不上（如古韩文）时返回 ``None``。
+
+    拆开的字母（NFD）只有按原文顺序才能组合成音节，所以检查原文，而不是逐个检查缺少的字符。
+    """
+    missing_hangul = {char for char in missing if _is_hangul_char(char)}
+    font = paths.resource_directory("fonts") / _KOREAN_FALLBACK_FONT_NAME
+    if not missing_hangul or not font.is_file():
+        return None
+    hangul = "".join(char for char in text if _is_hangul_char(char))
+    if missing_hangul <= set(khatt.missing_characters(hangul, str(font))):
+        return None
+    return str(font)
 
 
 def _hebrew_fallback_font(missing: Iterable[str]) -> str | None:
@@ -310,7 +409,7 @@ def _hebrew_fallback_font(missing: Iterable[str]) -> str | None:
 def resolve_font(font_path: str, text: str) -> tuple[str, bool]:
     """返回实际用于绘制 ``text`` 的字体文件，以及是否改用了后备字体。
 
-    只在所选字体缺少阿拉伯字母、希伯来文、天城文或泰文字形时才回退；缺少的若只是表情符号等
+    只在所选字体缺少阿拉伯字母、希伯来文、天城文、孟加拉文、泰文或韩文字形时才回退；缺少的若只是表情符号等
     其他字符，保持用户选择的字体，由 khatt 按原有方式跳过并给出警告。
     """
     prepared = _prepare_khatt_text(text)
@@ -319,7 +418,9 @@ def resolve_font(font_path: str, text: str) -> tuple[str, bool]:
     except (KeyError, ValueError) as exc:
         # 字体文件不存在或 khatt 无法读取时，仍然保证字幕可读。
         fallback = _thai_fallback_font() if is_thai(text) else None
-        if any(_is_devanagari_char(char) for char in text) and not any(
+        if _is_korean(text):
+            fallback = _korean_fallback_font(text, text)
+        elif any(_is_devanagari_char(char) for char in text) and not any(
             _is_arabic_char(char) for char in text
         ):
             devanagari_sample = "".join(char for char in text if _is_devanagari_char(char))
@@ -328,6 +429,8 @@ def resolve_font(font_path: str, text: str) -> tuple[str, bool]:
             _is_arabic_char(char) for char in text
         ):
             fallback = str(khatt_font_path(HEBREW_FALLBACK_FONT))
+        elif _is_bengali(text):
+            fallback = _bengali_fallback_font(text)
         if fallback:
             logger.warning(
                 f"cannot check subtitle font glyphs, using {Path(fallback).name}: {exc}"
@@ -351,13 +454,21 @@ def resolve_font(font_path: str, text: str) -> tuple[str, bool]:
         fallback = _thai_fallback_font()
         if fallback:
             return fallback, True
+    if _is_bengali(text):
+        fallback = _bengali_fallback_font(missing)
+        if fallback:
+            return fallback, True
+    if _is_korean(text):
+        fallback = _korean_fallback_font(missing, text)
+        if fallback:
+            return fallback, True
     return font_path, False
 
 
 def cue_font(shaped_font: str, font_path: str, text: str) -> str:
     """为单条字幕选择主字体。
 
-    同一视频既包含阿拉伯文又包含希伯来文、天城文或泰文时，``video_font`` 会为阿拉伯文选定
+    同一视频既包含阿拉伯文又包含希伯来文、天城文、孟加拉文、泰文或韩文时，``video_font`` 会为阿拉伯文选定
     ``noto-naskh``；不含阿拉伯文的字幕改用能绘制其文字的字体，避免被主字体拖累为
     空白或使用不匹配的行高。混合字幕仍以 ``shaped_font`` 为主字体并由
     :func:`fallback_fonts` 补全缺失文字。
@@ -376,7 +487,11 @@ def cue_font(shaped_font: str, font_path: str, text: str) -> str:
     letters = "".join(
         char
         for char in text
-        if _is_hebrew_char(char) or _is_devanagari_char(char) or _is_thai_char(char)
+        if _is_hebrew_char(char)
+        or _is_devanagari_char(char)
+        or _is_bengali_char(char)
+        or _is_thai_char(char)
+        or _is_hangul_char(char)
     )
     if letters:
         try:
@@ -394,8 +509,8 @@ def fallback_fonts(
 ) -> list[str]:
     """绘制整形字幕时，``shaped_font`` 画不出的字符改用哪些字体。
 
-    改用后备字体时，同一条字幕中后备字体没有的字符（例如阿拉伯文、希伯来文、天城文
-    或泰文后面的中文）仍由用户所选字体绘制，khatt 按字符逐段回退，不会丢字。
+    改用后备字体时，同一条字幕中后备字体没有的字符（例如阿拉伯文、希伯来文、天城文、
+    孟加拉文、泰文或韩文后面的中文）仍由用户所选字体绘制，khatt 按字符逐段回退，不会丢字。
     """
     fallbacks: list[str] = []
     if font_path and shaped_font != font_path:
@@ -434,10 +549,16 @@ def fallback_fonts(
             )
             if devanagari_fallback and devanagari_fallback not in covered:
                 fallbacks.append(devanagari_fallback)
+        bengali_fallback = _bengali_fallback_font(remaining)
+        if bengali_fallback and bengali_fallback not in covered:
+            fallbacks.append(bengali_fallback)
         if any(_is_thai_char(char) for char in remaining):
             thai_fallback = _thai_fallback_font()
             if thai_fallback and thai_fallback not in covered:
                 fallbacks.append(thai_fallback)
+        korean_fallback = _korean_fallback_font(remaining, text)
+        if korean_fallback and korean_fallback not in covered:
+            fallbacks.append(korean_fallback)
 
     return fallbacks
 
@@ -448,14 +569,23 @@ def video_font(font_path: str, subtitles: Iterable[str]) -> str:
     逐条字幕各自选择字体时，同一视频中的字幕可能在两种字体之间来回切换，
     因此按全部字幕一次确定；字体回退和无法绘制的字符各提示一次。
     """
-    text = "\n".join(subtitle for subtitle in subtitles if needs_shaping(subtitle))
+    text = "\n".join(
+        subtitle for subtitle in subtitles if needs_shaping(subtitle, font_path)
+    )
     if not text:
         return font_path
     font, fell_back = resolve_font(font_path, text)
     thai_fallback = _thai_fallback_font()
     hebrew_fallback = str(khatt_font_path(HEBREW_FALLBACK_FONT))
+    korean_fallback = _korean_fallback_font(text, text)
+    bengali_fallback = _bengali_fallback_font(text)
     logged_devanagari_fallback = False
-    if fell_back and font not in (thai_fallback, hebrew_fallback):
+    if fell_back and font not in (
+        thai_fallback,
+        hebrew_fallback,
+        korean_fallback,
+        bengali_fallback,
+    ):
         if any(_is_arabic_char(char) for char in text) and font == str(
             khatt_font_path(FALLBACK_FONT)
         ):
@@ -480,12 +610,30 @@ def video_font(font_path: str, subtitles: Iterable[str]) -> str:
             f"subtitle font has no Hebrew glyphs, using {HEBREW_FALLBACK_FONT} "
             f"for Hebrew subtitles: {font_path}"
         )
+    if korean_fallback not in (None, font_path) and korean_fallback in (font, *fallbacks):
+        logger.warning(
+            f"subtitle font has no Korean glyphs, using {_KOREAN_FALLBACK_FONT_NAME} "
+            f"for Korean subtitles: {font_path}"
+        )
+    if bengali_fallback not in (None, font_path) and bengali_fallback in (font, *fallbacks):
+        logger.warning(
+            f"subtitle font has no Bengali glyphs, using {_BENGALI_FALLBACK_FONT_NAME} "
+            f"for Bengali subtitles: {font_path}"
+        )
     if not logged_devanagari_fallback and any(_is_devanagari_char(char) for char in text):
         arabic_fallback = str(khatt_font_path(FALLBACK_FONT))
         devanagari_fonts = [
             path
             for path in fallbacks
-            if path not in (font_path, arabic_fallback, hebrew_fallback, thai_fallback)
+            if path
+            not in (
+                font_path,
+                arabic_fallback,
+                hebrew_fallback,
+                thai_fallback,
+                korean_fallback,
+                bengali_fallback,
+            )
         ]
         if devanagari_fonts:
             logger.warning(
@@ -533,13 +681,13 @@ def text_clip(native, *, shaped_font: str | None = None, **kwargs):
     ``native`` 是调用方使用的 MoviePy ``TextClip``，其余文本原样交给它，与改动前
     完全相同。其余参数与 MoviePy 2.2 的 ``TextClip`` 一致。``shaped_font`` 是绘制
     整形文本的字体（见 :func:`video_font`），省略时按 ``font`` 和本段文本确定；
-    单条希伯来文、天城文或泰文字幕在整条视频主字体不支持该文字时会自动选用对应的后备字体，
+    单条希伯来文、天城文、孟加拉文、泰文或韩文字幕在整条视频主字体不支持该文字时会自动选用对应的后备字体，
     其余缺字由 :func:`fallback_fonts` 补全。
     """
     text = kwargs.get("text")
-    if not needs_shaping(text):
-        return native(**kwargs)
     font = kwargs.get("font") or ""
+    if not needs_shaping(text, font):
+        return native(**kwargs)
     active_font = (
         resolve_font(font, text)[0]
         if shaped_font is None

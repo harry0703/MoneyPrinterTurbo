@@ -13,7 +13,7 @@ import hashlib
 import json
 import math
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import shutil
 import subprocess
@@ -29,6 +29,8 @@ RENDERER_VERSION = "local-ffmpeg-v3"
 _ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
 # Start at the first picture even if the discarded source audio starts earlier.
 _SCENE_PTS_FILTER = "setpts=PTS-STARTPTS"
+# A partial decode would shorten the scene to the surviving narration.
+_NARRATION_DECODE_FLAGS = ("-xerror",)
 
 
 class ProjectError(ValueError):
@@ -187,6 +189,7 @@ def stage_graph(spec: dict) -> list[Stage]:
                 scene.get("audio"),
                 scene["duration"] if not scene["audio"] else None,
                 settings.narration_volume,
+                *(_NARRATION_DECODE_FLAGS if scene["audio"] else ()),
             ]
         )
         timing = _fingerprint(
@@ -261,14 +264,28 @@ class VideoProject:
         with path.open(encoding="utf-8") as source:
             return json.load(source)
 
+    def _localize_output_path(self, output: dict | None) -> None:
+        if output is None:
+            return
+        # A copied project must use its own artifacts even if the original
+        # still exists. Keep the recorded fingerprint directory and filename.
+        # PureWindowsPath accepts both Windows and POSIX separators.
+        saved = PureWindowsPath(output["path"])
+        output["path"] = str(
+            self.directory / "artifacts" / saved.parent.name / saved.name
+        )
+
     def metadata(self) -> dict:
-        return self._read(self.directory / "project.json")
+        metadata = self._read(self.directory / "project.json")
+        self._localize_output_path(metadata.get("last_successful_export"))
+        return metadata
 
     def _revision_path(self, revision: str) -> Path:
         return self.directory / "revisions" / _identifier(revision)
 
     def revision(self, revision: str | None = None) -> dict:
-        revision = revision or self.metadata()["current_revision"]
+        if revision is None:
+            revision = self.metadata()["current_revision"]
         return self._read(self._revision_path(revision) / "spec.json")
 
     def _asset(self, value: str, relative_to: Path) -> dict:
@@ -491,12 +508,18 @@ class VideoProject:
         return planned
 
     def status(self, revision: str | None = None) -> dict:
-        revision = revision or self.metadata()["current_revision"]
-        return self._read(self._revision_path(revision) / "status.json")
+        if revision is None:
+            revision = self.metadata()["current_revision"]
+        status = self._read(self._revision_path(revision) / "status.json")
+        self._localize_output_path(status.get("export"))
+        for clip in status.get("scene_clips", []):
+            self._localize_output_path(clip)
+        return status
 
     def cancel(self, revision: str | None = None) -> None:
         with _lock(self.lock_path):
-            revision = revision or self.metadata()["current_revision"]
+            if revision is None:
+                revision = self.metadata()["current_revision"]
             self.revision(revision)
             _atomic_json(
                 self._revision_path(revision) / "cancel.json", {"cancelled": True}
@@ -532,9 +555,10 @@ class VideoProject:
                         break
                     except subprocess.TimeoutExpired:
                         pass
-                if process.returncode:
-                    errors.seek(0, os.SEEK_END)
-                    size = errors.tell()
+                # Some FFmpeg builds log decode errors at -loglevel error
+                # but still exit successfully even with -xerror.
+                size = errors.seek(0, os.SEEK_END)
+                if process.returncode or ("-xerror" in arguments and size):
                     errors.seek(max(0, size - 8192))
                     raise ProjectError(
                         "media command failed: "
@@ -578,8 +602,10 @@ class VideoProject:
             if retry:
                 cancel.unlink(missing_ok=True)
             status["state"] = "running"
-            status.pop("error", None)
-            status.pop("failed_stage", None)
+            # Rechecking older artifacts can fail after a previous success.
+            # Keep the stage history, but report only this attempt's outcome.
+            for field in ("error", "failed_stage", "export", "promoted", "scene_clips"):
+                status.pop(field, None)
             _atomic_json(folder / "status.json", status)
             results = {}
             current_stage = None
@@ -694,6 +720,7 @@ class VideoProject:
             if stage.kind == "audio":
                 if scene["audio"]:
                     source = [
+                        *_NARRATION_DECODE_FLAGS,
                         "-format_whitelist",
                         PREPARED_FORMATS,
                         "-i",

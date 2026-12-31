@@ -1089,6 +1089,20 @@ class TestCli(unittest.TestCase):
             cli.parse_args(["--video-subject", "test", "--video-source", "local"])
         self.assertNotEqual(cm.exception.code, 0)
 
+    def test_local_source_rejects_material_lists_without_a_path(self):
+        for stage, materials in (("materials", ","), ("video", " ,\t, ")):
+            with self.subTest(stage=stage):
+                errors = io.StringIO()
+                with redirect_stderr(errors), self.assertRaises(SystemExit) as raised:
+                    cli.parse_args([
+                        "--video-script", "Local preview",
+                        "--video-source", "local",
+                        "--video-materials", materials,
+                        "--stop-at", stage,
+                    ])
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn("--video-materials is required", errors.getvalue())
+
     def test_local_source_does_not_require_materials_before_material_stage(self):
         for stop_at in ("script", "audio", "subtitle"):
             with self.subTest(stop_at=stop_at):

@@ -533,8 +533,10 @@ def generate_terms(task_id, params, video_script):
         if isinstance(video_terms, str):
             video_terms = utils.split_comma_separated_terms(video_terms)
         elif isinstance(video_terms, list):
-            video_terms = [term.strip() for term in video_terms]
-            video_terms = [term for term in video_terms if term]
+            # A list entry can be a single scene prompt containing commas.
+            video_terms = [
+                term.strip() for term in video_terms if utils.split_comma_separated_terms(term)
+            ]
         else:
             raise ValueError("video_terms must be a string or a list of strings.")
 
@@ -1828,6 +1830,18 @@ def _run_pipeline(
     if stop_at == "video" and params.subtitle_enabled:
         try:
             video.validate_subtitle_colors(params)
+        except ValueError as exc:
+            return _mark_task_failed(task_id, "preflight", str(exc))
+
+    if (
+        stop_at in {"subtitle", "materials", "video"}
+        and params.subtitle_enabled
+        and config.app.get("subtitle_provider", "edge").strip().lower() == "whisper"
+        # Without a voiceover, generate_subtitle() does not use Whisper.
+        and (getattr(params, "custom_audio_file", None) or not voice.is_no_voice(params.voice_name))
+    ):
+        try:
+            subtitle.validate_language()
         except ValueError as exc:
             return _mark_task_failed(task_id, "preflight", str(exc))
 

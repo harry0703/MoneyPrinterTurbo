@@ -2235,8 +2235,11 @@ def _download_videos_by_script_order(
                 round_urls.add(term_items[index].url)
         return candidates
 
+    untried_positions: list[int] = []
     while candidate_groups and not duration_reached(total_duration, audio_duration):
-        attempts = next_candidates(range(len(candidate_groups)))
+        attempts = next_candidates(untried_positions) or next_candidates(
+            range(len(candidate_groups))
+        )
         if not attempts:
             break
 
@@ -2255,6 +2258,13 @@ def _download_videos_by_script_order(
             # _select_materials_until_duration 返回候选列表的前缀子集，
             # 因此前 len(selected_materials) 个即本轮实际尝试下载的候选，
             # 只推进这些候选所在分组的下标。
+            if replacements_left == _SCRIPT_ORDER_MAX_REPLACEMENTS:
+                # If a download and its replacements fail, finish this round
+                # before taking a second clip from an earlier keyword. Recheck
+                # URLs because a replacement may use a later keyword's result.
+                untried_positions = [
+                    position for position, _, _ in attempts[len(selected_materials):]
+                ]
             attempts = attempts[: len(selected_materials)]
             for group_position, _, item in attempts:
                 next_candidate_indices[group_position] += 1

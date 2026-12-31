@@ -922,6 +922,22 @@ voight_api_key = ""
 voight_base_url = ""
 voight_model_name = ""
 
+# Flatkey, a prepaid AI infrastructure platform for image, video and text models.
+# Only the text models are used here, through the OpenAI-compatible API.
+# API key: https://console.flatkey.ai/sign-up?redirect=/keys&utm_source=moneyprinterturbo
+# Model list and prices: https://flatkey.ai/models?utm_source=moneyprinterturbo
+# Docs: https://docs.flatkey.ai/quickstart
+flatkey_api_key = ""
+flatkey_base_url = ""
+flatkey_model_name = ""
+
+# Scrokroad, an OpenAI-compatible API for open-weight models, on prepaid credits.
+# API key: https://scrokroad.com/dashboard/keys
+# Model list: https://scrokroad.com/models
+scrokroad_api_key = ""
+scrokroad_base_url = ""
+scrokroad_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
@@ -1220,6 +1236,7 @@ device = "cpu"
 compute_type = "int8"
 # Optional Whisper language code (e.g., "en", "zh", "hi") passed as language
 # to transcribe(). Leave empty or omit for automatic language detection.
+# Any other value, such as "en-US" or "auto", fails the task at the start.
 language = ""
 # Optional prompt that biases Whisper's decoder toward specific vocabulary
 # (brand names, technical terms). Passed as initial_prompt to transcribe().
