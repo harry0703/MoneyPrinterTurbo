@@ -938,6 +938,14 @@ scrokroad_api_key = ""
 scrokroad_base_url = ""
 scrokroad_model_name = ""
 
+# AI API (aiapi.network), an OpenAI-compatible API for models from several labs, on prepaid credit.
+# API key: https://aiapi.network/keys
+# Model list: https://aiapi.network/models
+# Docs: https://docs.aiapi.network/quickstart
+aiapi_network_api_key = ""
+aiapi_network_base_url = ""
+aiapi_network_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
