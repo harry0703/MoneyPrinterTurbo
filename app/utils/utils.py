@@ -311,8 +311,13 @@ _INDIC_ABBREVIATION = re.compile(
     rf"(?<![\w.\u0900-\u0963\u0971-\u0dff\u200d])"
     rf"(?:(?:{_INDIC_LETTER}){{1,3}}\.){{2,}}"
     r"|(?<![\w.\u0900-\u0963\u0971-\u0dff\u200d])"
-    r"(?:(?:डॉ|डा|प्रो|प्रा|पं|मो|श्री|ডা|ড|মো|মোসা)\.(?=[ \t\u00a0\u202f]*[^\W\d_])"
+    r"(?:(?:डॉ|डा|प्रो|प्रा|पं|मो|श्री|स्व|कु|ডা|ড|মো|মোসা)\.(?=[ \t\u00a0\u202f]*[^\W\d_])"
     r"|(?:(?:कि|से|मि)\.(?=मी|ग्रा|ली)|(?:কি|সে|মি)\.(?=মি|গ্রা|লি)))"
+    # Hindi units, rupees and years written with one dot, as in "72.7 मी. है", "500 रु. में" and
+    # "1903 ई. में". They only count after a digit: "से" and "मि" also start or are other words.
+    # "326 ई.पू." and "5 मि.मी." have more than one dot and are spelled letters, as above.
+    r"|\d[ \t\u00a0\u202f]*(?:किमी|सेमी|मिमी|मी|किग्रा|मिग्रा|ग्रा|मिली|ली|फु|इं|घं|मि|से|रु|रू|ई)"
+    r"\.(?![^\W\d_])"
 )
 _INDIC_TEXT_AFTER_DOT = re.compile(r"[ \t\u00a0\u202f]*(?=[\u0900-\u0dff\d])\w")
 # Thai and Lao letters, vowel signs and tone marks. The repetition marks ๆ and ໆ
@@ -378,7 +383,8 @@ _ABBREVIATION_SUFFIX = re.compile(r"[-‐‑–'’](?=\w)")
 _ABBREVIATION_BEFORE_NUMBER = re.compile(
     r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Rs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
     # Exclude Devanagari marks that \w misses, like the vowel sign before रु in बेंगलुरु.
-    r"|(?<![\w\u0900-\u097f])रु$"
+    # नं, क्र and पृ are "No.", "Sr. No." and "p.", as in "नं. 1", "क्र. 5" and "पृ. 12".
+    r"|(?<![\w\u0900-\u097f])(?:रु|रू|नं|क्र|पृ)$"
 )
 # Two or more initials before a name, as in "J. K. Rowling" and "George R. R. Martin". One
 # initial counts only at the start of a line, as in "J. Robert Oppenheimer": elsewhere a letter
