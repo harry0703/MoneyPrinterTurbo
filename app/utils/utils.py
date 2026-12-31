@@ -377,6 +377,7 @@ _ABBREVIATION_SUFFIX = re.compile(r"[-‐‑–'’](?=\w)")
 # so "He said no. 5 people had already left." still splits after "no".
 _ABBREVIATION_BEFORE_NUMBER = re.compile(
     r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Rs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
+    r"|(?<!\w)(?:[Сс]тр|[Тт]абл)$"
     # Exclude Devanagari marks that \w misses, like the vowel sign before रु in बेंगलुरु.
     r"|(?<![\w\u0900-\u097f])रु$"
 )
