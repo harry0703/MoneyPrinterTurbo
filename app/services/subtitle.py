@@ -195,8 +195,18 @@ def create(
 
     start = timer()
     subtitles = []
+    untimed = []
 
     def recognized(seg_text, seg_start, seg_end):
+        # Even the segment fallback can have no display time in SRT. Keep the
+        # original spacing until we have a visible cue to carry its text.
+        if round(seg_end * 1000) <= round(seg_start * 1000):
+            if seg_text.strip():
+                untimed.append(seg_text)
+            return
+        if untimed:
+            seg_text = "".join(untimed) + seg_text
+            untimed.clear()
         seg_text = seg_text.strip()
         if not seg_text:
             return
@@ -279,6 +289,9 @@ def create(
             subtitles[-1]["msg"] += seg_text.rstrip()
         else:
             recognized(seg_text, segment.start, segment.end)
+
+    if untimed and subtitles:
+        subtitles[-1]["msg"] += "".join(untimed).rstrip()
 
     end = timer()
 
