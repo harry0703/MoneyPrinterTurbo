@@ -59,7 +59,7 @@ from app.services import (
     pixelrouter_video,
     martllm_video,
 )
-from app.services import upload_post
+from app.services import upload_post, vicevox
 from app.services import state as sm
 from app.utils import file_security, utils
 from app.utils.subtitle_writer import staged_subtitle_file
@@ -2358,6 +2358,11 @@ def _run_pipeline(
         task_id, state=const.TASK_STATE_COMPLETE, progress=100,
         generation_finished_at=time.time(), **kwargs
     )
+
+    try:
+        vicevox.schedule(task_id, final_video_paths, params.video_subject or "")
+    except Exception:
+        logger.warning("Could not schedule ViceVox publishing for task {}", task_id)
 
     if should_cross_post:
         scheduling_error = _schedule_cross_post(

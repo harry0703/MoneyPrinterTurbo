@@ -1222,6 +1222,16 @@ upload_post_youtube_made_for_kids = false
 # Cross-post jobs run in the current process and are not resumed after restart.
 upload_post_max_pending_tasks = 10
 
+# ViceVox publishes each finished video to these workspace accounts.
+# Setup: https://vicevox.com/docs/guides/post-to-many-accounts
+vicevox_enabled = false
+vicevox_api_key = ""
+vicevox_workspace_id = ""
+vicevox_account_ids = []
+vicevox_auto_upload = false
+# Maximum queued and running ViceVox jobs per process.
+vicevox_max_pending_tasks = 10
+
 # =============================================================================
 # Whisper Subtitles / Whisper 字幕
 # =============================================================================

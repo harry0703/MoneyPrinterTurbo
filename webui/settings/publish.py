@@ -195,3 +195,28 @@ def render_upload_post_settings(app_settings, *, tr):
                 _set_runtime_config(
                     "app", "upload_post_auto_upload", upload_post_auto_upload
                 )
+
+
+def render_vicevox_settings(app_settings, *, tr):
+    st.subheader("ViceVox")
+    for name, label, widget, default in (
+        ("enabled", "Enable ViceVox Integration", st.checkbox, False),
+        ("api_key", "ViceVox API Key", st.text_input, ""),
+        ("workspace_id", "ViceVox Workspace ID", st.text_input, ""),
+        ("account_ids", "ViceVox Account IDs (comma-separated)", st.text_input, []),
+        ("auto_upload", "Automatically publish finished videos to ViceVox", st.checkbox, False),
+    ):
+        setting = f"vicevox_{name}"
+        key = f"{setting}_input"
+        value = app_settings.get(setting, default)
+        options = {"type": "password"} if name == "api_key" else {}
+        widget(
+            tr(label), value=", ".join(value) if name == "account_ids" else value,
+            key=key, on_change=save_setting_from_widget,
+            args=("app", setting, key, _account_ids if name == "account_ids" else lambda v: v),
+            **options,
+        )
+
+
+def _account_ids(value):
+    return list(dict.fromkeys(item.strip() for item in value.split(",") if item.strip()))

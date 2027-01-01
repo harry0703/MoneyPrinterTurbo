@@ -1,6 +1,11 @@
 {
   "Language": "English",
   "Translation": {
+    "Enable ViceVox Integration": "Enable ViceVox Integration",
+    "ViceVox API Key": "ViceVox API Key",
+    "ViceVox Workspace ID": "ViceVox Workspace ID",
+    "ViceVox Account IDs (comma-separated)": "ViceVox Account IDs (comma-separated)",
+    "Automatically publish finished videos to ViceVox": "Automatically publish finished videos to ViceVox",
     "codex.oauth.login": "Connect ChatGPT with a code",
     "codex.oauth.disconnect": "Disconnect ChatGPT",
     "codex.oauth.connected": "ChatGPT account connected. Requests use your Codex allowance.",
