@@ -38,6 +38,7 @@ from app.services import (
     hotapi_video,
     jalapeno_video,
     loopling_video,
+    lxmone_video,
     material_cache,
     material_upload,
     metaso_minimax,
@@ -1234,6 +1235,17 @@ def download_videos(
                 studiorouter_video.generate_video, settings=studiorouter_video.video_settings()
             ),
             error_type=studiorouter_video.StudioRouterVideoError, label="Studio Router",
+            clip_speed=clip_speed,
+        )
+    if source == "lxmone":
+        # Fail fast on invalid config or prompts before any paid submission.
+        settings = lxmone_video.video_settings()
+        prompts = [lxmone_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(lxmone_video.generate_video, settings=settings),
+            error_type=lxmone_video.LxmoneVideoError, label="lxmone.xyz",
             clip_speed=clip_speed,
         )
     # These generators already share exactly the same task-level contract.

@@ -8,7 +8,7 @@ from app.config import config
 from app.providers.material import wavespeed
 from app.services import clipcloud
 from app.providers.material.common import normalize_api_keys
-from app.services import loopling_video, metaso_minimax, muapi, ofox, useapi, volcengine_seedance
+from app.services import loopling_video, lxmone_video, metaso_minimax, muapi, ofox, useapi, volcengine_seedance
 
 
 def coverage_reached(covered_seconds: float, required_seconds: float) -> bool:
@@ -77,6 +77,7 @@ _CHARGE_SETTINGS = {
     "useapi_image": (useapi.get_api_key, ("useapi_image_model",)),
     "clipcloud_image": (clipcloud.get_api_key, ("clipcloud_style",)),
     "loopling": (loopling_video.get_api_key, ("loopling_video_model",)),
+    "lxmone": (lxmone_video.get_api_key, ("lxmone_base_url", "lxmone_video_model")),
 }
 
 

@@ -125,6 +125,7 @@ MPT_IMAGINEART_API_KEY
 MPT_LOOPLING_API_KEY
 MPT_STUDIOROUTER_API_KEY
 MPT_BEATAPI_VIDEO_API_KEY
+MPT_LXMONE_API_KEY
 ```
 
 When `SEEDANCE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
@@ -240,6 +241,11 @@ BeatAPI clip creates a paid task. Use `--confirm-beatapi-charge` after the user
 confirms. The video key falls back to `BEATAPI_VIDEO_API_KEY`, `BEATAPI_API_KEY`,
 and then to the configured `beatapi_api_key`.
 [BeatAPI video docs](https://beatapi.io/docs/video-api)
+
+When `LXMONE_CHARGE_CONFIRMATION_REQUIRED` is present, explain that each
+lxmone.xyz clip creates a paid video task. Use `--confirm-lxmone-charge` after
+the user confirms. The key falls back to `LXMONE_API_KEY`.
+[lxmone.xyz docs](https://lxmone.xyz/docs/)
 
 When `JALAPENO_CHARGE_CONFIRMATION_REQUIRED` is present, explain that every
 generated Jalapeno Cloud clip creates a paid task. After the user confirms,
