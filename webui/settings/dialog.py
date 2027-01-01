@@ -12,7 +12,9 @@ from webui.settings.navigation import (
     activate_settings_provider, initialize_material_navigation,
     on_provider_filter_change, remember_settings_tab,
 )
-from webui.settings.publish import render_upload_post_settings, render_vicevox_settings
+from webui.settings.publish import (
+    render_supabird_settings, render_upload_post_settings, render_vicevox_settings,
+)
 from webui.settings.system import render_cache_management_settings, render_interface_settings
 from webui.settings.transfer import _render_key_backup_settings
 from webui.settings.tts import render_tts_provider_manager
@@ -90,6 +92,7 @@ def render_settings_dialog(*, tr, tr_optional, locales, is_desktop):
         if publish_config_panel.open:
             with publish_config_panel:
                 render_upload_post_settings(app_settings, tr=tr)
+                render_supabird_settings(app_settings, tr=tr)
                 render_vicevox_settings(app_settings, tr=tr)
 
         # 左侧面板 - 日志设置

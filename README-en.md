@@ -321,6 +321,7 @@ Thanks to [Kimi](https://platform.kimi.ai?track_id=track-9e3b711aa2594e378f6fe5b
 
 - [x] Export portrait `9:16 (1080×1920)`, landscape `16:9 (1920×1080)`, or square `1:1 (1080×1080)` videos
 - [x] Set up one-click publishing to automatically upload finished videos to **TikTok, Instagram, and YouTube Shorts**
+- [x] Send finished videos to [SupaBird](https://supabird.io) as drafts, or schedule them, on X, LinkedIn, Threads, Bluesky, Instagram, and TikTok (a paid app with a free trial)
 - [x] Generate publishing titles, captions, and hashtags with an LLM, and configure YouTube visibility and whether the video is made for kids
 - [x] Use the separate [local video project CLI](docs/video-projects.md) to revise scenes, compare versions, and reuse unchanged render artifacts
 

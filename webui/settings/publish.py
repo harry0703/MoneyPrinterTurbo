@@ -2,6 +2,7 @@
 
 import streamlit as st
 
+from app.services import supabird
 from webui.core.settings import _set_runtime_config
 from webui.core.widgets import save_setting_from_widget
 
@@ -206,6 +207,133 @@ def render_upload_post_settings(app_settings, *, tr):
                 _set_runtime_config(
                     "app", "upload_post_auto_upload", upload_post_auto_upload
                 )
+
+
+SUPABIRD_API_KEYS_URL = "https://x.supabird.io/dashboard?tab=account&view=api"
+TIKTOK_MUSIC_CONFIRMATION_URL = (
+    "https://www.tiktok.com/legal/page/global/music-usage-confirmation/en"
+)
+
+
+def _save_supabird_setting(key, value, saved):
+    if value != saved:
+        _set_runtime_config("app", key, value)
+
+
+def _supabird_widget(widget, key, label, default, suffix="input", **kwargs):
+    """A settings widget that saves itself as soon as it changes."""
+    widget_key = f"{key}_{suffix}"
+    value = widget(
+        label,
+        key=widget_key,
+        on_change=save_setting_from_widget,
+        args=("app", key, widget_key, lambda value: value),
+        **kwargs,
+    )
+    _save_supabird_setting(key, value, default)
+    return value
+
+
+def render_supabird_settings(app_settings, *, tr):
+    st.divider()
+    st.markdown("**SupaBird**")
+    st.caption(tr("SupaBird Description"))
+
+    with st.container(key="supabird_settings"):
+        saved = app_settings.get("supabird_enabled", False) is True
+        _supabird_widget(
+            st.checkbox, "supabird_enabled", tr("Enable SupaBird Integration"),
+            saved, suffix="checkbox", value=saved,
+        )
+
+        saved = app_settings.get("supabird_api_key", "")
+        _supabird_widget(
+            st.text_input, "supabird_api_key", tr("SupaBird API Key"), saved,
+            value=saved, type="password",
+            help=tr("SupaBird API Key Help").format(
+                api_keys_url=SUPABIRD_API_KEYS_URL
+            ),
+        )
+
+        saved = app_settings.get("supabird_social_set", "")
+        _supabird_widget(
+            st.text_input, "supabird_social_set", tr("SupaBird Social Set"), saved,
+            value=saved, help=tr("SupaBird Social Set Help"),
+        )
+
+        saved = app_settings.get("supabird_networks", supabird.DEFAULT_NETWORKS)
+        labels = {
+            "x": "X",
+            "linkedin": "LinkedIn",
+            "threads": "Threads",
+            "bluesky": "Bluesky",
+            "instagram": "Instagram",
+            "tiktok": "TikTok",
+        }
+        networks = st.multiselect(
+            tr("Platforms"),
+            options=list(supabird.NETWORKS),
+            default=[n for n in saved if n in supabird.NETWORKS],
+            format_func=labels.get,
+            key="supabird_networks_multiselect",
+            on_change=save_setting_from_widget,
+            args=(
+                "app", "supabird_networks", "supabird_networks_multiselect",
+                lambda value: value,
+            ),
+        )
+        _save_supabird_setting("supabird_networks", networks, saved)
+
+        saved = app_settings.get("supabird_publish_mode", "draft")
+        modes = {
+            "draft": tr("SupaBird Save as Draft"),
+            "next_slot": tr("SupaBird Schedule in Next Free Slot"),
+        }
+        mode = _supabird_widget(
+            st.selectbox, "supabird_publish_mode", tr("SupaBird Publish Mode"), saved,
+            suffix="selectbox", options=list(supabird.PUBLISH_MODES),
+            index=supabird.PUBLISH_MODES.index(saved)
+            if saved in supabird.PUBLISH_MODES
+            else 0,
+            format_func=modes.get,
+        )
+
+        # TikTok needs both answers before a post can be scheduled. SupaBird
+        # asks that neither is chosen for the user; a draft needs neither.
+        if mode == "next_slot" and "tiktok" in networks:
+            saved = app_settings.get("supabird_tiktok_privacy", "")
+            privacy_labels = {
+                "PUBLIC_TO_EVERYONE": tr("SupaBird TikTok Everyone"),
+                "MUTUAL_FOLLOW_FRIENDS": tr("SupaBird TikTok Friends"),
+                "FOLLOWER_OF_CREATOR": tr("SupaBird TikTok Followers"),
+                "SELF_ONLY": tr("SupaBird TikTok Only Me"),
+            }
+            privacy = st.selectbox(
+                tr("SupaBird TikTok Privacy"),
+                options=list(supabird.TIKTOK_PRIVACY_LEVELS),
+                index=supabird.TIKTOK_PRIVACY_LEVELS.index(saved)
+                if saved in supabird.TIKTOK_PRIVACY_LEVELS
+                else None,
+                format_func=privacy_labels.get,
+                key="supabird_tiktok_privacy_selectbox",
+            )
+            if privacy:
+                _save_supabird_setting("supabird_tiktok_privacy", privacy, saved)
+
+            saved = app_settings.get("supabird_tiktok_music_consent", False) is True
+            _supabird_widget(
+                st.checkbox, "supabird_tiktok_music_consent",
+                tr("SupaBird TikTok Music Consent").format(
+                    url=TIKTOK_MUSIC_CONFIRMATION_URL
+                ),
+                saved, suffix="checkbox", value=saved,
+            )
+
+        saved = app_settings.get("supabird_auto_upload", False) is True
+        _supabird_widget(
+            st.checkbox, "supabird_auto_upload", tr("SupaBird Auto Send"),
+            saved, suffix="checkbox", value=saved,
+        )
 
 
 def render_vicevox_settings(app_settings, *, tr):

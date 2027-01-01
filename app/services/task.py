@@ -60,7 +60,7 @@ from app.services import (
     pixelrouter_video,
     martllm_video,
 )
-from app.services import upload_post, vicevox
+from app.services import supabird, upload_post, vicevox
 from app.services import state as sm
 from app.utils import file_security, utils
 from app.utils.subtitle_writer import staged_subtitle_file
@@ -1552,6 +1552,7 @@ def _run_cross_post(
     youtube_privacy_status: str,
     youtube_made_for_kids: bool = False,
     upload_account: dict | None = None,
+    supabird_settings: dict | None = None,
 ) -> None:
     """后台执行跨平台发布，并只补充发布相关的任务字段。"""
     results = []
@@ -1574,16 +1575,27 @@ def _run_cross_post(
                 )
             return
 
+        supabird_job = (
+            supabird.SupaBirdService(supabird_settings)
+            if supabird_settings is not None
+            else None
+        )
+        targets = [*platforms]
+        if supabird_job is not None:
+            targets.append("supabird")
         logger.info(
-            f"cross-post started, task_id: {task_id}, platforms: {', '.join(platforms)}"
+            f"cross-post started, task_id: {task_id}, platforms: {', '.join(targets)}"
         )
         youtube_extra = None
         post_title = video_subject or "Check out this video! #shorts #viral"
-        if platforms:
+        caption_platforms = platforms or (
+            supabird_job.networks if supabird_job is not None else []
+        )
+        if caption_platforms:
             has_youtube = any(platform.startswith("youtube") for platform in platforms)
             social_platform = "youtube_shorts"
             if not has_youtube:
-                first = (platforms[0] or "").strip().lower()
+                first = (caption_platforms[0] or "").strip().lower()
                 # llm.py resolves unknown ids to its default platform.
                 social_platform = _CROSS_POST_SOCIAL_PLATFORMS.get(first, first)
             metadata = llm.generate_social_metadata(
@@ -1608,7 +1620,7 @@ def _run_cross_post(
                 or "Check out this video! #shorts #viral"
             )
 
-        for video_path in video_paths:
+        for video_path in video_paths if platforms else ():
             pending_result_index = None
 
             def record_background_request(request_id: str) -> None:
@@ -1651,6 +1663,11 @@ def _run_cross_post(
                 results.append(result)
             else:
                 results[pending_result_index] = result
+
+        if supabird_job is not None:
+            for video_path in video_paths:
+                results.append(supabird_job.send_video(video_path, post_title))
+                _patch_cross_post_state(task_id, cross_post_results=list(results))
 
         failures = [result for result in results if not result.get("success")]
         if failures:
@@ -1754,6 +1771,7 @@ def _schedule_cross_post(
     platforms: list[str],
     youtube_privacy_status: str,
     youtube_made_for_kids: bool = False,
+    supabird_settings: dict | None = None,
 ) -> str | None:
     """提交后台发布任务；成功返回 None，调度失败返回可查询的错误原因。"""
     if not _cross_post_slots.acquire(blocking=False):
@@ -1782,6 +1800,7 @@ def _schedule_cross_post(
             youtube_privacy_status,
             youtube_made_for_kids,
             upload_post.upload_post_service.snapshot_account(),
+            supabird_settings,
         )
         _register_cross_post_future(task_id, future)
         future.add_done_callback(partial(_finalize_cross_post_future, task_id))
@@ -2346,7 +2365,11 @@ def _run_pipeline(
     platforms = (
         list(upload_post.upload_post_service.platforms) if cross_post_enabled else []
     )
-    should_cross_post = cross_post_enabled and bool(platforms)
+    supabird_enabled = (
+        supabird.supabird_service.is_configured()
+        and supabird.supabird_service.auto_upload
+    )
+    should_cross_post = (cross_post_enabled and bool(platforms)) or supabird_enabled
     if cross_post_enabled and not platforms:
         logger.warning(
             f"skip cross-post because no platforms are configured, task_id: {task_id}"
@@ -2391,6 +2414,9 @@ def _run_pipeline(
             # 固定排队时的受众选择，之后修改 WebUI 不应改变已排队视频的声明。
             youtube_made_for_kids=(
                 upload_post.upload_post_service.youtube_made_for_kids
+            ),
+            supabird_settings=(
+                supabird.supabird_service.snapshot() if supabird_enabled else None
             ),
         )
         # 队列满或线程池关闭属于同步可知的调度失败。任务状态已经由调度函数
