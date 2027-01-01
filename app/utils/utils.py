@@ -355,6 +355,13 @@ _PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
 _RUSSIAN_ABBREVIATION = re.compile(
     r"(?<![\w.])[Тт]\.(?:[ \t\u00a0\u202f]+(?:[ек]\.(?=[ \t\u00a0\u202f])|(?=[дп]\.)))"
 )
+# German dots with more of their sentence after them: "z. B." and "d. h.", "Nr. 5",
+# "im 19. Jahrhundert" and "im 18. und 19. Jahrhundert".
+_GERMAN_DOTS_INSIDE_SENTENCE = re.compile(
+    r"(?<![\w.])(?:[Zz]\.[^\S\n]?B|[Dd]\.[^\S\n]?h)\.(?=[^\S\n])"
+    r"|(?<!\w)Nr\.(?=[^\S\n]\d)"
+    r"|(?<!\w)\d{1,2}\.(?=[^\S\n](?:(?:und|bis)[^\S\n]\d{1,2}\.[^\S\n])?Jahrhunderts?\b)"
+)
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
 # "U.S." are left out: they can end a sentence.
@@ -461,6 +468,16 @@ def _find_russian_dots(s):
     }
 
 
+def find_german_dots(s):
+    """Return the positions of the dots in German abbreviations and ordinals."""
+    return {
+        index
+        for match in _GERMAN_DOTS_INSIDE_SENTENCE.finditer(s)
+        for index in range(*match.span())
+        if s[index] == "."
+    }
+
+
 def _is_word_character(char):
     return char.isalnum() or char == "_"
 
@@ -539,6 +556,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
     russian_dots = _find_russian_dots(s)
+    german_dots = find_german_dots(s)
     leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
@@ -621,6 +639,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in russian_dots:
             # "т. е. воду" stays in one line: a line break at each dot showed "т" and "е" alone as
             # subtitles.
+            txt += char
+            continue
+
+        if i in german_dots:
+            # "Im 19. Jahrhundert" and "z. B. Äpfel" stay in one line: a line break at the dot
+            # showed "Im 19" and "z. B" alone as subtitles for a fraction of a second.
             txt += char
             continue
 
