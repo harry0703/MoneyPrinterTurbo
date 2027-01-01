@@ -325,6 +325,13 @@ class VideoProject:
             )
         project_id = _identifier(request["project_id"])
         settings = RenderSettings.parse(request.get("settings", {}))
+        # Equivalent JSON numbers must share a cache key. Normalize only when
+        # writing a revision so existing revisions keep their recorded keys.
+        stored_settings = {
+            **asdict(settings),
+            "narration_volume": float(settings.narration_volume),
+            "bgm_volume": float(settings.bgm_volume),
+        }
         raw_scenes = request.get("scenes")
         if not isinstance(raw_scenes, list) or not 1 <= len(raw_scenes) <= 100:
             raise ProjectError("provide between 1 and 100 scenes")
@@ -381,7 +388,7 @@ class VideoProject:
             "project_id": project_id,
             "revision_id": revision_id,
             "scenes": scenes,
-            "settings": asdict(settings),
+            "settings": stored_settings,
             "bgm": bgm,
             "toolchain": {
                 "ffmpeg": _tool_version("ffmpeg"),
