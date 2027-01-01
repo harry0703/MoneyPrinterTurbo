@@ -153,3 +153,45 @@ def test_vicevox_settings_save_accounts_and_require_independent_opt_in():
         assert settings["vicevox_account_ids"] == ["first", "second"]
         assert settings["vicevox_enabled"] is True
         assert settings["vicevox_auto_upload"] is False
+
+
+@pytest.mark.parametrize("extra", ["facebook", "youtube_shorts"])
+def test_saved_platform_outside_the_default_options_keeps_working(extra):
+    """The publisher accepts more names than the page offers; a saved one must not break it."""
+    saved = ["tiktok", extra]
+    values = dict(config.app, upload_post_platforms=list(saved))
+    with patch.object(config, "app", values), patch.object(config, "try_save_config", return_value=True):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60).run()
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "publish"
+        app.run()
+        assert not app.exception
+        platforms = _widget_by_key(app.multiselect, "upload_post_platforms_multiselect")
+        assert platforms.value == saved
+        assert platforms.options == ["tiktok", "instagram", "youtube", extra]
+        # Opening the page must not rewrite the saved list.
+        assert values["upload_post_platforms"] == saved
+        # The YouTube settings also apply to names such as "youtube_shorts".
+        shows_youtube = any(
+            item.key == "upload_post_youtube_privacy_status_selectbox"
+            for item in app.selectbox
+        )
+        assert shows_youtube is extra.startswith("youtube")
+
+        platforms.set_value(["tiktok", "instagram"])
+        app.run()
+        assert not app.exception
+        assert values["upload_post_platforms"] == ["tiktok", "instagram"]
+
+
+def test_saved_platform_written_as_a_string_is_not_split_into_letters():
+    values = dict(config.app, upload_post_platforms="youtube")
+    with patch.object(config, "app", values), patch.object(config, "try_save_config", return_value=True):
+        app = AppTest.from_file(str(WEBUI_MAIN), default_timeout=60).run()
+        app.session_state["settings_dialog_open"] = True
+        app.session_state["settings_dialog_target_tab"] = "publish"
+        app.run()
+        assert not app.exception
+        platforms = _widget_by_key(app.multiselect, "upload_post_platforms_multiselect")
+        assert platforms.options == ["tiktok", "instagram", "youtube"]
+        assert platforms.value == ["youtube"]
