@@ -58,6 +58,7 @@ MODELS = {
     "happywan": VideoModel("HappyWan", 5, "480p"),
     "muse-video-2": VideoModel("Muse Video 2", 5, "720p", silent=False),
     "magi-2": VideoModel("MAGI-2", 5, "1080p", silent=False),
+    "magi-2.5": VideoModel("MAGI-2.5", 5, "1080p", silent=False),
 }
 
 

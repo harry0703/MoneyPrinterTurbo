@@ -368,7 +368,7 @@ loopling_api_key = ""
 # 5 s, 480p: "seedance-2.0-mini" (default), "seedance-2.0-fast", "seedance-2.0",
 # "seedance-2.5-flash", "seedance-2.5", "seedance-2.6-flash", "kling-4.5",
 # "pixverse-v7" or "happywan". 5 s, 720p: "seedance-2.6", "kling-4.0" or
-# "muse-video-2". 5 s, 1080p: "magi-2".
+# "muse-video-2". 5 s, 1080p: "magi-2" or "magi-2.5".
 loopling_video_model = "seedance-2.0-mini"
 
 # Studio Router runs each text-to-video job on the cheapest provider that serves
