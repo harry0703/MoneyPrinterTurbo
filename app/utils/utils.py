@@ -346,6 +346,11 @@ _TITLE_BEFORE_NAME = re.compile(
     r"|Doç|Uzm|Sn|Sig|Sigg|Dott|Avv|Ing"
     r"|[Пп]роф|[Аа]кад)$"
 )
+# Arabic "د." (Dr.) and "أ. د." (Prof. Dr.) before a name. The same letter in
+# "فيتامين د" (vitamin D) can end a sentence.
+_ARABIC_TITLE_BEFORE_NAME = re.compile(
+    r"(?<!\w)(?<!فيتامين[ \t\u00a0\u202f])(?:أ\.[ \t\u00a0\u202f]*)?د\.[ \t\u00a0\u202f]*(?=[ء-غف-ي])"
+)
 # Russian "г." and "ул." before the name of a city or a street, as in "в г. Казань" and "На ул.
 # Ленина". They count at the start of a line, and "г." after a word and "ул." after a preposition.
 # After a number, as in "2025 г." and "1930-е г.", "г." is a year or grams, and in "на Тверской
@@ -474,11 +479,12 @@ def _find_portuguese_or_spanish_dots(s):
     }
 
 
-def _find_russian_dots(s):
-    """Return the positions of the dots inside "т. е.", "т. к.", "т. д.", "т. п." and "н. э."."""
+def _find_abbreviation_dots(s):
+    """Return the positions of the dots inside abbreviations such as "т. е." and "أ. د."."""
     return {
         index
-        for match in _RUSSIAN_ABBREVIATION.finditer(s)
+        for pattern in (_RUSSIAN_ABBREVIATION, _ARABIC_TITLE_BEFORE_NAME)
+        for match in pattern.finditer(s)
         for index in range(*match.span())
         if s[index] == "."
     }
@@ -561,7 +567,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     indic_dots = _find_indic_dots(s)
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
-    russian_dots = _find_russian_dots(s)
+    abbreviation_dots = _find_abbreviation_dots(s)
     leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
     leading_name_dots = {match.end() - 1 for match in _LEADING_NAME_DOT.finditer(s)}
     for i in range(len(s)):
@@ -642,9 +648,8 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             txt += char
             continue
 
-        if i in russian_dots:
-            # "т. е. воду" stays in one line: a line break at each dot showed "т" and "е" alone as
-            # subtitles.
+        if i in abbreviation_dots:
+            # Keep "т. е. воду" and "أ. د. ليلى" together instead of showing each letter alone.
             txt += char
             continue
 
