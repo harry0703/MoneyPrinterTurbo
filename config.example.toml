@@ -952,6 +952,13 @@ scrokroad_api_key = ""
 scrokroad_base_url = ""
 scrokroad_model_name = ""
 
+# Anubis Router (OpenAI-compatible gateway).
+# Create an API key at https://anubisrouter.com/console/keys.
+# Set model_name to a model ID supported by your Anubis Router account.
+anubis_router_api_key = ""
+anubis_router_base_url = ""
+anubis_router_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

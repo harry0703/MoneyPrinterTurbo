@@ -468,6 +468,8 @@
     "llm_provider_tips.flatkey": "##### Flatkey 配置说明\n- **API Key**: [注册或登录]({api_key_url}) 后创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 或通过 `GET /v1/models` 查看其它模型 ID，例如 `glm-5.4`、`kimi-k3`、`qwen4-max`\n\nFlatkey 是预付费的 AI 基础设施平台，一个 Key 即可调用图像（Nano Banana 3、GPT Image）、视频（Seedance、Kling、Wan）和文本模型。MoneyPrinterTurbo 通过兼容 OpenAI 的接口使用其中的文本模型。接口说明见 [Flatkey 文档](https://docs.flatkey.ai/quickstart)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "llm_provider_label.scrokroad": "Scrokroad",
     "llm_provider_tips.scrokroad": "##### Scrokroad 配置说明\n- **API Key**: 在 [Scrokroad 控制台]({api_key_url}) 创建 API Key；调用 API 需要预付费额度\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；其它模型 ID 见 [模型列表]({model_docs_url})\n\nScrokroad 是兼容 OpenAI 接口的开放权重模型 API。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
+    "llm_provider_label.anubis_router": "Anubis Router",
+    "llm_provider_tips.anubis_router": "##### Anubis Router 配置说明\n- **API Key**: 在 [Anubis Router 控制台]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 必填；输入 Anubis Router 账户支持的模型 ID。\n\n使用兼容 OpenAI 的 Chat Completions API。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",

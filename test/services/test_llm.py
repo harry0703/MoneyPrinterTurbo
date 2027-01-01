@@ -1085,6 +1085,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "voight",
                 "flatkey",
                 "scrokroad",
+                "anubis_router",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
