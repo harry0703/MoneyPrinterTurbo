@@ -338,11 +338,21 @@ _ABBREVIATION_SPACE = re.compile(r"[ \t\u00a0\u202f]+")
 # The second row has ranks and offices, as in "Gen. Patton" and "Sen. Warren".
 # The third row is Portuguese and Spanish, as in "a Dra. Ana", "la Srta. López" and "Sto. Antônio".
 # The fourth row is Italian, as in "il Sig. Rossi", "il Dott. Bianchi" and "l'Avv. Greco".
+# The last row is Russian, as in "проф. Иванов" and "акад. Павлов".
 _TITLE_BEFORE_NAME = re.compile(
     r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt"
     r"|Gen|Lt|Col|Maj|Capt|Sgt|Adm|Sen|Gov|Rep|Rev"
     r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña"
-    r"|Doç|Uzm|Sn|Sig|Sigg|Dott|Avv|Ing)$"
+    r"|Doç|Uzm|Sn|Sig|Sigg|Dott|Avv|Ing"
+    r"|[Пп]роф|[Аа]кад)$"
+)
+# Russian "г." and "ул." before the name of a city or a street, as in "в г. Казань" and "На ул.
+# Ленина". They count at the start of a line, and "г." after a word and "ул." after a preposition.
+# After a number, as in "2025 г." and "1930-е г.", "г." is a year or grams, and in "на Тверской
+# ул." and "на 3-й ул." the name comes first: these can end a sentence.
+_RUSSIAN_PLACE_BEFORE_NAME = re.compile(
+    r"^\s*(?:[Гг]|[Уу]л)$|(?<![\w-])[\u0400-\u04ff-]+[ \t\u00a0\u202f]+г$"
+    r"|(?<![\w-])(?:[Нн]а|[Пп]о|[Сс]|[Оо]т|[Дд]о|[Ии]з?)[ \t\u00a0\u202f]+ул$"
 )
 # "Sr." is a title before a name in Portuguese and Spanish, as in "O Sr. Silva" and "El Sr.
 # García", but in English it stands after one and can end a sentence: "He met Ken Griffey Sr. He
@@ -356,9 +366,10 @@ _PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
     re.MULTILINE,
 )
 # Russian "т. е." ("i.e.") and "т. к." ("because") have more after them. "и т. д." and "и т. п."
-# ("etc.") can end a sentence, so only their first dot is inside one.
+# ("etc.") can end a sentence, so only their first dot is inside one. So can "до н. э." ("BC").
 _RUSSIAN_ABBREVIATION = re.compile(
     r"(?<![\w.])[Тт]\.(?:[ \t\u00a0\u202f]+(?:[ек]\.(?=[ \t\u00a0\u202f])|(?=[дп]\.)))"
+    r"|(?<![\w.])[Нн]\.(?=[ \t\u00a0\u202f]+э\.)"
 )
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
@@ -368,9 +379,11 @@ _ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IG
 # "We open at 9 a.m. Come early." Before a lowercase word they cannot end one:
 # "The U.S. economy grew", "9 a.m. sharp" and "pens, etc. and notebooks" are one sentence.
 # So are "A.I. is here" and "a Ph.D. in physics": letters with dots between them are
-# always an abbreviation.
+# always an abbreviation. The second row is Russian, as in "в 2025 г. в Москве", "XIX в. люди",
+# "до н. э. в Риме", "10 тыс. рублей", "5 мин. в день" and "и др. страны".
 _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
-    r"(?<![\w.])(?:(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}|etc|approx|Inc|Ltd|Corp|Co|Jr|Sr)$",
+    r"(?<![\w.])(?:(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}|etc|approx|Inc|Ltd|Corp|Co|Jr|Sr)$"
+    r"|(?<![^\W\d])(?<!\.)(?:гг?|вв?|э|тыс|млн|млрд|руб|коп|чел|мин|сек|ч|др|пр)$",
     re.IGNORECASE,
 )
 # What joins such an abbreviation to the rest of its word, as in "U.S.-based", "U.S.–China",
@@ -462,7 +475,7 @@ def _find_portuguese_or_spanish_dots(s):
 
 
 def _find_russian_dots(s):
-    """Return the positions of the dots inside "т. е.", "т. к.", "т. д." and "т. п."."""
+    """Return the positions of the dots inside "т. е.", "т. к.", "т. д.", "т. п." and "н. э."."""
     return {
         index
         for match in _RUSSIAN_ABBREVIATION.finditer(s)
@@ -649,7 +662,9 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
 
         # Scripts copied from formatted text can use non-breaking spaces.
         spacing = _ABBREVIATION_SPACE.match(s, i + 1) if char == "." else None
-        if spacing and _TITLE_BEFORE_NAME.search(txt):
+        if spacing and (
+            _TITLE_BEFORE_NAME.search(txt) or _RUSSIAN_PLACE_BEFORE_NAME.search(txt)
+        ):
             # "Dr. Smith" and "Mt. Everest" stay in one line: the dot of a title before a name
             # ends no sentence, and a line break there showed "Dr" or "Mt" alone as a subtitle.
             txt += char
