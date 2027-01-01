@@ -494,16 +494,33 @@ def _strip_code_fence(text: str) -> str:
     return t.strip()
 
 
+_TERM_EXAMPLE_LABEL = re.compile(
+    r"(?:^|[.!?。！？;；\]])[ \t]*(?:#{1,6}[ \t]+)?(?:\*\*|__)?"
+    r"(?:(?:output[ \t]+)?examples?|(?:输出)?示例)(?:\*\*|__)?[ \t]*(?:[:：]|\r?$)",
+    re.IGNORECASE | re.MULTILINE,
+)
+
+
 def _extract_embedded_json(text: str, opening: str):
     """Decode one complete JSON value without absorbing later prose/examples."""
     decoder = json.JSONDecoder()
+    # Limit where an array can start, without cutting off a term containing "Example:".
+    example = _TERM_EXAMPLE_LABEL.search(text or "") if opening == "[" else None
     for index, character in enumerate(text or ""):
         if character != opening:
             continue
+        if example and index >= example.start():
+            break
         try:
-            value, _end = decoder.raw_decode(text[index:])
+            value, end = decoder.raw_decode(text, index)
         except json.JSONDecodeError:
             continue
+        # Prose can cite sources like "Source [1][2]" before the terms.
+        # Keep an invalid answer like "Terms: [1]" for the caller to reject.
+        if opening == "[" and re.fullmatch(r"\[[0-9]+\]", text[index:end]):
+            prefix = text[:index].rstrip()
+            if prefix and (prefix[-1].isalnum() or prefix.endswith("]")):
+                continue
         return value
     raise ValueError("response contains no complete JSON value")
 
