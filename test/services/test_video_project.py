@@ -452,6 +452,31 @@ def test_cli_rejects_empty_revision(tmp_path, monkeypatch, capsys, command):
     assert marker.exists() == (command == "cancel")
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--project", "", "cancel"],
+        ["--project", ".", "revise", "manifest.json", "--preset", ""],
+    ],
+)
+def test_cli_rejects_empty_path_options(tmp_path, monkeypatch, capsys, args):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
+    (tmp_path / "clip.mp4").write_bytes(b"local fixture")
+    request = {"project_id": "demo", "scenes": [{"id": "opening", "footage": "clip.mp4"}]}
+    (tmp_path / "manifest.json").write_text(json.dumps(request), encoding="utf-8")
+    assert main(["--project", ".", "revise", "manifest.json"]) == 0
+    project = VideoProject(tmp_path)
+    current = project.metadata()["current_revision"]
+
+    with pytest.raises(SystemExit) as error:
+        main(args)
+    assert error.value.code == 2
+    assert "path cannot be empty" in capsys.readouterr().err
+    assert project.metadata()["current_revision"] == current
+    assert not (tmp_path / "revisions" / current / "cancel.json").exists()
+
+
 @pytest.mark.parametrize("with_bom", ["manifest", "preset"])
 def test_revise_reads_utf8_bom_in_user_json(tmp_path, monkeypatch, with_bom):
     monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
@@ -750,6 +775,23 @@ def test_silent_duration_change_renders_new_duration(native):
     assert (
         _duration(second["export"]["path"]) > _duration(first["export"]["path"]) + 0.5
     )
+
+
+def test_equivalent_silent_durations_reuse_rendered_stages(native):
+    project, request, _, root = native
+    request["bgm"] = None
+    request["scenes"] = [{"id": "quiet", "footage": "red.mp4", "duration": 1}]
+    first = project.create_revision(request, relative_to=root)
+    first_export = project.render()["export"]
+
+    request["scenes"][0]["duration"] = 1.0
+    second = project.create_revision(request, relative_to=root)
+    comparison = project.compare(first["revision_id"], second["revision_id"])
+    assert all(row["change"] == "unchanged" for row in comparison)
+    assert not _builds(project)
+    result = project.render()
+    assert result["export"]["path"] == first_export["path"]
+    assert all(stage["reused"] for stage in result["stages"].values())
 
 
 def test_different_silent_durations_do_not_collide(native):

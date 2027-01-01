@@ -360,7 +360,8 @@ class VideoProject:
                 {
                     "id": scene_id,
                     "narration": narration,
-                    "duration": duration,
+                    # Equivalent JSON numbers must share a cache key.
+                    "duration": float(duration),
                     "footage": self._asset(raw["footage"], Path(relative_to)),
                     "audio": self._asset(raw["audio"], Path(relative_to))
                     if raw.get("audio")
@@ -955,12 +956,20 @@ class VideoProject:
         ]
 
 
+def _path_option(value: str) -> str:
+    # An empty shell variable must not select the working directory or skip a preset.
+    if not value:
+        raise argparse.ArgumentTypeError("path cannot be empty")
+    return value
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description="Revision-aware local video projects (prepared media, no API calls)"
     )
     parser.add_argument(
         "--project",
+        type=_path_option,
         required=True,
         help="Project directory; project-scoped snapshots and artifacts",
     )
@@ -970,7 +979,9 @@ def main(argv: list[str] | None = None) -> int:
         help="Create/current-select an immutable revision from a JSON manifest",
     )
     revise.add_argument("manifest")
-    revise.add_argument("--preset", help="Reusable validated render-settings JSON")
+    revise.add_argument(
+        "--preset", type=_path_option, help="Reusable validated render-settings JSON"
+    )
     for name in ("plan", "status", "cancel"):
         commands.add_parser(name).add_argument("--revision")
     render = commands.add_parser("render")

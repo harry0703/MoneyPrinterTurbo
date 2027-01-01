@@ -29,6 +29,8 @@ from moviepy import (
     VideoFileClip,
     afx,
 )
+from moviepy.tools import cross_platform_popen_params, ffmpeg_escape_filename
+from moviepy.video.io.ffmpeg_reader import FFMPEG_BINARY, FFMPEG_VideoReader
 from moviepy.video.tools.subtitles import SubtitlesClip
 from PIL import Image, ImageColor, ImageDraw, ImageFont, ImageOps
 
@@ -869,7 +871,12 @@ def _sanitize_image_file(image_path: str) -> str:
                     # 16-bit grayscale samples span0..65535; an RGB cast either
                     # clips them to white or wraps when MoviePy encodes them.
                     with upright.convert("I").point(lambda value: value / 257 + 0.5) as byte_range:
-                        cleaned_image = byte_range.convert(mode)
+                        cleaned_image = byte_range.convert("RGB")
+                    if "transparency" in upright.info:
+                        # Compare the PNG color key at full precision. Adjacent
+                        # 16-bit samples can round to the same 8-bit shade.
+                        opaque = np.asarray(upright) != upright.info["transparency"]
+                        cleaned_image.putalpha(Image.fromarray(opaque))
                 else:
                     cleaned_image = upright.convert(mode)
                 cleaned_image.info.clear()
@@ -1007,6 +1014,112 @@ def _use_decoded_video_timing(clip, video_path: str) -> None:
         reader.n_frames = int(reader.duration * reader.fps)
 
 
+# PyAV reports color tags as ITU-T H.273 numbers. 2 means that the tag is missing.
+_HDR_TRANSFERS = {16: "smpte2084", 18: "arib-std-b67"}
+_COLOR_UNSPECIFIED = 2
+# Reference white is 203 nits (ITU-R BT.2408) and becomes 1.0. The curve keeps darker
+# colors as they are and compresses highlights of up to 1000 nits into the rest.
+_HDR_TO_SDR_FILTER = (
+    "zscale={source}:t=linear:p=709:m=gbr:npl=203,"
+    "format=gbrpf32le,tonemap=mobius:desat=0:peak=4.926,zscale=t=709,format=gbrp"
+)
+
+
+def _hdr_source_options(video_path: str) -> str | None:
+    """Describe the colors of HDR footage as zscale input options, or return None."""
+    try:
+        import av
+
+        with av.open(video_path) as container:
+            tags = {
+                (codec.color_trc, codec.color_primaries, codec.colorspace)
+                for codec in (
+                    stream.codec_context
+                    for stream in container.streams.video
+                    if not stream.disposition & av.stream.Disposition.attached_pic
+                )
+            }
+    except Exception as exc:
+        logger.debug(f"cannot read the color tags of {video_path}: {exc}")
+        return None
+    # FFmpeg chooses the track that MoviePy reads, so all of them have to agree.
+    if len(tags) != 1:
+        return None
+    transfer, primaries, matrix = tags.pop()
+    if transfer not in _HDR_TRANSFERS:
+        return None
+    options = f"tin={_HDR_TRANSFERS[transfer]}"
+    # HLG can also be recorded with BT.709 colors, so only fill in what is missing.
+    if primaries == _COLOR_UNSPECIFIED:
+        options += ":pin=2020"
+    if matrix == _COLOR_UNSPECIFIED:
+        options += ":min=2020_ncl"
+    return options
+
+
+class _HdrVideoReader(FFMPEG_VideoReader):
+    """Read HDR footage in the BT.709 colors that the rest of the pipeline expects."""
+
+    def __init__(self, filename: str, source_options: str):
+        self._filter = _HDR_TO_SDR_FILTER.format(source=source_options)
+        super().__init__(filename, decode_file=False)
+
+    def initialize(self, start_time=0):
+        # MoviePy has no option for a filter. Apart from the filter, this is its own
+        # command, with the same program and seek, so that it returns the same frames.
+        self.close(delete_lastread=False)
+        self.pos = self.get_frame_number(start_time)
+        source = ["-i", ffmpeg_escape_filename(self.filename)]
+        if self.pos:
+            start_time = self.pos / self.fps - 0.00001
+            offset = min(1, start_time)
+            source = [
+                "-ss", f"{start_time - offset:.6f}", *source, "-ss", f"{offset:.6f}",
+            ]
+        command = [
+            FFMPEG_BINARY, *source, "-loglevel", "error",
+            "-f", "image2pipe",
+            "-vf", f"{self._filter},scale={self.size[0]}:{self.size[1]}",
+            "-sws_flags", self.resize_algo, "-pix_fmt", self.pixel_format,
+            "-vcodec", "rawvideo", "-",
+        ]
+        self.proc = subprocess.Popen(
+            command,
+            **cross_platform_popen_params(
+                {
+                    "bufsize": self.bufsize,
+                    "stdout": subprocess.PIPE,
+                    "stderr": subprocess.PIPE,
+                    "stdin": subprocess.DEVNULL,
+                }
+            ),
+        )
+        self.last_read = self.read_frame()
+
+
+def _convert_hdr_to_sdr(clip, video_path: str) -> None:
+    """
+    Tone-map HDR footage, which iPhones record by default, while it is decoded.
+
+    MoviePy converts the pixels to RGB but ignores the HLG or PQ curve and the wider
+    primaries. The rendered video is tagged BT.709, so it would show them gray and flat.
+    """
+    source_options = _hdr_source_options(video_path)
+    if source_options is None:
+        return
+    try:
+        reader = _HdrVideoReader(video_path, source_options)
+    except OSError as exc:
+        # The zscale filter needs an FFmpeg build with zimg.
+        logger.warning(
+            f"cannot convert HDR video to SDR, its colors will look washed out: "
+            f"path={video_path}, error={exc}"
+        )
+        return
+    clip.reader.close()
+    clip.reader = reader
+
+
 _moviepy_reader_open_lock = threading.Lock()
 
 
@@ -1041,6 +1154,7 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
             f"{video_path}, chars: {len(moviepy_stdout)}"
         )
 
+    _convert_hdr_to_sdr(clip, video_path)
     _use_decoded_video_timing(clip, video_path)
     return clip
 
@@ -1389,15 +1503,15 @@ def combine_videos(
                 shuffle_transition = random.choice(transition_funcs)
                 clip = shuffle_transition(clip)
 
-            if clip.duration > max_clip_duration:
+            # At 1.4x, a full 3 second clip is 3 * 1.4 / 1.4 = 2.9999999999999996
+            # seconds, which MoviePy would write as 89 frames instead of 90.
+            if clip.duration != max_clip_duration and clip.duration > max_clip_duration - 1e-9:
                 clip = clip.subclipped(0, max_clip_duration)
 
             # MoviePy writes int(duration * fps) frames, so the file can be up to
-            # one frame shorter than clip.duration: at 1.1x, the 2 second clip
-            # cut from 8.8 to 11.0 seconds of the footage is (11.0 - 8.8) / 1.1 =
-            # 1.9999999999999991 seconds, written as 59 frames. Count the frames
-            # that are written. Over many clips the difference exceeds the
-            # safety margin, and the video ends before the narration.
+            # one frame shorter than clip.duration. Count the frames that are
+            # written. Over many clips the difference exceeds the safety margin,
+            # and the video ends before the narration.
             frame_count = int(clip.duration * fps)
             if not frame_count:
                 # The slice would be an MP4 without frames, and covers nothing.
@@ -1638,6 +1752,9 @@ def wrap_text(text, max_width, font="Arial", fontsize=60, *, shaped=None, fallba
         for char in token:
             if units and (
                 unicodedata.category(char).startswith("M")
+                # Thai SARA AM and Lao AM are letters (Lo) but stay with
+                # the preceding consonant and any tone mark.
+                or char in "\u0e33\u0eb3"
                 or units[-1][-1] in linkers
                 # Hangul vowels and final consonants can complete a syllable.
                 # Use NFC only to test the boundary, keeping the original letters.
@@ -1906,6 +2023,11 @@ def subtitle_colors_are_indistinguishable(params: VideoParams) -> bool:
     return bool(text_color and text_color == background_color)
 
 
+# 项目自带、安装包里也有的拉丁字母后备字体，按顺序尝试。Be Vietnam Pro 没有罗马尼亚语
+# Ș ș Ț ț 的单独字形，Pillow 带 Raqm 时才能用字母加下逗号组合出来；Charm 四个字形都有。
+_LATIN_FALLBACK_FONT_NAMES = ("BeVietnamPro-Bold.ttf", "Charm-Regular.ttf")
+
+
 @lru_cache(maxsize=64)
 def _subtitle_font_supports_sample(font_path: str, sample: str) -> bool:
     """检查字体是否包含样本文字需要的字形，并缓存重复检查结果。"""
@@ -1949,6 +2071,35 @@ def subtitle_font_supports_text(font_path: str, text: str) -> bool:
         # 判断实际用来绘制的字体能否画出全部字母和数字。
         return subtitle_shaping.supports_text(font_path, sample)
     return _subtitle_font_supports_sample(font_path, sample)
+
+
+def _video_subtitle_font(font_path: str, subtitles) -> str:
+    """为整条视频的字幕确定字体：所选字体缺字时，改用第一个能画全的自带拉丁字体。
+
+    默认的黑体和雅黑缺少部分越南语、罗马尼亚语字母，会画成方框。阿拉伯文等文字由
+    subtitle_shaping 另行处理，不参与判断；自带字体都画不全（如夹有中文）时不换。
+    """
+    letters = "".join(
+        dict.fromkeys(
+            char
+            for char in unicodedata.normalize("NFC", "".join(subtitles))
+            if unicodedata.category(char)[0] in {"L", "N"}
+            and not subtitle_shaping.needs_shaping(char)
+            and not "\u0e50" <= char <= "\u0e59"  # Charm 有泰文数字，但不能只因它们换字体
+        )
+    )
+    if not letters or _subtitle_font_supports_sample(font_path, letters):
+        return font_path
+    for name in _LATIN_FALLBACK_FONT_NAMES:
+        fallback = os.path.join(utils.font_dir(), name)
+        if os.path.isfile(fallback) and _subtitle_font_supports_sample(
+            fallback, letters
+        ):
+            logger.warning(
+                f"subtitle font has no glyphs for some letters, using {name}: {font_path}"
+            )
+            return fallback
+    return font_path
 
 
 def generate_video(
@@ -2165,8 +2316,11 @@ def generate_video(
                 size=size,
             )
         else:
+            # The outline and the swashes of some fonts reach past the measured line,
+            # so a line as wide as max_width needs the side margins too. The canvas is
+            # transparent and centered: its width does not move the text.
             size = (
-                int(max_width),
+                video_width,
                 clip_h,
             )
             if shaped:
@@ -2260,6 +2414,9 @@ def generate_video(
                 logger.warning("No readable subtitle cues; rendering without captions")
 
         if subtitles:
+            font_path = _video_subtitle_font(
+                font_path, (text for _, text in subtitles)
+            )
             shaped_font = subtitle_shaping.video_font(
                 font_path, (text for _, text in subtitles)
             )
@@ -2504,6 +2661,21 @@ def _image_clip_at_size(clip, size: tuple[int, int], zoom_amount: float):
     return sized.with_position("center")
 
 
+def image_source_duration(clip_duration: float, clip_speed: float) -> float:
+    """
+    Return how many seconds of footage to render from a still image.
+
+    combine_videos() cuts ``clip_duration * clip_speed`` seconds from every source.
+    Rendering only ``clip_duration`` seconds would show an image at 2x for half of
+    the selected clip duration. Round up to a whole frame so that the encoder does
+    not drop the last one. Slower speeds already have enough footage.
+    """
+    speed = utils.normalize_clip_speed(clip_speed)
+    if speed <= 1.0:
+        return clip_duration
+    return math.ceil(round(clip_duration * speed * fps, 6)) / fps
+
+
 def render_image_zoom_video(
     image_path: str,
     clip_duration: int = 5,
@@ -2590,6 +2762,7 @@ def preprocess_video(
     image_motion: ImageMotion = ImageMotion.zoom,
     video_aspect: VideoAspect | None = None,
     video_fit_mode: VideoFitMode = VideoFitMode.cover,
+    clip_speed: float = 1.0,
 ):
     # WebUI 在某些二次生成场景下可能传入空素材列表，这里直接返回空结果，避免抛出 NoneType 异常。
     if not materials:
@@ -2661,7 +2834,7 @@ def preprocess_video(
                 close_clip(clip)
                 video_file = render_image_zoom_video(
                     material_source_path,
-                    clip_duration,
+                    image_source_duration(clip_duration, clip_speed),
                     image_motion=image_motion,
                     video_aspect=video_aspect,
                     video_fit_mode=video_fit_mode,

@@ -300,6 +300,7 @@
 - [x] 支持通过 [loopling](https://loopling.ai/developers) 用一个 API Key 调用 Seedance、Kling、PixVerse 等文生视频模型。
 - [x] 支持通过 [Studio Router](https://studiorouter.com/models) 用一个 API Key 调用 Muse Video、Wan、Seedance、Kling、MiniMax H3 等文生视频模型。每段素材由该模型最便宜的供应商执行并按其价格计费，无需订阅，失败的任务不收费。
 - [x] 支持通过 [BeatAPI](https://beatapi.io/docs/video-api) 用一个 API Key 调用 Muse Video 2、HappyWan、Kling V4 Flash、Seedance 2.6 Flash 等文生视频模型。
+- [x] 支持通过 [lxmone.xyz](https://lxmone.xyz/docs/) 用一个 API Key 调用 Seedance 2.6、Wan 3.0、Kling 4.5、MiniMax H3 等文生视频模型。
 - [x] 支持通过 [OpenAI 兼容文生图](https://platform.openai.com/docs/guides/image-generation) 接入云端服务、自定义图片网关或配套的 [本地 SDXL 图片服务](docs/local-image-server/README.md)。本地及生成图片均可保持静止或添加缓慢缩放效果。
 - [x] 支持通过 [OpenAI - Codex 生图](docs/codex-provider.md) 生成图片，可复用 ChatGPT 登录并单独选择生图模型。账号及所选模型需具备生图权限。
 - [x] 支持通过 [ClipCloud](https://clipcloud.cliplabs.top/) 为每个脚本片段生成一张 AI 图片，提供 35 种风格。每个 Key 每天有 25 张免费图片，付费图片每张 $0.0005 起。

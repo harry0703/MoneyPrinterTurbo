@@ -71,13 +71,13 @@ def _render_task_table(filtered_tasks, key_prefix, *, tr, is_desktop):
                 if task["task_path"] else None
             )
             has_restore_data = bool(manifest and os.path.isfile(manifest))
-            safe_task_key = "".join(ch if ch.isalnum() else "_" for ch in task_id)[:40]
 
             # 使用 Streamlit 原生 bordered container + columns 保留每行操作。
             # 相比自定义 HTML/CSS 表格，这种方式对 Streamlit 版本变更更稳；
             # 相比 dataframe，又能保留播放、打开目录、删除等行内动作。
+            # 历史任务目录名可能只在标点或末尾不同，行和按钮都用完整的任务 ID。
             with st.container(
-                key=f"task_row_{key_prefix}_{safe_task_key}", border=True
+                key=f"task_row_{key_prefix}_{task_id}", border=True
             ):
                 row_cols = st.columns(
                     [1.1, 1.7, 3.0, 0.8, 1.6],

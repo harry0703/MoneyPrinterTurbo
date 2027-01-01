@@ -22,6 +22,7 @@ PROVIDER_TIPS_PREFIXES = (
 # 避免把完全相同的品牌名复制十份，也避免长说明后续只更新部分语言。
 ENGLISH_FALLBACK_KEYS = frozenset(
     {
+        "Studio Router Video Billing Notice",
         "Material Billing Notice Uploaded Audio",
         "Provider Search",
         "Restore Material Provider Unavailable",
@@ -232,7 +233,11 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.ainestra",
         "llm_provider_label.voight",
         "llm_provider_label.flatkey",
+        "llm_provider_label.builditomi",
         "llm_provider_label.scrokroad",
+        "llm_provider_label.wafer",
+        "llm_provider_label.aiapi_network",
+        "llm_provider_label.quicksilverpro",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",
@@ -324,6 +329,18 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "Confirm BeatAPI Charge Required",
         "BeatAPI video generation requires an API key",
         "Unsupported BeatAPI text-to-video model",
+        "lxmone.xyz API Key",
+        "lxmone.xyz API Key Help",
+        "lxmone.xyz Video Model",
+        "lxmone.xyz Video Specification",
+        "lxmone.xyz Billing Notice",
+        "lxmone.xyz Billing Notice Without Script",
+        "Confirm lxmone.xyz Charge",
+        "Confirm lxmone.xyz Charge Help",
+        "Confirm lxmone.xyz Charge Required",
+        "lxmone.xyz video generation requires an API key",
+        "Unsupported lxmone.xyz text-to-video model",
+        "lxmone.xyz base URL must be a valid HTTPS URL without embedded credentials",
         "Square",
         "llm_provider_label.modelgo",
         "Jalapeno Cloud AI Video",
@@ -686,6 +703,24 @@ class TestWebuiI18n(unittest.TestCase):
 
         visitor.keys.update(spec.label_key for spec in MATERIAL_PROVIDER_REGISTRY if spec.label_key)
         self.assertEqual(sorted(visitor.keys - en_keys), [])
+
+    def test_llmhub_tips_explain_default_access_and_keep_the_catalog_link(self):
+        from webui.settings.llm import get_llm_provider_tips
+
+        for locale, access in (("zh", "无需选择特殊分组"), ("en", "without a special group")):
+            with self.subTest(locale=locale):
+                tips = get_llm_provider_tips(
+                    "llmhub",
+                    locales={locale: {"Translation": _load_translation(locale)}},
+                    ui_language=locale,
+                )
+                self.assertIn(access, tips)
+                self.assertIn("qwen4-max", tips)
+                self.assertIn("https://api.llmhub.com.cn/v1", tips)
+                self.assertEqual(
+                    _markdown_urls(tips),
+                    {"https://www.llmhub.com.cn/keys", "https://www.llmhub.com.cn/pricing"},
+                )
 
     def test_shengsuanyun_provider_tips_keep_registration_and_model_links(self):
         """合作入口和模型目录属于产品配置，避免后续改文案时误删追踪链接。"""

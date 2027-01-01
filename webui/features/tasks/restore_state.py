@@ -83,12 +83,14 @@ def _apply_restored_params(params, *, tr):
     _set_stable_widget_value(
         "video_clip_duration_select", params.get("video_clip_duration", 3)
     )
-    _set_stable_widget_value(
-        "video_clip_speed_slider",
-        # API 可以写入超过 WebUI 范围的速度，任务生成阶段会安全归一化，但
-        # 历史记录仍可能保留原值。恢复任务前再次归一化，避免给 Streamlit
-        # slider 注入越界值、NaN 或无穷值导致控件状态异常。
-        utils.normalize_clip_speed(params.get("video_clip_speed", 1.0)),
+    # API 可以写入超过 WebUI 范围的速度，任务生成阶段会安全归一化，但历史记录仍
+    # 可能保留原值。恢复任务前再次归一化，避免给 Streamlit slider 注入越界值、
+    # NaN 或无穷值导致控件状态异常。
+    st.session_state["clip_speed"] = utils.normalize_clip_speed(
+        params.get("video_clip_speed", 1.0)
+    )
+    st.session_state["clip_speed_restores"] = (
+        st.session_state.get("clip_speed_restores", 0) + 1
     )
     _set_stable_widget_value("video_count_select", params.get("video_count", 1))
     st.session_state["match_materials_to_script"] = bool(
