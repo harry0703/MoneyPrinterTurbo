@@ -1163,6 +1163,12 @@ groq_model_name = ""
 pollinations_api_key = ""
 pollinations_base_url = ""
 pollinations_model_name = ""
+# SUPERTOKEN, prepaid AI API credits behind one OpenAI-compatible key.
+# One-time payment, no subscription or auto-billing. Not crypto/NFT.
+# API key: https://supertoken.id/
+supertoken_api_key = ""
+supertoken_base_url = ""
+supertoken_model_name = ""
 
 # -----------------------------------------------------------------------------
 # Speech, Subtitles, and Video / 语音、字幕与视频
