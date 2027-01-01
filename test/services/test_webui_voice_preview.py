@@ -1,5 +1,6 @@
 import hashlib
 import shutil
+import unicodedata
 from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
@@ -78,6 +79,12 @@ def test_duration_estimator_is_local_and_respects_voice_rate():
     assert fast_range[0] < normal_range[0]
     assert estimate("", 1.0) is None
     assert estimate("AI tools can simplify repetitive work.", 1.0) is not None
+
+
+def test_duration_estimator_counts_decomposed_hangul_as_syllables():
+    script = "오늘은 날씨가 좋아서 공원에서 산책을 했습니다."
+    estimate = estimate_voiceover_duration_range
+    assert estimate(unicodedata.normalize("NFD", script), 1.0) == estimate(script, 1.0)
 
 
 def test_duration_estimator_adds_edge_pause_tags_at_full_length():

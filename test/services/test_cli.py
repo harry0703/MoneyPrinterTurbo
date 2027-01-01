@@ -1089,6 +1089,20 @@ class TestCli(unittest.TestCase):
             cli.parse_args(["--video-subject", "test", "--video-source", "local"])
         self.assertNotEqual(cm.exception.code, 0)
 
+    def test_local_source_rejects_material_lists_without_a_path(self):
+        for stage, materials in (("materials", ","), ("video", " ,\t, ")):
+            with self.subTest(stage=stage):
+                errors = io.StringIO()
+                with redirect_stderr(errors), self.assertRaises(SystemExit) as raised:
+                    cli.parse_args([
+                        "--video-script", "Local preview",
+                        "--video-source", "local",
+                        "--video-materials", materials,
+                        "--stop-at", stage,
+                    ])
+                self.assertEqual(raised.exception.code, 2)
+                self.assertIn("--video-materials is required", errors.getvalue())
+
     def test_local_source_does_not_require_materials_before_material_stage(self):
         for stop_at in ("script", "audio", "subtitle"):
             with self.subTest(stop_at=stop_at):
@@ -2014,6 +2028,30 @@ class TestCli(unittest.TestCase):
             )
             with self.assertRaisesRegex(ValueError, "the limit is"):
                 cli._load_batch_manifest(str(too_many))
+
+    def test_batch_rejects_duplicate_fields_before_starting_any_task(self):
+        first = '{"video_script":"first"}'
+        script = '{"video_script":"approved","video_script":"draft"}'
+        material = (
+            '{"video_script":"second","video_source":"local","video_materials":['
+            '{"provider":"local","url":"a.jpg","url":"b.jpg","duration":0}]}'
+        )
+        for content, error in (
+            (f"[{first},{script}]", "duplicate field 'video_script'"),
+            (f"{first}\n\n{material}", "line 3: duplicate field 'url'"),
+        ):
+            with self.subTest(error=error), tempfile.TemporaryDirectory() as temp_dir:
+                manifest = Path(temp_dir) / "tasks.json"
+                manifest.write_text(content, encoding="utf-8")
+                with (
+                    patch("app.services.task.start", return_value={"state": 1}) as start,
+                    patch.object(cli.logger, "error") as log_error,
+                ):
+                    code = cli.run_cli(["--batch-file", str(manifest), "--stop-at", "script"])
+
+                self.assertEqual(code, 2)
+                start.assert_not_called()
+                self.assertIn(error, log_error.call_args.args[0])
 
     def test_batch_jsonl_preserves_unicode_line_separators_in_scripts(self):
         entries = [

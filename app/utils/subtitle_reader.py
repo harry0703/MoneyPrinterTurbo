@@ -11,21 +11,26 @@ def _read_cues(filename):
     if not filename or not os.path.isfile(filename):
         return
 
+    with open(filename, "r", encoding="utf-8-sig") as f:
+        yield from iter_subtitle_cues(f)
+
+
+def iter_subtitle_cues(source):
+    """Yield nonempty cues from lines of SRT, keeping timing examples in the text."""
     header = None
     lines = []
-    with open(filename, "r", encoding="utf-8-sig") as f:
-        for line in f:
-            if header is None:
-                header = _HEADER.fullmatch(line.strip())
-            elif line.strip():
-                # Even a complete timing example can be part of the caption.
-                lines.append(line)
-            else:
+    for line in source:
+        if header is None:
+            header = _HEADER.fullmatch(line.strip())
+        elif line.strip():
+            lines.append(line)
+        else:
+            if lines:
                 yield header, "".join(lines).strip()
-                header = None
-                lines = []
+            header = None
+            lines = []
 
-    if header is not None:
+    if header is not None and lines:
         yield header, "".join(lines).strip()
 
 

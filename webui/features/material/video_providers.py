@@ -6,9 +6,10 @@ import json
 import streamlit as st
 
 from app.config import config
+from app.providers.material.registry import VIDEO_SOURCE_GROUPS
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import (
-    beatapi_video, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loopling_video, material_billing,
+    beatapi_video, hiapi_video, hotapi_video, imagineart_video, infistar_video, jalapeno_video, loopling_video, lxmone_video, material_billing,
     metaso_minimax, modelflare_video, pixelrouter_video, martllm_video, studiorouter_video, useapi, voice, yir_video,
 )
 from app.utils import utils
@@ -32,6 +33,7 @@ MATERIAL_CHARGE_LABELS = {
     "useapi_image": "useapi.net",
     "clipcloud_image": "ClipCloud",
     "loopling": "loopling",
+    "lxmone": "lxmone.xyz",
 }
 
 
@@ -75,7 +77,9 @@ def estimate_paid_material_count(params, voice_mode, settings):
         )
     except useapi.UseAPIError:
         return None
-    covered = utils.clip_playback_duration(
+    # Images are rendered to fill a whole clip at any speed, unlike footage.
+    is_image = params.video_source in VIDEO_SOURCE_GROUPS["ai_image"]
+    covered = clip_duration if is_image else utils.clip_playback_duration(
         source_duration, clip_duration, utils.normalize_clip_speed(params.video_clip_speed),
     )
     low, high = duration_range
@@ -204,6 +208,7 @@ def render_video_model_selector(source, *, tr):
         "hiapi": (hiapi_video, "HiAPI"),
         "hotapi": (hotapi_video, "HotAPI"),
         "loopling": (loopling_video, "loopling"),
+        "lxmone": (lxmone_video, "lxmone.xyz"),
     }[source]
     config_key = f"{source}_video_model"
     configured = service.configured_model(config.snapshot_config_with_pending(config.app))

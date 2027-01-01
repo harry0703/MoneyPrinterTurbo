@@ -10,6 +10,7 @@ from app.services import (
     clipcloud,
     infistar_video,
     jalapeno_video,
+    lxmone_video,
     metaso_minimax,
     muapi,
     modelflare_video,
@@ -630,6 +631,24 @@ def _render_studiorouter_provider_settings(settings, *, tr):
     _set_runtime_config("app", config_key, key.strip())
 
 
+def _render_lxmone_provider_settings(settings, *, tr):
+    for suffix, label, options in (
+        ("api_key", "lxmone.xyz API Key", {"type": "password"}),
+        ("base_url", "Base Url", {"placeholder": lxmone_video.DEFAULT_BASE_URL}),
+    ):
+        config_key = f"lxmone_{suffix}"
+        widget_key = f"{config_key}_input"
+        value = st.text_input(
+            material_credential_label(label, tr=tr) if suffix == "api_key" else tr(label),
+            value=str(settings.get(config_key) or ""),
+            key=widget_key,
+            on_change=save_setting_from_widget,
+            args=("app", config_key, widget_key, str.strip),
+            **options,
+        )
+        _set_runtime_config("app", config_key, value.strip())
+
+
 def _render_modelflare_provider_settings(*, tr):
     snapshot = config.snapshot_config_with_pending(config.app)
     for suffix, label, options in (
@@ -796,6 +815,8 @@ def render_material_provider_settings(provider, *, tr):
         _render_studiorouter_provider_settings(app_settings, tr=tr)
     elif provider == "beatapi":
         _render_video_key(app_settings, "beatapi_video_api_key", "BeatAPI Video API Key", tr=tr)
+    elif provider == "lxmone":
+        _render_lxmone_provider_settings(app_settings, tr=tr)
     elif provider == "wavespeed":
         render_wavespeed_settings(tr=tr)
     elif provider == "useapi":

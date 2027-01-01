@@ -43,3 +43,18 @@ class SubtitleReaderTest(unittest.TestCase):
     def test_no_valid_headers(self):
         self.path.write_text("1\n00:00:01,000\nCaption\n", encoding="utf-8")
         self.assertEqual(moviepy_subtitles(self.path), [])
+
+    def test_skip_empty_cues_between_captions_and_at_eof(self):
+        timing = "00:00:01,000 --> 00:00:02,000"
+        self.path.write_text(
+            "1\n00:00:00,000 --> 00:00:01,000\n \t\n"
+            f"2\n{timing}\nKeep me\n\n3\n00:00:02,000 --> 00:00:03,000",
+            encoding="utf-8",
+        )
+        self.assertEqual(file_to_subtitles(self.path), [(1, timing, "Keep me")])
+        self.assertEqual(moviepy_subtitles(self.path), [((1.0, 2.0), "Keep me")])
+
+    def test_timing_alone_is_not_a_caption(self):
+        self.path.write_text("1\n00:00:00,000 --> 00:00:01,000\n\n", encoding="utf-8")
+        self.assertEqual(file_to_subtitles(self.path), [])
+        self.assertEqual(moviepy_subtitles(self.path), [])

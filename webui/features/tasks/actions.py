@@ -60,7 +60,7 @@ def open_task_path(task_id, task_path, *, tr, open_desktop_folder=None):
         rel_path = os.path.relpath(normalized_path, os.path.dirname(tasks_root))
         st.toast(f"{tr('Open Task Folder')}: ./storage/{rel_path}", icon="📂")
         return
-    webbrowser.open(f"file://{normalized_path}")
+    webbrowser.open(Path(normalized_path).as_uri())
 
 
 def open_task_video(task_id, video_file):

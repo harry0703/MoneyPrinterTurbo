@@ -320,6 +320,33 @@ class TestVideoService(unittest.TestCase):
         self.assertEqual(source_video.close_calls, 2)
         self.assertEqual(voice_source.close_calls, 1)
 
+    def test_generate_video_keeps_narration_when_srt_has_no_captions(self):
+        params = vd.VideoParams(video_subject="test", subtitle_enabled=True, bgm_type="")
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            subtitle = Path(tmp_dir) / "subtitle.srt"
+            for content in (
+                "",
+                "1\n00:00:01,000 -->\nIncomplete\n",
+                "1\n00:00:00,000 --> 00:00:01,000\n   \n",
+            ):
+                with self.subTest(content=content):
+                    subtitle.write_text(content, encoding="utf-8")
+                    source = _FakeMoviePyClip()
+                    voice = _FakeMoviePyClip()
+                    with (
+                        patch.object(vd, "_open_video_clip_quietly", return_value=source),
+                        patch.object(vd, "AudioFileClip", return_value=voice),
+                        patch.object(source, "with_audio", wraps=source.with_audio) as attach,
+                        patch.object(vd, "_write_videofile_with_codec_fallback") as writer,
+                        patch.object(vd, "_get_configured_video_codec", return_value="libx264"),
+                    ):
+                        vd.generate_video(
+                            "combined.mp4", "voice.mp3", str(subtitle),
+                            os.path.join(tmp_dir, "final.mp4"), params,
+                        )
+                    attach.assert_called_once_with(voice)
+                    writer.assert_called_once()
+
     def test_generate_video_composites_subtitles_on_an_opaque_canvas(self):
         """
         The subtitle composite must stay opaque. A transparent canvas makes
@@ -1270,13 +1297,13 @@ class TestVideoService(unittest.TestCase):
         written_duration = sum(written_frames[file] for file in clip_files) / vd.fps
         return written_duration, list(written_frames.values())
 
-    def test_combine_videos_covers_narration_with_clips_one_frame_short(self):
+    def test_combine_videos_writes_full_clips_without_losing_a_frame(self):
         """
         At 1.1x a 2 second clip is cut from 2.2 seconds of footage, and
-        (11.0 - 8.8) / 1.1 is 1.9999999999999991: MoviePy writes 59 frames, not
-        60. The frames written must cover the narration, not the durations.
+        (11.0 - 8.8) / 1.1 is 1.9999999999999991: MoviePy would write 59 frames,
+        not 60. Every full clip must keep its last frame and cover the narration.
         """
-        written_duration, _ = self._combine_videos_written_duration(
+        written_duration, frames = self._combine_videos_written_duration(
             source_durations={"clip.mp4": 100.0},
             audio_duration=59.85,
             max_clip_duration=2,
@@ -1284,6 +1311,7 @@ class TestVideoService(unittest.TestCase):
         )
 
         self.assertGreaterEqual(written_duration, 59.85)
+        self.assertEqual(set(frames), {60})
 
     def test_combine_videos_covers_narration_when_looping_off_grid_clips(self):
         """

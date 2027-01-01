@@ -454,8 +454,19 @@ def test_remote_generation_progress_and_copy_across_refreshes(webui, tmp_path):
         provider = meta.get_by_text("WaveSpeed", exact=True)
         age_pattern = re.compile(re.escape(translations["Generation Last Checked"]).replace(r"\{seconds\}", r"(\d+)"))
         age = meta.get_by_text(age_pattern)
+        expect(provider).to_be_visible()
         expect(age).to_be_visible()
-        assert abs(provider.bounding_box()["y"] - age.bounding_box()["y"]) < 4
+        # A status refresh replaces both labels. Wait for one frame with two
+        # visible boxes, then check their alignment without retrying the assertion.
+        provider_y, age_y = page.wait_for_function("""() => {
+            const row = document.querySelector('.st-key-generation_status .mpt-generation-meta');
+            if (!row) return false;
+            const provider = [...row.children].find(el => el.textContent === "WaveSpeed");
+            const age = row.querySelector('.mpt-generation-age')?.parentElement;
+            const boxes = [provider, age].map(el => el?.getBoundingClientRect());
+            return boxes.every(box => box?.width && box.height) && boxes.map(box => box.top);
+        }""").json_value()
+        assert abs(provider_y - age_y) < 4
         assert int(age_pattern.search(age.inner_text())[1]) >= 12
         code = card.locator(".mpt-generation-remote code")
         copy = card.get_by_role("button", name=translations["Generation Copy Remote ID"])
@@ -507,7 +518,11 @@ def test_remote_generation_progress_and_copy_across_refreshes(webui, tmp_path):
         assert card.evaluate("(el) => el.scrollWidth <= el.clientWidth + 1")
         expect(code).to_have_text(remote_id)
         steps = card.locator(".mpt-generation-step")
-        assert steps.nth(0).bounding_box()["y"] == steps.nth(1).bounding_box()["y"]
+        # Read both positions in the same layout snapshot after the viewport change.
+        expect(steps.nth(0)).to_be_visible()
+        expect(steps.nth(1)).to_be_visible()
+        first_y, second_y = steps.evaluate_all("els => els.slice(0, 2).map(el => el.getBoundingClientRect().top)")
+        assert first_y == second_y
         if directory:
             card.screenshot(path=Path(directory) / f"generation-progress-narrow-{locale}.png")
 

@@ -295,6 +295,31 @@ def str_contains_punctuation(word):
     return False
 
 
+# Abbreviations in the scripts of India, Bangladesh, Nepal and Sri Lanka: spelled letters, as in
+# "बी.जे.पी. ने", "एम.ए. पास", "৫ কি.মি. দূরে" and "எம்.ஜி.ஆர்.", and titles before a name, as in
+# "डॉ. शर्मा", "श्री. पाटील" and "মো. রহিম". Units are also written "5 कि.मी दूर". Python counts
+# the vowel signs as neither letters nor word characters, so the rules for letters below do not
+# see them. The languages end a sentence with a verb, so a dot after such an abbreviation ends
+# one only when no letter or digit follows.
+_INDIC_VIRAMAS = "\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d\u0dca"
+_INDIC_MARK = r"(?:(?=[\u0900-\u0dff\u200c\u200d])(?![\u0964\u0965\u0970])\W)"
+_INDIC_LETTER = (
+    rf"(?:(?<![{_INDIC_VIRAMAS}\u200d])(?=[\u0900-\u0dff])[^\W\d_])"
+    rf"(?:{_INDIC_MARK}|(?<=[{_INDIC_VIRAMAS}\u200d])(?=[\u0900-\u0dff])[^\W\d_])*"
+)
+_INDIC_ABBREVIATION = re.compile(
+    rf"(?<![\w.\u0900-\u0963\u0971-\u0dff\u200d])"
+    rf"(?:(?:{_INDIC_LETTER}){{1,3}}\.){{2,}}"
+    r"|(?<![\w.\u0900-\u0963\u0971-\u0dff\u200d])"
+    r"(?:(?:डॉ|डा|प्रो|प्रा|पं|मो|श्री|स्व|कु|ডা|ড|মো|মোসা)\.(?=[ \t\u00a0\u202f]*[^\W\d_])"
+    r"|(?:(?:कि|से|मि)\.(?=मी|ग्रा|ली)|(?:কি|সে|মি)\.(?=মি|গ্রা|লি)))"
+    # Hindi units, rupees and years written with one dot, as in "72.7 मी. है", "500 रु. में" and
+    # "1903 ई. में". They only count after a digit: "से" and "मि" also start or are other words.
+    # "326 ई.पू." and "5 मि.मी." have more than one dot and are spelled letters, as above.
+    r"|\d[ \t\u00a0\u202f]*(?:किमी|सेमी|मिमी|मी|किग्रा|मिग्रा|ग्रा|मिली|ली|फु|इं|घं|मि|से|रु|रू|ई)"
+    r"\.(?![^\W\d_])"
+)
+_INDIC_TEXT_AFTER_DOT = re.compile(r"[ \t\u00a0\u202f]*(?=[\u0900-\u0dff\d])\w")
 # Thai and Lao letters, vowel signs and tone marks. The repetition marks ๆ and ໆ
 # and the abbreviation marks ฯ and ຯ are left out: a space next to them is inside
 # a sentence, as in "เด็ก ๆ ชอบ" and "กรุงเทพฯ เป็น".
@@ -312,10 +337,22 @@ _ABBREVIATION_SPACE = re.compile(r"[ \t\u00a0\u202f]+")
 # "Jr." are left out: they can end a sentence, as in "Our shop is on Main St. We open at 9."
 # The second row has ranks and offices, as in "Gen. Patton" and "Sen. Warren".
 # The third row is Portuguese and Spanish, as in "a Dra. Ana", "la Srta. López" and "Sto. Antônio".
+# The fourth row is Italian, as in "il Sig. Rossi", "il Dott. Bianchi" and "l'Avv. Greco".
+# The last row is Russian, as in "проф. Иванов" and "акад. Павлов".
 _TITLE_BEFORE_NAME = re.compile(
     r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt"
     r"|Gen|Lt|Col|Maj|Capt|Sgt|Adm|Sen|Gov|Rep|Rev"
-    r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña)$"
+    r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña"
+    r"|Doç|Uzm|Sn|Sig|Sigg|Dott|Avv|Ing"
+    r"|[Пп]роф|[Аа]кад)$"
+)
+# Russian "г." and "ул." before the name of a city or a street, as in "в г. Казань" and "На ул.
+# Ленина". They count at the start of a line, and "г." after a word and "ул." after a preposition.
+# After a number, as in "2025 г." and "1930-е г.", "г." is a year or grams, and in "на Тверской
+# ул." and "на 3-й ул." the name comes first: these can end a sentence.
+_RUSSIAN_PLACE_BEFORE_NAME = re.compile(
+    r"^\s*(?:[Гг]|[Уу]л)$|(?<![\w-])[\u0400-\u04ff-]+[ \t\u00a0\u202f]+г$"
+    r"|(?<![\w-])(?:[Нн]а|[Пп]о|[Сс]|[Оо]т|[Дд]о|[Ии]з?)[ \t\u00a0\u202f]+ул$"
 )
 # "Sr." is a title before a name in Portuguese and Spanish, as in "O Sr. Silva" and "El Sr.
 # García", but in English it stands after one and can end a sentence: "He met Ken Griffey Sr. He
@@ -324,14 +361,15 @@ _TITLE_BEFORE_NAME = re.compile(
 _PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
     r"(?:^[^\S\n]*|[.!?…][^\S\n]+"
     r"|(?<!\w)(?:[a-zß-öø-ÿ]+|O|Ao|Do|El|Al|Del|Caro|Prezado|Estimado|Querido)[^\S\n]+)"
-    r"[\"'“‘«(¿¡]*(?P<sr>Sr\.)(?=[ \u00a0\u202f])"
-    r"|(?<![\w.])(?P<example>[Pp]\.[ \u00a0\u202f]?e[xj]\.)(?=[ \u00a0\u202f])",
+    r"[\"'“‘«(¿¡]*(?P<sr>Sr\.)(?=[ \t\u00a0\u202f])"
+    r"|(?<![\w.])(?P<example>[Pp]\.[ \t\u00a0\u202f]*e[xj]\.)(?=[ \t\u00a0\u202f])",
     re.MULTILINE,
 )
 # Russian "т. е." ("i.e.") and "т. к." ("because") have more after them. "и т. д." and "и т. п."
-# ("etc.") can end a sentence, so only their first dot is inside one.
+# ("etc.") can end a sentence, so only their first dot is inside one. So can "до н. э." ("BC").
 _RUSSIAN_ABBREVIATION = re.compile(
-    r"(?<![\w.])[Тт]\.(?:[ \u00a0\u202f](?:[ек]\.(?=[ \u00a0\u202f])|(?=[дп]\.)))"
+    r"(?<![\w.])[Тт]\.(?:[ \t\u00a0\u202f]+(?:[ек]\.(?=[ \t\u00a0\u202f])|(?=[дп]\.)))"
+    r"|(?<![\w.])[Нн]\.(?=[ \t\u00a0\u202f]+э\.)"
 )
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
@@ -341,9 +379,11 @@ _ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IG
 # "We open at 9 a.m. Come early." Before a lowercase word they cannot end one:
 # "The U.S. economy grew", "9 a.m. sharp" and "pens, etc. and notebooks" are one sentence.
 # So are "A.I. is here" and "a Ph.D. in physics": letters with dots between them are
-# always an abbreviation.
+# always an abbreviation. The second row is Russian, as in "в 2025 г. в Москве", "XIX в. люди",
+# "до н. э. в Риме", "10 тыс. рублей", "5 мин. в день" and "и др. страны".
 _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
-    r"(?<![\w.])(?:(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}|etc|approx|Inc|Ltd|Corp|Co|Jr|Sr)$",
+    r"(?<![\w.])(?:(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}|etc|approx|Inc|Ltd|Corp|Co|Jr|Sr)$"
+    r"|(?<![^\W\d])(?<!\.)(?:гг?|вв?|э|тыс|млн|млрд|руб|коп|чел|мин|сек|ч|др|пр)$",
     re.IGNORECASE,
 )
 # What joins such an abbreviation to the rest of its word, as in "U.S.-based", "U.S.–China",
@@ -351,16 +391,25 @@ _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
 _ABBREVIATION_SUFFIX = re.compile(r"[-‐‑–'’](?=\w)")
 # Abbreviations that stand before a number, as in "the No. 1 seller", "Fig. 3",
 # "Vol. 2", "p. 10", "approx. 50" and the date "Jan. 5, 2026". They only count before a
-# digit, and apart from "p.", "pp." and "approx." only capitalised, so a sentence can still end
-# with "He said no. 5 people had already left." or "It happened in Jan. Snow fell."
+# digit. Only "p.", "pp." and "approx." can start with a lowercase Latin letter,
+# so "He said no. 5 people had already left." still splits after "no".
 _ABBREVIATION_BEFORE_NUMBER = re.compile(
-    r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
+    r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Rs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
+    r"|(?<!\w)(?:[Сс]тр|[Тт]абл)$"
+    # Exclude Devanagari marks that \w misses, like the vowel sign before रु in बेंगलुरु.
+    # नं, क्र and पृ are "No.", "Sr. No." and "p.", as in "नं. 1", "क्र. 5" and "पृ. 12".
+    r"|(?<![\w\u0900-\u097f])(?:रु|रू|नं|क्र|पृ)$"
 )
 # Two or more initials before a name, as in "J. K. Rowling" and "George R. R. Martin". One
 # initial counts only at the start of a line, as in "J. Robert Oppenheimer": elsewhere a letter
-# can end a sentence, as in "This is plan B. We go now."
+# can end a sentence, as in "This is plan B. We go now." Initials without a space between them, as
+# in "J.K. Rowling", count at the start of a sentence: elsewhere "the U.S. He stayed" looks the same.
+# There "U.S. He stayed." can still be two sentences, so common abbreviations are left out.
 _INITIALS_BEFORE_NAME = re.compile(
-    r"(?:^[^\S\n]*(?:[^\W\d_]\.[^\S\n])+|(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,})(?=[^\W\d_])",
+    r"(?:^[^\S\n]*(?:[^\W\d_]\.[^\S\n])+|(?<![\w.])(?:[^\W\d_]\.[^\S\n]){2,}"
+    r"|(?:^[^\S\n]*|(?<=[.!?…][^\S\n]))"
+    r"(?!(?:U\.[SKN]|U\.S\.A|U\.A\.E|E\.U|D\.C|L\.A|N\.Y|A\.I|T\.V|[AP]\.M)\.[^\S\n])"
+    r"(?:[^\W\d_]\.){2,3}[^\S\n])(?=[^\W\d_])",
     re.MULTILINE,
 )
 # The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
@@ -374,8 +423,11 @@ _NAME_WITH_DIGIT = re.compile(r"[A-Za-z][A-Za-z0-9-]*[0-9]$")
 # The dot of a decimal without a leading zero, as in ".5 kg", "$.99" and "(-.75 percent)". In
 # "Sales rose 50%.2025 was better" the dot ends the sentence.
 _LEADING_DECIMAL_DOT = re.compile(
-    r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥])\.(?=\d)"
+    r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥₹])\.(?=\d)"
 )
+# The dot that starts a name, as in ".NET", ".env" and "(.mp4)". A capital and a lowercase
+# letter after it are a sentence with its space on the wrong side: "It is done .Now we rest."
+_LEADING_NAME_DOT = re.compile(r"(?<!\S)[(\[{\"'“‘«„]*\.(?=[a-z]|[A-Z]{2}|Net\b)")
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -388,6 +440,17 @@ _BOTH_WAYS_QUOTE_MARKS = "«»“‘"
 _TRACKED_QUOTE_MARKS = frozenset(_QUOTE_OPENERS) | frozenset(_QUOTE_OPENERS.values())
 _SPACES_BEFORE_GUILLEMET = " \u00a0\u202f"
 _SINGLE_CHARACTER_PUNCTUATIONS = frozenset(p for p in const.PUNCTUATIONS if len(p) == 1)
+
+
+def _find_indic_dots(s):
+    """Return the positions of the dots in "बी.जे.पी." and "डॉ. शर्मा" that end no sentence."""
+    return {
+        index
+        for match in _INDIC_ABBREVIATION.finditer(s)
+        for index in range(*match.span())
+        if s[index] == "."
+        and (index < match.end() - 1 or _INDIC_TEXT_AFTER_DOT.match(s, index + 1))
+    }
 
 
 def _find_initial_dots(s):
@@ -412,7 +475,7 @@ def _find_portuguese_or_spanish_dots(s):
 
 
 def _find_russian_dots(s):
-    """Return the positions of the dots inside "т. е.", "т. к.", "т. д." and "т. п."."""
+    """Return the positions of the dots inside "т. е.", "т. к.", "т. д.", "т. п." and "н. э."."""
     return {
         index
         for match in _RUSSIAN_ABBREVIATION.finditer(s)
@@ -495,10 +558,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     # stop split into several lines. A line break ends them.
     open_quotes = {}
     list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
+    indic_dots = _find_indic_dots(s)
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
     russian_dots = _find_russian_dots(s)
     leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
+    leading_name_dots = {match.end() - 1 for match in _LEADING_NAME_DOT.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
             continue
@@ -533,8 +598,9 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
 
         if (
             char == "."
-            and previous_char.isalpha()
             and next_char.isdigit()
+            # In "रु.500" the character before the dot is a vowel sign.
+            and (previous_char.isalpha() or _ABBREVIATION_BEFORE_NUMBER.search(txt))
             and unicodedata.east_asian_width(previous_char) != "W"
         ):
             # Edge TTS usually returns "No.1", "Vol.2" and "Fig.3" as one word. After a Chinese,
@@ -555,6 +621,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in list_number_marks:
             # "1. Drink water" stays in one line: a line break there showed "1" alone as a
             # subtitle for a fraction of a second.
+            txt += char
+            continue
+
+        if i in indic_dots:
+            # "बी.जे.पी. ने" and "डॉ. शर्मा" stay in one line: a line break at each dot showed "बी",
+            # "जे", "पी" and "डॉ" alone as subtitles for a fraction of a second.
             txt += char
             continue
 
@@ -582,9 +654,17 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             txt += char
             continue
 
+        if i in leading_name_dots:
+            # Edge TTS reads ".NET" as one word. A line break at the dot showed
+            # "We use C# and .NET" as "We use C# and" and "NET".
+            txt += char
+            continue
+
         # Scripts copied from formatted text can use non-breaking spaces.
         spacing = _ABBREVIATION_SPACE.match(s, i + 1) if char == "." else None
-        if spacing and _TITLE_BEFORE_NAME.search(txt):
+        if spacing and (
+            _TITLE_BEFORE_NAME.search(txt) or _RUSSIAN_PLACE_BEFORE_NAME.search(txt)
+        ):
             # "Dr. Smith" and "Mt. Everest" stay in one line: the dot of a title before a name
             # ends no sentence, and a line break there showed "Dr" or "Mt" alone as a subtitle.
             txt += char

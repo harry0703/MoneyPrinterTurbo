@@ -96,7 +96,7 @@ skip_covered = true
 [tool.hatch.build.targets.wheel]
 packages = ["app", "webui"]
 
-# 字体保留中英文默认字体和越南语字体。两个大体积备用字重不进入安装包，
+# 字体保留中英文默认字体、越南语字体、韩文字体和孟加拉文字体。两个大体积备用字重不进入安装包，
 # 避免 wheel 超过 PyPI 默认文件大小限制；源码版的字体文件保持原样。
 [tool.hatch.build.targets.wheel.force-include]
 "cli.py" = "app/cli.py"
@@ -107,6 +107,10 @@ packages = ["app", "webui"]
 "resource/fonts/BeVietnamPro-Medium.ttf" = "app/_assets/resource/fonts/BeVietnamPro-Medium.ttf"
 "resource/fonts/Charm-Bold.ttf" = "app/_assets/resource/fonts/Charm-Bold.ttf"
 "resource/fonts/Charm-Regular.ttf" = "app/_assets/resource/fonts/Charm-Regular.ttf"
+"resource/fonts/NanumGothic-Bold.ttf" = "app/_assets/resource/fonts/NanumGothic-Bold.ttf"
+"resource/fonts/NanumGothic-OFL.txt" = "app/_assets/resource/fonts/NanumGothic-OFL.txt"
+"resource/fonts/NotoSansBengali-Bold.ttf" = "app/_assets/resource/fonts/NotoSansBengali-Bold.ttf"
+"resource/fonts/NotoSansBengali-OFL.txt" = "app/_assets/resource/fonts/NotoSansBengali-OFL.txt"
 "resource/fonts/NotoSansDevanagari-OFL.txt" = "app/_assets/resource/fonts/NotoSansDevanagari-OFL.txt"
 "resource/fonts/NotoSansDevanagari-Regular.ttf" = "app/_assets/resource/fonts/NotoSansDevanagari-Regular.ttf"
 "resource/fonts/UTM Kabel KT.ttf" = "app/_assets/resource/fonts/UTM Kabel KT.ttf"
@@ -125,6 +129,8 @@ include = [
     "/resource/fonts/STHeitiMedium.ttc", "/resource/fonts/MicrosoftYaHeiBold.ttc",
     "/resource/fonts/BeVietnamPro-Bold.ttf", "/resource/fonts/BeVietnamPro-Medium.ttf",
     "/resource/fonts/Charm-Bold.ttf", "/resource/fonts/Charm-Regular.ttf",
+    "/resource/fonts/NanumGothic-Bold.ttf", "/resource/fonts/NanumGothic-OFL.txt",
+    "/resource/fonts/NotoSansBengali-Bold.ttf", "/resource/fonts/NotoSansBengali-OFL.txt",
     "/resource/fonts/NotoSansDevanagari-OFL.txt",
     "/resource/fonts/NotoSansDevanagari-Regular.ttf",
     "/resource/fonts/UTM Kabel KT.ttf",

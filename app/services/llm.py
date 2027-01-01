@@ -549,8 +549,9 @@ def generate_terms(
         )
 
     term_rule = (
-        "each search term should consist of 1-3 words, "
-        "always add the main subject of the video."
+        "use 1-3 words to describe a visible person, object, action or setting "
+        "that illustrates the script or topic. Include the main subject only "
+        "when it helps identify the shot."
     )
     language_rule = "reply with english search terms only."
     language_reminder = (

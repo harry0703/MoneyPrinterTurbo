@@ -160,7 +160,7 @@ def generate(*, prompt, model_name, llm_provider, provider, extra_values, reques
     except json.JSONDecodeError:
         payload = None
 
-    if payload is None:
+    if not isinstance(payload, dict):
         detail = (completed.stderr or stdout or "").strip()
         if "unknown option" in detail.lower():
             raise Exception(

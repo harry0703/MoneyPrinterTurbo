@@ -22,7 +22,7 @@ def settings(monkeypatch):
         "JALAPENO_VIDEO_API_KEY", "INFISTAR_VIDEO_API_KEY", "HIAPI_VIDEO_API_KEY", "HOTAPI_VIDEO_API_KEY",
         "MODELFLARE_VIDEO_API_KEY", "VOLCENGINE_ARK_API_KEY", "METASO_MINIMAX_API_KEY",
         "MUAPI_API_KEY", "OFOX_API_KEY", "USEAPI_TOKEN", "LOOPLING_API_KEY",
-        "BEATAPI_VIDEO_API_KEY", "BEATAPI_API_KEY",
+        "BEATAPI_VIDEO_API_KEY", "BEATAPI_API_KEY", "LXMONE_API_KEY",
     ):
         monkeypatch.delenv(key, raising=False)
     state = {}
@@ -62,6 +62,8 @@ def _reject(params, message, *args, **kwargs):
      "useapi_confirm_charge", "Confirm useapi.net Charge Required"),
     ("loopling", "loopling_api_key", "loopling video generation requires an API key",
      "loopling_confirm_charge", "Confirm loopling Charge Required"),
+    ("lxmone", "lxmone_api_key", "lxmone.xyz video generation requires an API key",
+     "lxmone_confirm_charge", "Confirm lxmone.xyz Charge Required"),
 ])
 def test_billable_video_requires_both_credentials_and_consent(
     settings, source, key, missing_key, consent_key, missing_consent,
@@ -103,6 +105,8 @@ def test_uploaded_narration_change_requires_new_confirmation(settings):
     ("wavespeed", 2.0, {}, (4, 4)),
     ("wavespeed", 2.0, {"wavespeed_max_duration": 4}, (5, 5)),
     ("useapi", 2.0, {"useapi_video_model": "veo-3.1-lite"}, (3, 3)),
+    ("useapi_image", 2.0, {}, (2, 2)),
+    ("clipcloud_image", 0.5, {}, (2, 2)),
 ])
 def test_estimated_paid_clip_count_uses_actual_request_length_and_speed(source, speed, settings, expected, monkeypatch):
     monkeypatch.setattr(video_providers, "estimate_voiceover_duration_range", lambda *_: (10, 10))

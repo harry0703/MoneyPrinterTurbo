@@ -528,6 +528,28 @@ class TestMptAgentSkill(unittest.TestCase):
             path.write_text(config + '\nloopling_api_key = "configured"\n', encoding="utf-8")
             self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
 
+    def test_lxmone_requires_key_and_charge_confirmation(self):
+        args = ["--video-source", "lxmone"]
+        flag = "--confirm-lxmone-charge"
+        with tempfile.TemporaryDirectory() as temp_dir, patch.dict(os.environ, {}, clear=True):
+            path = Path(temp_dir) / "config.toml"
+            config = MINIMAL_CONFIG.replace('moonshot_api_key = ""', 'moonshot_api_key = "configured"')
+            path.write_text(config, encoding="utf-8")
+            _, missing = mpt_agent.missing_config(path, args)
+            self.assertEqual(missing, ["lxmone_api_key", "confirm_lxmone_charge"])
+            output = io.StringIO()
+            with redirect_stdout(output):
+                code = mpt_agent.report_missing_config("moonshot", missing)
+            self.assertEqual(code, mpt_agent.NEEDS_INPUT_EXIT_CODE)
+            self.assertIn("LXMONE_API_KEY_ENV=MPT_LXMONE_API_KEY", output.getvalue())
+            self.assertIn(f"LXMONE_CHARGE_CONFIRMATION_REQUIRED={flag}", output.getvalue())
+            os.environ["LXMONE_API_KEY"] = "configured"
+            self.assertEqual(mpt_agent.missing_config(path, args)[1], ["confirm_lxmone_charge"])
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+            del os.environ["LXMONE_API_KEY"]
+            path.write_text(config + '\nlxmone_api_key = "configured"\n', encoding="utf-8")
+            self.assertEqual(mpt_agent.missing_config(path, [*args, flag])[1], [])
+
     def test_supported_sources_match_the_cli_video_source_list(self):
         """独立 helper 的来源白名单必须与 CLI 使用的注册集合一致。"""
         self.assertEqual(set(mpt_agent.SUPPORTED_SOURCES), set(CLI_VIDEO_SOURCES))
@@ -1395,6 +1417,42 @@ class TestMptAgentSkill(unittest.TestCase):
                 command[voice_index + 1], mpt_agent.DEFAULT_VOICE_NAME
             )
             self.assertEqual(command[-2:], ["--stop-at", "video"])
+
+    def test_generation_lists_numbered_finals_in_render_order(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            task_id = "12345678-1234-1234-1234-123456789abc"
+            folder = root / "storage" / "tasks" / task_id
+            folder.mkdir(parents=True)
+            (folder / "final-11.mp4").touch()
+            (folder / "final-12.mp4").mkdir()
+            (folder / "final-preview.mp4").write_bytes(b"preview")
+
+            with (
+                patch.dict(os.environ, {"MPT_HOME": ""}),
+                patch.object(mpt_agent.shutil, "which", return_value="uv"),
+                patch.object(mpt_agent, "run_checked"),
+                patch.object(mpt_agent.uuid, "uuid4", return_value=task_id),
+                patch.object(
+                    mpt_agent.subprocess, "run", return_value=SimpleNamespace(returncode=0)
+                ),
+            ):
+                with self.assertRaisesRegex(mpt_agent.SkillError, "without a valid final MP4"):
+                    mpt_agent.generate_video(root, "topic", [])
+                failed = json.loads(mpt_agent.result_manifest_path(root).read_text(encoding="utf-8"))
+                self.assertEqual(failed["status"], "failed")
+                self.assertEqual(failed["video_files"], [])
+
+                expected = [folder / f"final-{index}.mp4" for index in range(1, 11)]
+                for video in reversed(expected):
+                    video.write_bytes(b"video")
+                videos, _, _, manifest = mpt_agent.generate_video(
+                    root, "topic", ["--video-count", "10"]
+                )
+
+            self.assertEqual(videos, [path.resolve() for path in expected])
+            result = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(result["video_files"], [str(path) for path in videos])
 
     def test_generation_failure_prints_original_model_error(self):
         """生成失败时保留模型原始错误，避免 Skill 层猜测供应商语义。"""
