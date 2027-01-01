@@ -99,11 +99,11 @@ _DEVANAGARI_FONT_NAMES = (
 RLM = "‏"
 LRM = "‎"
 
-# 项目自带字体都不含阿拉伯字形。所选字体缺字时改用 khatt 自带的
+# 除 Rubik 外，项目自带字体都不含阿拉伯字形。所选字体缺字时改用 khatt 自带的
 # Noto Naskh Arabic（SIL OFL 1.1），它同时覆盖阿拉伯文、波斯文和乌尔都文。
 FALLBACK_FONT = "noto-naskh"
 
-# 项目自带字体也不含希伯来字形，而 khatt 自带的 Rubik（SIL OFL 1.1）包含。
+# 除 Rubik 外，项目自带字体也不含希伯来字形，而 khatt 自带的 Rubik（SIL OFL 1.1）包含。
 HEBREW_FALLBACK_FONT = "rubik"
 
 # 项目自带的 Noto Sans Bengali（SIL OFL 1.1）不含拉丁字母，缺少的字符仍由所选字体绘制。
@@ -149,18 +149,23 @@ def _is_hangul_char(char: str) -> bool:
     return _in_ranges(char, _HANGUL_SCRIPT_RANGES)
 
 
+def is_shaped_char(char: str) -> bool:
+    """字符是否属于由 khatt 绘制的文字，包括这些文字的数字。"""
+    return (
+        _is_arabic_char(char)
+        or _is_hebrew_char(char)
+        or _is_devanagari_char(char)
+        or _is_bengali_char(char)
+        or _is_thai_char(char)
+        or _is_hangul_char(char)
+    )
+
+
 def needs_shaping(text: str | None, font_path: str | None = None) -> bool:
     """字幕是否需要 khatt 整形或补齐所选字体缺少的数字。"""
     digits = []
     for char in text or "":
-        if (
-            _is_arabic_char(char)
-            or _is_hebrew_char(char)
-            or _is_devanagari_char(char)
-            or _is_bengali_char(char)
-            or _is_thai_char(char)
-            or _is_hangul_char(char)
-        ):
+        if is_shaped_char(char):
             if not char.isdecimal():
                 return True
             digits.append(char)
