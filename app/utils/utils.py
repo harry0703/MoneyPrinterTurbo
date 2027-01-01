@@ -380,10 +380,12 @@ _ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IG
 # "The U.S. economy grew", "9 a.m. sharp" and "pens, etc. and notebooks" are one sentence.
 # So are "A.I. is here" and "a Ph.D. in physics": letters with dots between them are
 # always an abbreviation. The second row is Russian, as in "в 2025 г. в Москве", "XIX в. люди",
-# "до н. э. в Риме", "10 тыс. рублей", "5 мин. в день" and "и др. страны".
+# "до н. э. в Риме", "10 тыс. рублей", "5 мин. в день" and "и др. страны". The third row is
+# Turkish: "19. yy. sonunda" is "at the end of the 19th c."
 _ABBREVIATION_BEFORE_LOWERCASE = re.compile(
     r"(?<![\w.])(?:(?:[^\W\d_]{1,2}\.)+[^\W\d_]{1,2}|etc|approx|Inc|Ltd|Corp|Co|Jr|Sr)$"
-    r"|(?<![^\W\d])(?<!\.)(?:гг?|вв?|э|тыс|млн|млрд|руб|коп|чел|мин|сек|ч|др|пр)$",
+    r"|(?<![^\W\d])(?<!\.)(?:гг?|вв?|э|тыс|млн|млрд|руб|коп|чел|мин|сек|ч|др|пр)$"
+    r"|(?<!\w)yy$",
     re.IGNORECASE,
 )
 # What joins such an abbreviation to the rest of its word, as in "U.S.-based", "U.S.–China",
@@ -396,6 +398,8 @@ _ABBREVIATION_SUFFIX = re.compile(r"[-‐‑–'’](?=\w)")
 _ABBREVIATION_BEFORE_NUMBER = re.compile(
     r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Rs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
     r"|(?<!\w)(?:[Сс]тр|[Тт]абл)$"
+    # Turkish "BC", as in "M.Ö. 753". "M.S." ("AD") is left out: in English it is a degree.
+    r"|(?<!\w)M\.Ö$"
     # Exclude Devanagari marks that \w misses, like the vowel sign before रु in बेंगलुरु.
     # नं, क्र and पृ are "No.", "Sr. No." and "p.", as in "नं. 1", "क्र. 5" and "पृ. 12".
     r"|(?<![\w\u0900-\u097f])(?:रु|रू|नं|क्र|पृ)$"
@@ -416,6 +420,16 @@ _INITIALS_BEFORE_NAME = re.compile(
 # "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
 _LIST_ITEM_NUMBER = re.compile(
     r"^[^\S\n]*\d{1,2}(?:\.(?!\d)|、)(?=[^\S\n]*(?!\d{1,2}[.、]\D)\S)", re.MULTILINE
+)
+# A dot after a number makes it an ordinal in Turkish, as in "19. yüzyılda" ("in the 19th
+# century") and "3. sırada" ("in 3rd place"), and in Czech or Norwegian, as in "5. května" and
+# "17. mai". It ends no sentence before a lowercase word. Before a capital letter it can: "Puanı 10.
+# Sonra güldü." ("The score is 10. Then she smiled.") "Dünya Savaşı" ("World War") is the one name
+# that counts. Numbers with four digits are mostly years and are left out, and so is the countdown
+# "3. 2. 1. go". A single Roman numeral, as in "plan V.", counts only before "yüzyıl" and that name.
+_ORDINAL_BEFORE_WORD = re.compile(
+    r"(?<![\w.,:])(?<!\d\.[ \t\u00a0\u202f])(?P<number>\d{1,3}|[IVX]{1,6})\.[ \t\u00a0\u202f]+"
+    r"(?:(?P<name>yüzyıl|Dünya[ \t\u00a0\u202f]+Savaş)|(?P<word>[^\W\d_]+))"
 )
 # A name that ends in a digit, as in "Web3.js" and "mp3.com". A plain number, as in "42.", can
 # end a sentence.
@@ -461,6 +475,16 @@ def _find_initial_dots(s):
         if all(c.isupper() for c in match.group() + s[match.end()] if c.isalpha())
         for index in range(match.start(), match.end())
         if s[index] == "."
+    }
+
+
+def _find_ordinal_dots(s):
+    """Return the positions of the dots in "19. yüzyılda" and "2. Dünya Savaşı"."""
+    return {
+        match.end("number")
+        for match in _ORDINAL_BEFORE_WORD.finditer(s)
+        if match["name"]
+        or (match["word"].islower() and match["number"] not in ("I", "V", "X"))
     }
 
 
@@ -560,6 +584,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
     indic_dots = _find_indic_dots(s)
     initial_dots = _find_initial_dots(s)
+    ordinal_dots = _find_ordinal_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
     russian_dots = _find_russian_dots(s)
     leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
@@ -633,6 +658,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in initial_dots:
             # "J. K. Rowling" stays in one line: a line break after each initial showed "J" and
             # "K" alone as subtitles for a fraction of a second.
+            txt += char
+            continue
+
+        if i in ordinal_dots:
+            # "Osmanlı 19. yüzyılda değişti" stays in one line: a line break at the dot showed
+            # "Osmanlı 19" and "yüzyılda değişti" as two subtitles.
             txt += char
             continue
 
