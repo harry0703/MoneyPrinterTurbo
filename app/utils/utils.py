@@ -365,6 +365,17 @@ _PORTUGUESE_OR_SPANISH_ABBREVIATION = re.compile(
     r"|(?<![\w.])(?P<example>[Pp]\.[ \t\u00a0\u202f]*e[xj]\.)(?=[ \t\u00a0\u202f])",
     re.MULTILINE,
 )
+# Spanish abbreviations in two parts. Doubled capitals stand for a plural, as in "EE. UU." ("U.S."),
+# "RR. HH." ("HR") and "JJ. OO." ("Olympics"). "a. C." and "d. C." are "BC" and "AD": they count
+# after a year, a Roman numeral, "milenio" or "años". All of them can end a sentence, so only
+# their first dot is inside one.
+_SPANISH_TWO_PART_ABBREVIATION = (
+    r"(?:(?<![\w.])([A-Z])\1(?P<plural>\.)[ \t\u00a0\u202f]+([A-Z])\3"
+    r"|(?:(?<=[\dIVXLC])|(?<=milenio)|(?<=años))[ \t\u00a0\u202f]+[ad](?P<era>\.)[ \t\u00a0\u202f]+"
+    r"(?:de[ \t\u00a0\u202f]+)?C)"
+)
+_SPANISH_ABBREVIATION = re.compile(_SPANISH_TWO_PART_ABBREVIATION + r"(?=\.)")
+_SPANISH_ABBREVIATION_BEFORE_LOWERCASE = re.compile(_SPANISH_TWO_PART_ABBREVIATION + "$")
 # Russian "т. е." ("i.e.") and "т. к." ("because") have more after them. "и т. д." and "и т. п."
 # ("etc.") can end a sentence, so only their first dot is inside one. So can "до н. э." ("BC").
 _RUSSIAN_ABBREVIATION = re.compile(
@@ -474,6 +485,21 @@ def _find_portuguese_or_spanish_dots(s):
     }
 
 
+def _find_spanish_dots(s):
+    """Return the positions of the first dot in "EE. UU.", "RR. HH.", "a. C." and "d. C."."""
+    return {
+        match.start("plural" if match["plural"] else "era")
+        for match in _SPANISH_ABBREVIATION.finditer(s)
+    }
+
+
+def _is_abbreviation_before_lowercase(txt):
+    return bool(
+        _ABBREVIATION_BEFORE_LOWERCASE.search(txt)
+        or _SPANISH_ABBREVIATION_BEFORE_LOWERCASE.search(txt)
+    )
+
+
 def _find_russian_dots(s):
     """Return the positions of the dots inside "т. е.", "т. к.", "т. д.", "т. п." and "н. э."."""
     return {
@@ -561,6 +587,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     indic_dots = _find_indic_dots(s)
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
+    spanish_dots = _find_spanish_dots(s)
     russian_dots = _find_russian_dots(s)
     leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
     leading_name_dots = {match.end() - 1 for match in _LEADING_NAME_DOT.finditer(s)}
@@ -642,6 +669,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             txt += char
             continue
 
+        if i in spanish_dots:
+            # "Los EE. UU. ganaron" stays in one line: a line break at each dot showed "Los EE" and
+            # "UU" alone as subtitles.
+            txt += char
+            continue
+
         if i in russian_dots:
             # "т. е. воду" stays in one line: a line break at each dot showed "т" and "е" alone as
             # subtitles.
@@ -689,7 +722,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if (
             spacing
             and s[spacing.end() : spacing.end() + 1].islower()
-            and _ABBREVIATION_BEFORE_LOWERCASE.search(txt)
+            and _is_abbreviation_before_lowercase(txt)
         ):
             # "The U.S. economy grew" and "9 a.m. sharp" stay in one line: a lowercase
             # word after the abbreviation means the sentence has not ended, and a line
@@ -700,7 +733,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if (
             char == "."
             and _ABBREVIATION_SUFFIX.match(s, i + 1)
-            and _ABBREVIATION_BEFORE_LOWERCASE.search(txt)
+            and _is_abbreviation_before_lowercase(txt)
         ):
             # A line break in "The U.S.-based company" showed "The U.S" and "-based company". The
             # mark after the stop is added here too: an apostrophe there opens no quotation.
