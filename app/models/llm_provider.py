@@ -78,6 +78,7 @@ from app.providers.llm.definitions import (
     scrokroad,
     wafer,
     aiapi_network,
+    quicksilverpro,
     ollama,
     rapid_mlx,
     dory2_metal,
@@ -184,6 +185,7 @@ _PROVIDER_ENTRIES = (
     (scrokroad.PROVIDER, "gateway"),
     (wafer.PROVIDER, "gateway"),
     (aiapi_network.PROVIDER, "gateway"),
+    (quicksilverpro.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (rapid_mlx.PROVIDER, "local"),
