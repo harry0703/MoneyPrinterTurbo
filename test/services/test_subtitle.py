@@ -464,6 +464,57 @@ class TestSubtitleService(unittest.TestCase):
                 ],
             )
 
+    def test_create_keeps_segments_that_round_to_zero_milliseconds(self):
+        segments = [
+            SimpleNamespace(start=0.0, end=0.0002, text="Wait", words=None),
+            SimpleNamespace(start=0.1, end=0.1, words=[
+                SimpleNamespace(start=0.1, end=0.1, word=" for"),
+            ]),
+            SimpleNamespace(start=0.2, end=0.8, words=[
+                SimpleNamespace(start=0.2, end=0.8, word=" me"),
+            ]),
+            SimpleNamespace(start=0.8, end=0.8, text="!", words=[]),
+        ]
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        with tempfile.TemporaryDirectory() as tmp_dir, patch.object(subtitle, "model") as model:
+            model.transcribe.return_value = (segments, info)
+            for word_level in (False, True):
+                with self.subTest(word_level=word_level):
+                    path = str(Path(tmp_dir) / f"{word_level}.srt")
+                    subtitle.create("audio.mp3", path, word_level=word_level)
+                    self.assertEqual(
+                        subtitle.file_to_subtitles(path),
+                        [(1, "00:00:00,200 --> 00:00:00,800", "Wait for me!")],
+                    )
+
+    def test_timed_sentence_stop_can_display_an_untimed_segment(self):
+        segments = [
+            SimpleNamespace(start=0.0, end=0.0, text="你好", words=None),
+            SimpleNamespace(start=0.1, end=0.6, words=[
+                SimpleNamespace(start=0.1, end=0.6, word="。"),
+            ]),
+        ]
+        info = SimpleNamespace(language="zh", language_probability=1.0)
+        with tempfile.TemporaryDirectory() as tmp_dir, patch.object(subtitle, "model") as model:
+            model.transcribe.return_value = (segments, info)
+            path = str(Path(tmp_dir) / "stop.srt")
+            subtitle.create("audio.mp3", path)
+            self.assertEqual(
+                subtitle.file_to_subtitles(path),
+                [(1, "00:00:00,100 --> 00:00:00,600", "你好")],
+            )
+
+    def test_create_does_not_invent_time_when_all_segments_are_invisible(self):
+        segment = SimpleNamespace(start=1.0, end=1.0001, text="Hello", words=None)
+        info = SimpleNamespace(language="en", language_probability=1.0)
+        with tempfile.TemporaryDirectory() as tmp_dir, patch.object(subtitle, "model") as model:
+            model.transcribe.return_value = ([segment], info)
+            path = Path(tmp_dir) / "existing.srt"
+            original = "1\n00:00:00,000 --> 00:00:01,000\nOriginal\n"
+            path.write_text(original, encoding="utf-8")
+            subtitle.create("audio.mp3", str(path))
+            self.assertEqual(path.read_text(encoding="utf-8"), original)
+
     def test_create_falls_back_to_segment_when_word_alignment_is_missing(self):
         """Whisper may return a segment with no aligned words in either mode."""
 
