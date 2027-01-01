@@ -333,6 +333,15 @@ def create_task(
         if (
             stop_at == "video"
             and isinstance(body, TaskVideoRequest)
+            and body.video_source == "lxmone"
+            and not body.confirm_lxmone_charge
+        ):
+            raise ValueError(
+                "confirm_lxmone_charge must be true with video_source=lxmone"
+            )
+        if (
+            stop_at == "video"
+            and isinstance(body, TaskVideoRequest)
             and body.subtitle_enabled
         ):
             tm.video.validate_subtitle_colors(body)

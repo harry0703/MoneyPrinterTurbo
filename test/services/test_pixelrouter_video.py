@@ -1,3 +1,5 @@
+import json
+from http.client import RemoteDisconnected
 from unittest.mock import Mock
 
 import pytest
@@ -60,6 +62,78 @@ def test_failure_stops_submission(monkeypatch, tmp_path, settings, rows, receipt
     assert exc.value.task_id == receipt
     assert KEY not in str(exc.value)
     assert sum(c.args[1] == "generations" for c in api.call_args_list) == (0 if len(rows) == 1 else 1)
+
+
+def _render(monkeypatch, tmp_path, settings, *answers):
+    """Run one clip over a fake connection and return the methods and paths that were sent."""
+    sent = []
+    rows = iter([QUOTE, QUOTE, BALANCE, *answers])
+
+    class Connection:
+        def __init__(self, host, timeout):
+            pass
+
+        def request(self, method, path, body, headers):
+            sent.append((method, path.removeprefix("/v1/")))
+
+        def getresponse(self):
+            row = next(rows)
+            if isinstance(row, Exception):
+                raise row
+            if isinstance(row, dict):
+                row = json.dumps(dict(row, sandbox=True)).encode()
+            return Mock(status=row if isinstance(row, int) else 200, read=lambda _: row)
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(provider, "HTTPSConnection", Connection)
+    monkeypatch.setitem(provider.generate.__kwdefaults__, "pause", lambda _: None)
+    monkeypatch.setattr(
+        provider, "download_content", Mock(return_value=(tmp_path / "video.mp4", 4.9, 854, 480))
+    )
+    try:
+        return clip(settings, tmp_path), sent[3:]
+    except provider.PixelRouterVideoError as exc:
+        return exc, sent[3:]
+
+
+SUBMIT = ("POST", "generations")
+CHECK = ("GET", "generations/" + ID)
+
+
+@pytest.mark.parametrize(
+    "answers",
+    [
+        [503],
+        [408, 429],
+        [b'{"id"'],
+        [RemoteDisconnected()],
+        [TimeoutError()],
+        [502] * 5,
+        [502] * 5 + [PENDING] + [502] * 5,
+    ],
+)
+def test_temporary_status_errors_keep_the_paid_clip(monkeypatch, tmp_path, settings, answers):
+    output, sent = _render(monkeypatch, tmp_path, settings, PENDING, *answers, DONE)
+    assert not isinstance(output, Exception), output
+    assert output.source_info["asset_id"] == ID
+    assert sent == [SUBMIT] + [CHECK] * (len(answers) + 1)
+
+
+@pytest.mark.parametrize("status,checks", [(503, 6), (401, 1), (404, 1)])
+def test_lasting_status_errors_stop_and_keep_the_job_id(monkeypatch, tmp_path, settings, status, checks):
+    error, sent = _render(monkeypatch, tmp_path, settings, PENDING, *[status] * 10)
+    assert isinstance(error, provider.PixelRouterVideoError)
+    assert error.task_id == ID
+    assert sent == [SUBMIT] + [CHECK] * checks
+
+
+@pytest.mark.parametrize("answer", [503, TimeoutError()])
+def test_unanswered_submission_is_not_repeated(monkeypatch, tmp_path, settings, answer):
+    error, sent = _render(monkeypatch, tmp_path, settings, answer, PENDING, DONE)
+    assert isinstance(error, provider.PixelRouterVideoError)
+    assert sent == [SUBMIT]
 
 
 def test_stop_when_narration_is_covered(monkeypatch, tmp_path, settings):

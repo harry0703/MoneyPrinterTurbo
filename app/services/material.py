@@ -38,6 +38,7 @@ from app.services import (
     hotapi_video,
     jalapeno_video,
     loopling_video,
+    lxmone_video,
     material_cache,
     material_upload,
     metaso_minimax,
@@ -527,6 +528,10 @@ def _download_videos_openai_image_on_demand(
     if clip_duration <= 0:
         raise ValueError("image clip duration must be a positive integer")
 
+    # One image must fill a whole clip at the playback speed, so that faster
+    # playback does not order more images.
+    source_duration = video.image_source_duration(clip_duration, clip_speed)
+
     if image_generator is None:
         image_generator = image.generate_images_openai
     generation_options = {}
@@ -546,7 +551,7 @@ def _download_videos_openai_image_on_demand(
         try:
             items = image_generator(
                 search_term=search_term,
-                minimum_duration=clip_duration,
+                minimum_duration=math.ceil(source_duration),
                 video_aspect=video_aspect,
                 save_dir=material_directory,
                 **generation_options,
@@ -556,7 +561,7 @@ def _download_videos_openai_image_on_demand(
             raise
         for item in items:
             video_file = _render_openai_image_video(
-                item.url, clip_duration, image_motion=image_motion
+                item.url, source_duration, image_motion=image_motion
             )
             if not video_file:
                 _persist_material_sources(task_id, material_sources)
@@ -1234,6 +1239,17 @@ def download_videos(
                 studiorouter_video.generate_video, settings=studiorouter_video.video_settings()
             ),
             error_type=studiorouter_video.StudioRouterVideoError, label="Studio Router",
+            clip_speed=clip_speed,
+        )
+    if source == "lxmone":
+        # Fail fast on invalid config or prompts before any paid submission.
+        settings = lxmone_video.video_settings()
+        prompts = [lxmone_video.prepare_prompt(term) for term in search_terms]
+        return _download_paid_content_on_demand(
+            task_id=task_id, search_terms=prompts, video_aspect=video_aspect,
+            audio_duration=audio_duration, max_clip_duration=max_clip_duration,
+            generate_video=partial(lxmone_video.generate_video, settings=settings),
+            error_type=lxmone_video.LxmoneVideoError, label="lxmone.xyz",
             clip_speed=clip_speed,
         )
     # These generators already share exactly the same task-level contract.

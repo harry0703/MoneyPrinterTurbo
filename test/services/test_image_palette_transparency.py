@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from moviepy import VideoFileClip
 from PIL import Image
@@ -50,3 +51,18 @@ def test_color_key_png_transparency_is_rendered(tmp_path, mode, hidden, visible)
     transparent, opaque = _rendered_pixels(source, 6, 40)
     assert max(transparent) <= 12
     assert opaque == pytest.approx((90, 90, 90), abs=8)
+
+
+@pytest.mark.parametrize("key,neighbor,gray", [(32768, 32769, 128), (65535, 65534, 255)])
+def test_grayscale_png_matches_transparency_before_reducing_to_eight_bits(
+    tmp_path, key, neighbor, gray
+):
+    source = tmp_path / "logo16.png"
+    # Both samples round to the same shade. Only the exact key is transparent.
+    pixels = np.full((32, 64), key, dtype=np.uint16)
+    pixels[:, 32:] = neighbor
+    Image.fromarray(pixels).save(source, transparency=key)
+
+    transparent, opaque = _rendered_pixels(source, 16, 48)
+    assert max(transparent) <= 12
+    assert opaque == pytest.approx((gray, gray, gray), abs=8)

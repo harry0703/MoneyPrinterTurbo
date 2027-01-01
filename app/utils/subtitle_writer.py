@@ -1,10 +1,13 @@
 """Stage subtitle artifacts beside their destination before publication."""
 from contextlib import contextmanager
+from io import StringIO
 import os
 import re
 import tempfile
 
 from loguru import logger
+
+from app.utils.subtitle_reader import iter_subtitle_cues
 
 
 @contextmanager
@@ -34,10 +37,11 @@ def has_subtitle_cue(content) -> bool:
     """
     timestamp = r"[0-9]{2,}:[0-5][0-9]:[0-5][0-9],[0-9]{3}"
     header = re.compile(rf"\s*({timestamp})\s+-->\s+({timestamp})(?:\s+.*)?\s*")
-    lines = str(content or "").splitlines()
-    for index, line in enumerate(lines[:-1]):
-        match = header.fullmatch(line)
-        if not match or not lines[index + 1].strip():
+    # Use the reader's cue boundaries but keep stricter timestamps for publication.
+    source = StringIO(str(content or "").removeprefix("\ufeff"), newline=None)
+    for timing, _ in iter_subtitle_cues(source):
+        match = header.fullmatch(timing.group(0))
+        if not match:
             continue
         # Only the hours vary in width. Pad them before comparing timestamps.
         start, end = match.groups()
@@ -67,7 +71,8 @@ def write_subtitle_file(destination, content) -> bool:
         return False
 
     with staged_subtitle_file(destination) as staged:
-        with open(staged, "w", encoding="utf-8") as output:
+        # Translating CRLF again on Windows would insert blank lines inside cues.
+        with open(staged, "w", encoding="utf-8", newline="") as output:
             output.write(content)
         os.replace(staged, destination)
     return True

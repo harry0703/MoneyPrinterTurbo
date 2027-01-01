@@ -94,7 +94,7 @@ tls_verify = true
 
 # Available values: "pexels", "pixabay", "coverr", "aigei", "wavespeed",
 # "volcengine_seedance", "ofox", "modelflare", "hiapi", "hotapi", "metaso_minimax", "muapi", "useapi",
-# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "loomloom", "openai_image", "useapi_image",
+# "yir", "pixelrouter", "martllm", "imagineart", "loopling", "beatapi", "studiorouter", "lxmone", "loomloom", "openai_image", "useapi_image",
 # "infistar", "local".
 # "wavespeed" generates brand-new clips with WaveSpeed AI text-to-video models
 # instead of searching stock footage; generation is billed per request.
@@ -398,6 +398,20 @@ beatapi_video_api_key = ""
 beatapi_video_model = "muse-video-2"
 beatapi_video_poll_interval = 8
 beatapi_video_run_timeout = 1800
+
+# lxmone.xyz generates text-to-video clips through an async video API
+# (POST /v1/videos). Docs: https://lxmone.xyz/docs/ (model details:
+# https://lxmone.xyz/models/seedance-2-6-api). When empty, LXMONE_API_KEY is
+# used. Each clip is billed; the WebUI and CLI require explicit charge
+# confirmation before generation.
+lxmone_api_key = ""
+lxmone_base_url = "https://lxmone.xyz/v1"
+# 5 s, 720p: "seedance-2.6-flash" (default), "seedance-2.6",
+# "seedance-2.6-flash-t", "wan3.0-fixed", "kling-4.5-preview".
+# 15 s, 768p: "minimax-h3-15s". 30 s, 768p: "minimax-h3-30s".
+lxmone_video_model = "seedance-2.6-flash"
+lxmone_video_poll_interval = 5
+lxmone_video_run_timeout = 1800
 
 # Metaso proxies the MiniMax H3 V2 asynchronous video API. Register and obtain
 # an independent API key through https://metaso.cn/minimax-h3/?s=MPT. Its mk-*
@@ -931,12 +945,44 @@ flatkey_api_key = ""
 flatkey_base_url = ""
 flatkey_model_name = ""
 
+# BuildItOmi, an OpenAI-compatible API for its own Arka models.
+# API key: https://arka.builditomi.com/keys
+# Prices: https://arka.builditomi.com/billing
+# Docs: https://arka.builditomi.com/docs
+builditomi_api_key = ""
+builditomi_base_url = ""
+builditomi_model_name = ""
+
 # Scrokroad, an OpenAI-compatible API for open-weight models, on prepaid credits.
 # API key: https://scrokroad.com/dashboard/keys
 # Model list: https://scrokroad.com/models
 scrokroad_api_key = ""
 scrokroad_base_url = ""
 scrokroad_model_name = ""
+
+# Wafer, an OpenAI-compatible API for open-weight models (GLM, Kimi, DeepSeek, Qwen and more).
+# API key: https://app.wafer.ai
+# Model list: https://docs.wafer.ai/serverless#available-models
+# Docs: https://docs.wafer.ai/serverless
+wafer_api_key = ""
+wafer_base_url = ""
+wafer_model_name = ""
+
+# AI API (aiapi.network), an OpenAI-compatible API for models from several labs, on prepaid credit.
+# API key: https://aiapi.network/keys
+# Model list: https://aiapi.network/models
+# Docs: https://docs.aiapi.network/quickstart
+aiapi_network_api_key = ""
+aiapi_network_base_url = ""
+aiapi_network_model_name = ""
+
+# QuickSilver Pro, a prepaid, OpenAI-compatible API for open and commercial models.
+# API key: https://quicksilverpro.io/dashboard/
+# Model list: https://quicksilverpro.io/models/
+# Docs: https://quicksilverpro.io/docs/quickstart/
+quicksilverpro_api_key = ""
+quicksilverpro_base_url = ""
+quicksilverpro_model_name = ""
 
 # Nodecode Cyber v1 for scripts and stock footage search terms.
 # API key: https://nodecode.ai/account/keys
@@ -1229,6 +1275,16 @@ upload_post_youtube_made_for_kids = false
 # Cross-post jobs run in the current process and are not resumed after restart.
 upload_post_max_pending_tasks = 10
 
+# ViceVox publishes each finished video to these workspace accounts.
+# Setup: https://vicevox.com/docs/guides/post-to-many-accounts
+vicevox_enabled = false
+vicevox_api_key = ""
+vicevox_workspace_id = ""
+vicevox_account_ids = []
+vicevox_auto_upload = false
+# Maximum queued and running ViceVox jobs per process.
+vicevox_max_pending_tasks = 10
+
 # =============================================================================
 # Whisper Subtitles / Whisper 字幕
 # =============================================================================
@@ -1243,6 +1299,7 @@ device = "cpu"
 compute_type = "int8"
 # Optional Whisper language code (e.g., "en", "zh", "hi") passed as language
 # to transcribe(). Leave empty or omit for automatic language detection.
+# Any other value, such as "en-US" or "auto", fails the task at the start.
 language = ""
 # Optional prompt that biases Whisper's decoder toward specific vocabulary
 # (brand names, technical terms). Passed as initial_prompt to transcribe().

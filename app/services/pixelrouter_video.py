@@ -47,6 +47,10 @@ class PixelRouterVideoError(RuntimeError):
         self.task_id = task_id
 
 
+class ResponseUnavailable(RuntimeError):
+    """A temporary error. A status check may be repeated after it, the paid POST never."""
+
+
 @dataclass(frozen=True)
 class VideoSettings:
     key: str = field(repr=False)
@@ -99,13 +103,16 @@ def request(key, path, payload=None, token=None):
         )
         response = conn.getresponse()
         if not 200 <= response.status < 300:
-            raise RuntimeError(f"Pixel Router HTTP {response.status}. Check settings, budget and activity.")
+            temporary = response.status in {408, 429} or response.status >= 500
+            raise (ResponseUnavailable if temporary else RuntimeError)(
+                f"Pixel Router HTTP {response.status}. Check settings, budget and activity."
+            )
         data = json.loads(response.read(262145))
         if not isinstance(data, dict) or data.get("sandbox") is not key.startswith("pr_test_"):
             raise ValueError
         return data
     except (ValueError, OSError, HTTPException):
-        raise RuntimeError("Pixel Router response unavailable. Check activity before retrying.") from None
+        raise ResponseUnavailable("Pixel Router response unavailable. Check activity before retrying.") from None
     finally:
         conn.close()
 
@@ -168,6 +175,7 @@ def generate(prompt, ratio, model, *, key, limit, seconds, pause=time.sleep, tok
     if on_receipt:
         on_receipt(receipt)
     deadline = time.monotonic() + 900
+    failures = 0
     while True:
         cost = verify(job)
         if job.get("id") != receipt:
@@ -177,7 +185,14 @@ def generate(prompt, ratio, model, *, key, limit, seconds, pause=time.sleep, tok
         if job.get("status") not in ("pending", "unknown") or time.monotonic() >= deadline:
             raise RuntimeError(f"Check Pixel Router activity for {receipt} before retrying")
         pause(5)
-        job = request(key, "generations/" + receipt)
+        try:
+            job = request(key, "generations/" + receipt)
+            failures = 0
+        except ResponseUnavailable:
+            # The clip is still rendering, and paid for, while its status cannot be read.
+            failures += 1
+            if failures > 5:
+                raise
     url = job.get("output")
     if sandbox and isinstance(url, str) and url.startswith("/media/"):
         url = urljoin(ORIGIN, url)
