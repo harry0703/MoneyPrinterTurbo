@@ -1906,6 +1906,11 @@ def subtitle_colors_are_indistinguishable(params: VideoParams) -> bool:
     return bool(text_color and text_color == background_color)
 
 
+# 项目自带、安装包里也有的拉丁字母后备字体，按顺序尝试。Be Vietnam Pro 没有罗马尼亚语
+# Ș ș Ț ț 的单独字形，Pillow 带 Raqm 时才能用字母加下逗号组合出来；Charm 四个字形都有。
+_LATIN_FALLBACK_FONT_NAMES = ("BeVietnamPro-Bold.ttf", "Charm-Regular.ttf")
+
+
 @lru_cache(maxsize=64)
 def _subtitle_font_supports_sample(font_path: str, sample: str) -> bool:
     """检查字体是否包含样本文字需要的字形，并缓存重复检查结果。"""
@@ -1949,6 +1954,35 @@ def subtitle_font_supports_text(font_path: str, text: str) -> bool:
         # 判断实际用来绘制的字体能否画出全部字母和数字。
         return subtitle_shaping.supports_text(font_path, sample)
     return _subtitle_font_supports_sample(font_path, sample)
+
+
+def _video_subtitle_font(font_path: str, subtitles) -> str:
+    """为整条视频的字幕确定字体：所选字体缺字时，改用第一个能画全的自带拉丁字体。
+
+    默认的黑体和雅黑缺少部分越南语、罗马尼亚语字母，会画成方框。阿拉伯文等文字由
+    subtitle_shaping 另行处理，不参与判断；自带字体都画不全（如夹有中文）时不换。
+    """
+    letters = "".join(
+        dict.fromkeys(
+            char
+            for char in unicodedata.normalize("NFC", "".join(subtitles))
+            if unicodedata.category(char)[0] in {"L", "N"}
+            and not subtitle_shaping.needs_shaping(char)
+            and not "\u0e50" <= char <= "\u0e59"  # Charm 有泰文数字，但不能只因它们换字体
+        )
+    )
+    if not letters or _subtitle_font_supports_sample(font_path, letters):
+        return font_path
+    for name in _LATIN_FALLBACK_FONT_NAMES:
+        fallback = os.path.join(utils.font_dir(), name)
+        if os.path.isfile(fallback) and _subtitle_font_supports_sample(
+            fallback, letters
+        ):
+            logger.warning(
+                f"subtitle font has no glyphs for some letters, using {name}: {font_path}"
+            )
+            return fallback
+    return font_path
 
 
 def generate_video(
@@ -2260,6 +2294,9 @@ def generate_video(
                 logger.warning("No readable subtitle cues; rendering without captions")
 
         if subtitles:
+            font_path = _video_subtitle_font(
+                font_path, (text for _, text in subtitles)
+            )
             shaped_font = subtitle_shaping.video_font(
                 font_path, (text for _, text in subtitles)
             )
