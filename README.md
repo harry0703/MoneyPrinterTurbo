@@ -297,7 +297,7 @@
 - [x] 支持通过 [Yir](https://yir.ai/models) 用一个 API Key 调用 Seedance、Wan、Kling、MiniMax H3 等文生视频模型。Yir 按实际执行渠道的公开价计费，某个渠道失败时可在其他渠道重试同一任务。
 - [x] 支持通过 [ImagineArt](https://platform.imagine.art/docs) 用一个 API Key 调用 Seedance、Kling、MiniMax H3 Turbo、Happy Wan 等文生视频模型。
 - [x] 支持通过 [MartLLM](https://martllm.com/models?type=video) 用一个 API Key 调用 PixVerse、HappyWan 等文生视频模型。每段生成前先询价，扣费不超过你设置的单段上限。
-- [x] 支持通过 [loopling](https://loopling.ai/developers) 用一个 API Key 调用 Seedance、Kling、PixVerse 等文生视频模型。
+- [x] 支持通过 [loopling](https://loopling.ai/developers?lang=zh) 用一个 API Key 调用 Seedance、Kling、PixVerse 等文生视频模型。
 - [x] 支持通过 [Studio Router](https://studiorouter.com/models) 用一个 API Key 调用 Muse Video、Wan、Seedance、Kling、MiniMax H3 等文生视频模型。每段素材由该模型最便宜的供应商执行并按其价格计费，无需订阅，失败的任务不收费。
 - [x] 支持通过 [BeatAPI](https://beatapi.io/docs/video-api) 用一个 API Key 调用 Muse Video 2、HappyWan、Kling V4 Flash、Seedance 2.6 Flash 等文生视频模型。
 - [x] 支持通过 [lxmone.xyz](https://lxmone.xyz/docs/) 用一个 API Key 调用 Seedance 2.6、Wan 3.0、Kling 4.5、MiniMax H3 等文生视频模型。
