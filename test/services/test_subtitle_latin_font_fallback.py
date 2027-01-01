@@ -1,7 +1,8 @@
-"""所选字体缺少拉丁字母（如越南语、罗马尼亚语）时，字幕改用能画全的自带字体。"""
+"""所选字体缺少字母（如越南语、罗马尼亚语、哈萨克语）时，字幕改用能画全的自带字体。"""
 
 import shutil
 import subprocess
+import tomllib
 import unicodedata
 from pathlib import Path
 from unittest.mock import patch
@@ -18,8 +19,10 @@ FONT_DIR = Path(__file__).resolve().parents[2] / "resource/fonts"
 DEFAULT_FONT = "STHeitiMedium.ttc"
 FALLBACK_FONT = "BeVietnamPro-Bold.ttf"
 SECOND_FALLBACK_FONT = "Charm-Regular.ttf"
+CYRILLIC_FALLBACK_FONT = "Rubik-Bold.ttf"
 VIETNAMESE = "Trí tuệ nhân tạo đang thay đổi cuộc sống"
 ROMANIAN = "Știința și viața"
+KAZAKH = "Қазақстан — үлкен әрі әдемі ел, ғылым мен өнер"
 MISSING_GLYPH = "\U0010ffff"
 
 
@@ -94,14 +97,15 @@ needs_ffmpeg = pytest.mark.skipif(not shutil.which("ffmpeg"), reason="native FFm
 @pytest.mark.parametrize("font_name", [DEFAULT_FONT, "MicrosoftYaHeiBold.ttc"])
 @pytest.mark.parametrize(
     "text",
-    [VIETNAMESE, unicodedata.normalize("NFD", VIETNAMESE), ROMANIAN],
-    ids=["vietnamese", "vietnamese-decomposed", "romanian"],
+    [VIETNAMESE, unicodedata.normalize("NFD", VIETNAMESE), ROMANIAN, KAZAKH],
+    ids=["vietnamese", "vietnamese-decomposed", "romanian", "kazakh"],
 )
 def test_letters_missing_from_the_font_use_the_bundled_one(
     tmp_path, monkeypatch, text_layout, font_name, text
 ):
     # 同一条视频只用一种字体，没有缺字的字幕也一起换。
-    expected = _romanian_font() if text == ROMANIAN else FALLBACK_FONT
+    fonts = {ROMANIAN: _romanian_font(), KAZAKH: CYRILLIC_FALLBACK_FONT}
+    expected = fonts.get(text, FALLBACK_FONT)
     assert _drawn_fonts(tmp_path, monkeypatch, ["Hello", text], font_name) == [
         ("Hello", expected),
         (text, expected),
@@ -117,10 +121,14 @@ def test_letters_missing_from_the_font_use_the_bundled_one(
         "ÎN ȚARĂ CÂND ȘTIINȚA crește viața",
         VIETNAMESE,
         f"{ROMANIAN} {VIETNAMESE}",
+        "Қазақ тілі: Ә ә Ғ ғ Қ қ Ң ң Ө ө Ұ ұ Ү ү Һ һ",
+        "Өнөөдөр үүлэрхэг",
+        "Пʼять років",
     ],
     ids=[
         "romanian-letters", "romanian", "romanian-capitals",
         "vietnamese", "romanian-and-vietnamese",
+        "kazakh", "mongolian", "ukrainian-apostrophe",
     ],
 )
 def test_every_letter_is_really_drawn(text_layout, font_name, text):
@@ -154,6 +162,34 @@ def test_second_bundled_font_is_used_only_when_the_first_cannot_draw_everything(
     # 泰文字幕由 khatt 绘制，其中的泰文数字不影响其他字幕的字体。
     assert chosen(DEFAULT_FONT, "Hello", "ปี ๒๕๖๙") == DEFAULT_FONT
     assert chosen(DEFAULT_FONT, VIETNAMESE, "ปี ๒๕๖๙") == FALLBACK_FONT
+
+
+def test_cyrillic_font_is_used_only_for_letters_the_selected_font_lacks(text_layout):
+    def chosen(selected, *subtitles):
+        return Path(video._video_subtitle_font(str(FONT_DIR / selected), subtitles)).name
+
+    assert chosen(DEFAULT_FONT, "Привет", KAZAKH) == CYRILLIC_FALLBACK_FONT
+    assert chosen("MicrosoftYaHeiBold.ttc", "Тя взе чантата ѝ") == CYRILLIC_FALLBACK_FONT
+    assert chosen(FALLBACK_FONT, "Привет") == CYRILLIC_FALLBACK_FONT
+    assert chosen(DEFAULT_FONT, "Съешь ещё булок", "Її ґанок", "Ђак и љубав") == DEFAULT_FONT
+    assert chosen(DEFAULT_FONT, KAZAKH, "你好世界") == DEFAULT_FONT
+    # Rubik has Arabic digits, but khatt draws the cues that have them.
+    assert chosen(DEFAULT_FONT, "Hello", "مرحبا ٢٠٣٠") == DEFAULT_FONT
+    assert chosen(DEFAULT_FONT, KAZAKH, "साल २०३०") == CYRILLIC_FALLBACK_FONT
+    # Digits the selected font does have must not hide the letters it lacks.
+    assert chosen("Charm-Bold.ttf", "ปี ๒๕๖๙", "5 µm") == FALLBACK_FONT
+
+
+def test_fallback_fonts_are_packaged():
+    with (FONT_DIR.parents[1] / "pyproject.toml").open("rb") as pyproject:
+        targets = tomllib.load(pyproject)["tool"]["hatch"]["build"]["targets"]
+    for name in (*video._FALLBACK_FONT_NAMES, "Rubik-OFL.txt"):
+        assert (FONT_DIR / name).is_file()
+        assert (
+            targets["wheel"]["force-include"][f"resource/fonts/{name}"]
+            == f"app/_assets/resource/fonts/{name}"
+        )
+        assert f"/resource/fonts/{name}" in targets["sdist"]["include"]
 
 
 def test_missing_bundled_font_files_are_skipped(tmp_path, monkeypatch):
