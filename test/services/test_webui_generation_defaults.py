@@ -516,7 +516,8 @@ def test_loomloom_tuning_survives_restart_without_persisting_payment_state():
         assert second_session.session_state["loomloom_video_confirm_charge"] is False
 
 
-def test_script_order_constraint_does_not_replace_saved_concat_preference():
+@pytest.mark.parametrize("saved_mode", ["random", "sequential"])
+def test_script_order_constraint_does_not_replace_saved_concat_preference(saved_mode):
     """A derived sequential mode must not become the user's reusable default."""
     test_app_config = dict(
         config.app,
@@ -526,7 +527,7 @@ def test_script_order_constraint_does_not_replace_saved_concat_preference():
     test_ui_config = dict(
         config.ui,
         language="en",
-        video_concat_mode="random",
+        video_concat_mode=saved_mode,
         voice_mode="tts",
         tts_server="azure-tts-v1",
         voice_name="en-US-JennyNeural-Female",
@@ -548,7 +549,14 @@ def test_script_order_constraint_does_not_replace_saved_concat_preference():
         )
         assert constrained_concat.value == "sequential"
         assert constrained_concat.disabled is True
-        assert test_ui_config["video_concat_mode"] == "random"
+        assert test_ui_config["video_concat_mode"] == saved_mode
+
+        _widget_by_key(
+            constrained_session.checkbox, "match_materials_to_script"
+        ).uncheck().run()
+        assert _widget_by_key(
+            constrained_session.selectbox, "video_concat_mode_select"
+        ).value == saved_mode
 
         # A later session without the constraint should recover the user's actual
         # preference, not the derived value shown while script-order matching ran.
@@ -556,4 +564,4 @@ def test_script_order_constraint_does_not_replace_saved_concat_preference():
         unconstrained_session = _new_app()
         assert _widget_by_key(
             unconstrained_session.selectbox, "video_concat_mode_select"
-        ).value == "random"
+        ).value == saved_mode

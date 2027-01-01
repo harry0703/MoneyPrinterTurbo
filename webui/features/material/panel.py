@@ -48,7 +48,12 @@ def sync_script_order_concat_mode():
     match_script_order = bool(st.session_state.get("match_materials_to_script", False))
 
     if match_script_order:
-        current_mode = st.session_state.get(widget_key, VideoConcatMode.random.value)
+        current_mode = st.session_state.get(widget_key) or _saved_ui_choice(
+            "video_concat_mode",
+            [mode.value for mode in VideoConcatMode],
+            VideoConcatMode.random.value,
+            section=config.snapshot_config_with_pending(config.ui),
+        )
         if current_mode != VideoConcatMode.sequential.value:
             st.session_state[previous_key] = current_mode
         st.session_state[widget_key] = VideoConcatMode.sequential.value
