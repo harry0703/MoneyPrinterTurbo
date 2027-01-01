@@ -405,6 +405,8 @@ _NAME_WITH_DIGIT = re.compile(r"[A-Za-z][A-Za-z0-9-]*[0-9]$")
 _LEADING_DECIMAL_DOT = re.compile(
     r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥₹])\.(?=\d)"
 )
+# Commas and semicolons can be part of a path or query. Only trim trailing punctuation.
+_WEB_ADDRESS = re.compile(r"https?://[\w./:?#%&=+~@,;-]+", re.IGNORECASE)
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -548,6 +550,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
             result.append(txt.strip())
             txt = ""
             open_quotes.clear()
+            continue
+
+        if char in "hH" and (address := _WEB_ADDRESS.match(s, i)):
+            url = address.group().rstrip(".:?,;")
+            txt += url
+            skip_until = i + len(url)
             continue
 
         if i > 0:
