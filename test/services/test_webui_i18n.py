@@ -22,6 +22,7 @@ PROVIDER_TIPS_PREFIXES = (
 # 避免把完全相同的品牌名复制十份，也避免长说明后续只更新部分语言。
 ENGLISH_FALLBACK_KEYS = frozenset(
     {
+        "Studio Router Video Billing Notice",
         "Material Billing Notice Uploaded Audio",
         "Provider Search",
         "Restore Material Provider Unavailable",
