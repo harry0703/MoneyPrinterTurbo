@@ -1011,6 +1011,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             quicksilverpro.model_docs_url, "https://quicksilverpro.io/models/"
         )
+        nodecode = get_llm_provider("nodecode")
+        self.assertEqual(nodecode.default_model, "nodecode-cyber-v1")
+        self.assertEqual(nodecode.default_base_url, "https://api.nodecode.ai/v1")
+        self.assertEqual(nodecode.adapter, "openai_compatible")
+        self.assertTrue(nodecode.requires_api_key)
+        self.assertEqual(nodecode.api_key_url, "https://nodecode.ai/account/keys")
+        self.assertEqual(nodecode.model_docs_url, "https://nodecode.ai/cyber")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1126,6 +1133,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "wafer",
                 "aiapi_network",
                 "quicksilverpro",
+                "nodecode",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
