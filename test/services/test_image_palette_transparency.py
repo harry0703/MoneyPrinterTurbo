@@ -1,3 +1,7 @@
+import struct
+import sys
+import zlib
+
 import numpy as np
 import pytest
 from moviepy import VideoFileClip
@@ -66,3 +70,42 @@ def test_grayscale_png_matches_transparency_before_reducing_to_eight_bits(
     transparent, opaque = _rendered_pixels(source, 16, 48)
     assert max(transparent) <= 12
     assert opaque == pytest.approx((gray, gray, gray), abs=8)
+
+
+def _truecolor16_png(path, key, neighbor, orientation):
+    def chunk(name, data):
+        return struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data))
+
+    # PNG type 2, depth 16, no row filter: the halves differ only in a low bit.
+    row = b"\0" + struct.pack(">3H", *key) * 32 + struct.pack(">3H", *neighbor) * 32
+    exif = Image.Exif()
+    exif[274] = orientation
+    path.write_bytes(
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 64, 32, 16, 2, 0, 0, 0))
+        + chunk(b"tRNS", struct.pack(">3H", *key))
+        + chunk(b"eXIf", exif.tobytes()[6:])
+        + chunk(b"IDAT", zlib.compress(row * 32))
+        + chunk(b"IEND", b"")
+    )
+
+
+@pytest.mark.parametrize("orientation", [1, 3])
+def test_truecolor_png_matches_full_precision_key_before_orienting(tmp_path, orientation):
+    source = tmp_path / "truecolor16.png"
+    _truecolor16_png(source, (45000, 22000, 54000), (45001, 22000, 54000), orientation)
+
+    left, right = _rendered_pixels(source, 16, 48)
+    transparent, opaque = (left, right) if orientation == 1 else (right, left)
+    assert max(transparent) <= 12
+    assert opaque == pytest.approx((175, 85, 210), abs=8)
+
+
+def test_unavailable_png_decoder_keeps_the_opaque_image_content(tmp_path, monkeypatch):
+    source = tmp_path / "truecolor16.png"
+    _truecolor16_png(source, (45000, 22000, 54000), (45001, 22000, 54000), 1)
+    monkeypatch.setitem(sys.modules, "av", None)
+
+    # Missing native support must not cause the whole material to be discarded.
+    _, opaque = _rendered_pixels(source, 16, 48)
+    assert opaque == pytest.approx((175, 85, 210), abs=8)
