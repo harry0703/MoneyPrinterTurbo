@@ -1126,6 +1126,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "wafer",
                 "aiapi_network",
                 "quicksilverpro",
+                "hopbase",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",

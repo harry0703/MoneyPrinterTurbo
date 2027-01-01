@@ -984,6 +984,16 @@ quicksilverpro_api_key = ""
 quicksilverpro_base_url = ""
 quicksilverpro_model_name = ""
 
+# HopBase, an OpenAI-compatible gateway for text generation.
+# When creating or editing a key at https://hop-base.com, select a group that includes your model.
+# Use the same key with GET https://api.hop-base.com/v1/models to check for gpt-5.4-mini.
+# If absent, change groups or set hopbase_model_name to an exact Chat Completions model ID
+# returned for that key. Models outside the key's groups return 404 model_not_found.
+# Model list and pricing: https://api.hop-base.com/api/v1/models/pricing
+hopbase_api_key = ""
+hopbase_base_url = ""
+hopbase_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
