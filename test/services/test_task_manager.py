@@ -316,7 +316,8 @@ class TestRedisTaskManager(unittest.TestCase):
         self.redis_client.rpush.side_effect = lambda key, payload: queue.append(payload)
         self.redis_client.llen.return_value = 0
         stop = MagicMock()
-        stop.is_set.side_effect = [False, False, True]
+        # Stop after the retry, independent of how often a pass checks for shutdown.
+        stop.is_set.side_effect = lambda: stop.wait.call_count >= 2
         with (
             patch.object(self.manager, "_dispatcher_stop", stop),
             patch.object(self.manager, "fail_tasks_of_expired_slots"),
