@@ -1,5 +1,6 @@
 import pytest
 
+from app.utils.subtitle_reader import file_to_subtitles
 from app.utils.subtitle_writer import write_subtitle_file
 
 
@@ -43,6 +44,35 @@ def test_nonpositive_duration_preserves_existing_subtitles(tmp_path, timing):
     assert write_subtitle_file(str(destination), f"1\n{timing}\nReplacement\n") is False
     assert destination.read_text(encoding="utf-8") == original
     assert list(tmp_path.iterdir()) == [destination]
+
+
+@pytest.mark.parametrize("end", ["00:00:01,000", "00:00:00,999"])
+def test_timing_example_in_caption_cannot_replace_existing_subtitles(tmp_path, end):
+    destination = tmp_path / "captions.srt"
+    original = b"1\r\n00:00:00,000 --> 00:00:02,000\r\nExisting caption\r\n"
+    destination.write_bytes(original)
+    content = (
+        f"1\n00:00:01,000 --> {end}\nRewind to\n"
+        "00:00:03,000 --> 00:00:04,000\nand play again"
+    )
+    assert write_subtitle_file(destination, content) is False
+    assert destination.read_bytes() == original
+    assert list(tmp_path.iterdir()) == [destination]
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_timing_after_blank_line_is_a_new_cue(tmp_path, newline):
+    destination = tmp_path / "captions.srt"
+    timing = "00:00:03,000 --> 00:00:04,000"
+    content = (
+        "1\n00:00:01,000 --> 00:00:01,000\nRewind to\n \t\n"
+        f"{timing}\nand play again"
+    ).replace("\n", newline)
+    assert write_subtitle_file(destination, content) is True
+    assert file_to_subtitles(destination) == [
+        (1, "00:00:01,000 --> 00:00:01,000", "Rewind to"),
+        (2, timing, "and play again"),
+    ]
 
 
 def test_later_positive_duration_can_cross_the_hundred_hour_mark(tmp_path):

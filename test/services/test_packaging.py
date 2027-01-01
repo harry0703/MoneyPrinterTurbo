@@ -99,6 +99,27 @@ def test_invalid_port_is_rejected(port):
     assert exc.value.code == 2
 
 
+def test_pyjwt_install_paths_exclude_affected_versions():
+    import tomllib
+
+    from packaging.requirements import Requirement
+    from packaging.version import Version
+
+    root = paths.SOURCE_ROOT
+    project = tomllib.loads((root / "pyproject.toml").read_text())
+    lock = tomllib.loads((root / "uv.lock").read_text())
+    locked = [Version(pkg["version"]) for pkg in lock["package"] if pkg["name"] == "pyjwt"]
+    assert locked and min(locked) >= Version("2.15.0")
+
+    legacy = (root / "requirements.txt").read_text().splitlines()
+    for dependencies in (project["project"]["dependencies"], legacy):
+        requirements = [Requirement(line) for line in dependencies if line.strip() and not line.startswith("#")]
+        (pyjwt,) = [req for req in requirements if req.name.lower() == "pyjwt"]
+        assert "2.10.1" not in pyjwt.specifier
+        assert "2.14.0" not in pyjwt.specifier
+        assert all(version in pyjwt.specifier for version in locked)
+
+
 def test_sdist_and_wheel_allowlists_exclude_private_files():
     import tomllib
 

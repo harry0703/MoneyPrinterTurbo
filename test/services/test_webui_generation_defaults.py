@@ -1,6 +1,7 @@
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 from streamlit.testing.v1 import AppTest
 
 from app.config import config
@@ -339,6 +340,67 @@ def test_invalid_saved_generation_settings_fall_back_without_breaking_webui():
     assert app.session_state["loomloom_video_scene_count"] == 1
 
 
+@pytest.mark.parametrize("saved,shown", [(120, 100), (24, 30)])
+def test_saved_font_size_outside_slider_range_keeps_the_page_usable(saved, shown):
+    """The CLI reads the same key and accepts sizes the slider cannot show."""
+    test_ui_config = dict(
+        config.ui, language="en", voice_mode="none", font_size=saved
+    )
+
+    with (
+        patch.object(config, "app", dict(config.app, video_source="pexels")),
+        patch.object(config, "ui", test_ui_config),
+        patch.object(config, "try_save_config", return_value=True),
+    ):
+        app = _new_app()
+
+    assert _widget_by_key(app.slider, "font_size_slider").value == shown
+
+
+def test_rerun_does_not_reset_the_clip_speed_slider():
+    """A rerun must not overwrite a speed that the user is picking at that moment."""
+    ui = dict(config.ui, language="en", video_clip_speed=1.25)
+    with (
+        patch.object(config, "app", dict(config.app, video_source="pexels")),
+        patch.object(config, "ui", ui),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(azure, "get_all_azure_voices", return_value=["en-US-JennyNeural-Female"]),
+    ):
+        app = _new_app()
+
+        def assert_speed(speed):
+            slider = _widget_by_key(app.slider, "video_clip_speed_slider")
+            assert slider.value == speed
+            # The browser starts at the default, and replaces the user's value
+            # when set_value is true.
+            assert list(slider.proto.default) == [speed]
+            assert not slider.proto.set_value
+
+        assert_speed(1.25)
+        _widget_by_key(app.slider, "video_clip_speed_slider").set_value(1.5)
+        for _ in range(2):
+            app.run()
+            assert_speed(1.5)
+
+        # While a video is generated, config changes wait until it is done.
+        with patch.object(config, "update_config_nonblocking", return_value=False):
+            app.session_state["task_restore_payload"] = {
+                "task_id": "synthetic", "params": {"video_source": "pexels", "video_clip_speed": 9},
+            }
+            for _ in range(2):
+                app.run()
+                assert_speed(2.0)
+
+        # A speed picked after the restore survives the new slider that another
+        # interface language brings.
+        _widget_by_key(app.slider, "video_clip_speed_slider").set_value(1.75)
+        app.run()
+        _widget_by_key(app.selectbox, "top_language_code_selector").set_value("zh")
+        app.run()
+        assert app.session_state["ui_language"] == "zh"
+        assert_speed(1.75)
+
+
 def test_ofox_source_shows_unchecked_paid_task_confirmation():
     test_app_config = dict(
         config.app,
@@ -454,7 +516,8 @@ def test_loomloom_tuning_survives_restart_without_persisting_payment_state():
         assert second_session.session_state["loomloom_video_confirm_charge"] is False
 
 
-def test_script_order_constraint_does_not_replace_saved_concat_preference():
+@pytest.mark.parametrize("saved_mode", ["random", "sequential"])
+def test_script_order_constraint_does_not_replace_saved_concat_preference(saved_mode):
     """A derived sequential mode must not become the user's reusable default."""
     test_app_config = dict(
         config.app,
@@ -464,7 +527,7 @@ def test_script_order_constraint_does_not_replace_saved_concat_preference():
     test_ui_config = dict(
         config.ui,
         language="en",
-        video_concat_mode="random",
+        video_concat_mode=saved_mode,
         voice_mode="tts",
         tts_server="azure-tts-v1",
         voice_name="en-US-JennyNeural-Female",
@@ -486,7 +549,14 @@ def test_script_order_constraint_does_not_replace_saved_concat_preference():
         )
         assert constrained_concat.value == "sequential"
         assert constrained_concat.disabled is True
-        assert test_ui_config["video_concat_mode"] == "random"
+        assert test_ui_config["video_concat_mode"] == saved_mode
+
+        _widget_by_key(
+            constrained_session.checkbox, "match_materials_to_script"
+        ).uncheck().run()
+        assert _widget_by_key(
+            constrained_session.selectbox, "video_concat_mode_select"
+        ).value == saved_mode
 
         # A later session without the constraint should recover the user's actual
         # preference, not the derived value shown while script-order matching ran.
@@ -494,4 +564,4 @@ def test_script_order_constraint_does_not_replace_saved_concat_preference():
         unconstrained_session = _new_app()
         assert _widget_by_key(
             unconstrained_session.selectbox, "video_concat_mode_select"
-        ).value == "random"
+        ).value == saved_mode

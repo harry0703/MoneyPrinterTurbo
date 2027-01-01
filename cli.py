@@ -6,6 +6,7 @@ import json
 import math
 import os
 import re
+import reprlib
 import shutil
 import sys
 
@@ -325,8 +326,9 @@ Output and exit status:
 
 Batch manifests:
   --batch-file accepts a UTF-8 JSON array or JSONL file with one object per non-empty
-  line (up to 100 tasks and 1 MiB). Objects may override VideoParams fields; unknown
-  fields are rejected. Every merged task needs video_subject or video_script.
+  line (up to 100 tasks and 1 MiB). Objects may override VideoParams fields.
+  Unknown fields and duplicate names in the same object are rejected.
+  Every merged task needs video_subject or video_script.
   The manifest path is relative to the current working directory. Relative
   custom_audio_file and local video_materials[].url values declared in a manifest are
   relative to the manifest directory. Relative paths supplied by CLI options remain
@@ -461,6 +463,10 @@ Batch manifests:
     material_group.add_argument(
         "--confirm-studiorouter-charge", action="store_true",
         help="confirm paid Studio Router video generation for materials or video output",
+    )
+    material_group.add_argument(
+        "--confirm-lxmone-charge", action="store_true",
+        help="confirm paid lxmone.xyz video generation for materials or video output",
     )
     material_group.add_argument(
         "--confirm-hiapi-charge", action="store_true",
@@ -974,6 +980,9 @@ Batch manifests:
     if (not args.batch_file and args.video_source == "studiorouter"
             and stage_requires_materials and not args.confirm_studiorouter_charge):
         parser.error("--confirm-studiorouter-charge is required with --video-source studiorouter")
+    if (not args.batch_file and args.video_source == "lxmone"
+            and stage_requires_materials and not args.confirm_lxmone_charge):
+        parser.error("--confirm-lxmone-charge is required with --video-source lxmone")
     if (not args.batch_file and args.video_source == "hiapi"
             and stage_requires_materials and not args.confirm_hiapi_charge):
         parser.error("--confirm-hiapi-charge is required with --video-source hiapi")
@@ -1110,14 +1119,15 @@ def build_video_params(args: argparse.Namespace) -> VideoParams:
     # 避免执行 ``cli.py -h`` 时产生配置初始化日志。
     from app.config import config
     from app.models.schema import MaterialInfo, VideoParams
+    from app.utils import utils
 
     ui_config = config.ui
 
     video_terms = args.video_terms
     if video_terms:
-        video_terms = [
-            term.strip() for term in re.split(r"[,，]", video_terms) if term.strip()
-        ]
+        # An empty list requests automatic generation. Keep delimiter-only input
+        # for the terms stage to reject if this task needs material searches.
+        video_terms = utils.split_comma_separated_terms(video_terms) or video_terms
 
     video_materials = None
     materials_arg = args.video_materials or ""
@@ -1255,6 +1265,23 @@ def build_video_params(args: argparse.Namespace) -> VideoParams:
     return VideoParams(**params_kwargs)
 
 
+def _parse_batch_json(text: str, context: str) -> Any:
+    # Check each task and nested material before the JSON decoder discards
+    # all but the last value for a repeated field.
+    def unique_fields(pairs):
+        fields = {}
+        for name, value in pairs:
+            if name in fields:
+                raise ValueError(f"{context}: duplicate field {reprlib.repr(name)}")
+            fields[name] = value
+        return fields
+
+    try:
+        return json.loads(text, object_pairs_hook=unique_fields)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"{context}: {exc.msg}") from exc
+
+
 def _load_batch_manifest(raw_path: str) -> tuple[str, list[dict[str, Any]]]:
     expanded_path = os.path.expanduser(raw_path.strip())
     if not expanded_path:
@@ -1282,12 +1309,7 @@ def _load_batch_manifest(raw_path: str) -> tuple[str, list[dict[str, Any]]]:
         raise ValueError("batch manifest must contain at least one task")
 
     if text.lstrip().startswith("["):
-        try:
-            parsed = json.loads(text)
-        except json.JSONDecodeError as exc:
-            raise ValueError(
-                f"invalid JSON array in batch manifest: {exc.msg}"
-            ) from exc
+        parsed = _parse_batch_json(text, "invalid JSON array in batch manifest")
         if not isinstance(parsed, list):
             raise ValueError("batch manifest JSON must be an array")
         entries = parsed
@@ -1297,12 +1319,9 @@ def _load_batch_manifest(raw_path: str) -> tuple[str, list[dict[str, Any]]]:
         for line_number, line in enumerate(re.split(r"\r\n|\r|\n", text), start=1):
             if not line.strip():
                 continue
-            try:
-                entries.append(json.loads(line))
-            except json.JSONDecodeError as exc:
-                raise ValueError(
-                    f"invalid JSONL in batch manifest at line {line_number}: {exc.msg}"
-                ) from exc
+            entries.append(
+                _parse_batch_json(line, f"invalid JSONL in batch manifest at line {line_number}")
+            )
 
     if not entries:
         raise ValueError("batch manifest must contain at least one task")
@@ -1396,6 +1415,7 @@ def _validate_batch_task_params(
     loopling_charge_confirmed: bool = False,
     beatapi_charge_confirmed: bool = False,
     studiorouter_charge_confirmed: bool = False,
+    lxmone_charge_confirmed: bool = False,
     hiapi_charge_confirmed: bool = False,
     hotapi_charge_confirmed: bool = False,
     jalapeno_charge_confirmed: bool = False,
@@ -1536,6 +1556,11 @@ def _validate_batch_task_params(
             and not studiorouter_charge_confirmed):
         raise ValueError(
             "--confirm-studiorouter-charge is required for Studio Router video generation"
+        )
+    if (params.video_source == "lxmone" and stop_at in {"materials", "video"}
+            and not lxmone_charge_confirmed):
+        raise ValueError(
+            "--confirm-lxmone-charge is required for lxmone.xyz video generation"
         )
     if (params.video_source == "hiapi" and stop_at in {"materials", "video"}
             and not hiapi_charge_confirmed):
@@ -1681,6 +1706,7 @@ def _build_batch_tasks(args: argparse.Namespace) -> list[VideoParams]:
                 loopling_charge_confirmed=args.confirm_loopling_charge,
                 beatapi_charge_confirmed=args.confirm_beatapi_charge,
                 studiorouter_charge_confirmed=args.confirm_studiorouter_charge,
+                lxmone_charge_confirmed=args.confirm_lxmone_charge,
                 hiapi_charge_confirmed=args.confirm_hiapi_charge,
                 hotapi_charge_confirmed=args.confirm_hotapi_charge,
                 jalapeno_charge_confirmed=args.confirm_jalapeno_charge,

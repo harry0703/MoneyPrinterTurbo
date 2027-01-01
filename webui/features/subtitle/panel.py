@@ -79,6 +79,17 @@ def reset_subtitle_settings():
         if key in defaults:
             _set_runtime_config("ui", key, defaults[key])
 
+
+def _last_custom_position():
+    # 后台任务持锁时，上一笔有效输入可能还在队列里。
+    value = config.snapshot_config_with_pending(config.ui).get("custom_position")
+    if type(value) in (int, float) and 0 <= value <= 100:
+        return float(value)
+    return _saved_ui_number(
+        "custom_position", DEFAULT_SUBTITLE_SETTINGS["custom_position"], 0.0, 100.0
+    )
+
+
 def render_subtitle_settings(panel, params, *, tr, font_dir):
     """渲染字幕设置并更新生成参数。"""
     with panel:
@@ -212,27 +223,27 @@ def render_subtitle_settings(panel, params, *, tr, font_dir):
             )
 
             if params.subtitle_position == "custom":
-                saved_custom_position = config.ui.get(
-                    "custom_position", DEFAULT_SUBTITLE_SETTINGS["custom_position"]
-                )
-                st.session_state.setdefault(
-                    "custom_position_input", str(saved_custom_position)
-                )
+                if "custom_position_input" not in st.session_state:
+                    st.session_state["custom_position_input"] = str(_last_custom_position())
                 custom_position = st.text_input(
                     tr("Custom Position (% from top)"),
                     key="custom_position_input",
                     disabled=subtitle_settings_disabled,
                 )
                 try:
-                    params.custom_position = float(custom_position)
-                    if params.custom_position < 0 or params.custom_position > 100:
-                        st.error(tr("Please enter a value between 0 and 100"))
-                    else:
-                        _set_runtime_config(
-                            "ui", "custom_position", params.custom_position
-                        )
+                    position = float(custom_position)
                 except ValueError:
-                    st.error(tr("Please enter a valid number"))
+                    position = None
+                if position is not None and 0 <= position <= 100:
+                    params.custom_position = position
+                    _set_runtime_config("ui", "custom_position", position)
+                else:
+                    params.custom_position = _last_custom_position()
+                    st.error(
+                        tr("Please enter a valid number")
+                        if position is None
+                        else tr("Please enter a value between 0 and 100")
+                    )
 
             # 非中文语言的颜色标签通常比中文更长。为颜色选择器保留适当宽度，
             # 避免标签换行，同时仍给字号滑块保留足够的可操作空间。
@@ -250,10 +261,16 @@ def render_subtitle_settings(panel, params, *, tr, font_dir):
                 _set_runtime_config("ui", "text_fore_color", params.text_fore_color)
 
             with font_cols[1]:
-                saved_font_size = config.ui.get(
-                    "font_size", DEFAULT_SUBTITLE_SETTINGS["font_size"]
+                st.session_state.setdefault(
+                    "font_size_slider",
+                    _saved_ui_number(
+                        "font_size",
+                        DEFAULT_SUBTITLE_SETTINGS["font_size"],
+                        30,
+                        100,
+                        int,
+                    ),
                 )
-                st.session_state.setdefault("font_size_slider", saved_font_size)
                 params.font_size = st.slider(
                     tr("Font Size"),
                     30,

@@ -38,6 +38,7 @@ def isolated_readiness(monkeypatch):
     monkeypatch.delenv("BEATAPI_VIDEO_API_KEY", raising=False)
     monkeypatch.delenv("BEATAPI_API_KEY", raising=False)
     monkeypatch.delenv("STUDIOROUTER_API_KEY", raising=False)
+    monkeypatch.delenv("LXMONE_API_KEY", raising=False)
     monkeypatch.delenv("USEAPI_TOKEN", raising=False)
     monkeypatch.delenv("CLIPCLOUD_API_KEY", raising=False)
 
@@ -169,6 +170,7 @@ MATERIAL_VALUES = {
     "loopling": {"loopling_api_key": "synthetic-key"},
     "beatapi": {"beatapi_video_api_key": "synthetic-key"},
     "studiorouter": {"studiorouter_api_key": "synthetic-key"},
+    "lxmone": {"lxmone_api_key": "synthetic-key"},
     "jalapeno": {"jalapeno_video_api_key": "synthetic-key"},
     "wavespeed": {"wavespeed_api_keys": ["synthetic-key"]},
     "muapi": {"muapi_api_key": "synthetic-key"},
