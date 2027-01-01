@@ -1297,13 +1297,13 @@ class TestVideoService(unittest.TestCase):
         written_duration = sum(written_frames[file] for file in clip_files) / vd.fps
         return written_duration, list(written_frames.values())
 
-    def test_combine_videos_covers_narration_with_clips_one_frame_short(self):
+    def test_combine_videos_writes_full_clips_without_losing_a_frame(self):
         """
         At 1.1x a 2 second clip is cut from 2.2 seconds of footage, and
-        (11.0 - 8.8) / 1.1 is 1.9999999999999991: MoviePy writes 59 frames, not
-        60. The frames written must cover the narration, not the durations.
+        (11.0 - 8.8) / 1.1 is 1.9999999999999991: MoviePy would write 59 frames,
+        not 60. Every full clip must keep its last frame and cover the narration.
         """
-        written_duration, _ = self._combine_videos_written_duration(
+        written_duration, frames = self._combine_videos_written_duration(
             source_durations={"clip.mp4": 100.0},
             audio_duration=59.85,
             max_clip_duration=2,
@@ -1311,6 +1311,7 @@ class TestVideoService(unittest.TestCase):
         )
 
         self.assertGreaterEqual(written_duration, 59.85)
+        self.assertEqual(set(frames), {60})
 
     def test_combine_videos_covers_narration_when_looping_off_grid_clips(self):
         """

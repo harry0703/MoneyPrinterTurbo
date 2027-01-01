@@ -42,7 +42,7 @@ def planned_source_duration(source, clip_duration, settings):
     elif source == "metaso_minimax":
         return metaso_minimax._normalize_duration(clip_duration)[1]
     else:
-        # 图片素材在本地按选择的片段时长渲染成视频；loopling 的片段时长即所选模型的固定时长。
+        # 每张图片在本地渲染成视频，成片中播放所选的片段时长；loopling 的片段时长即所选模型的固定时长。
         return clip_duration
     minimum, maximum = bounds
     return min(max(clip_duration, minimum), maximum)

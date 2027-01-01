@@ -1389,15 +1389,15 @@ def combine_videos(
                 shuffle_transition = random.choice(transition_funcs)
                 clip = shuffle_transition(clip)
 
-            if clip.duration > max_clip_duration:
+            # At 1.4x, a full 3 second clip is 3 * 1.4 / 1.4 = 2.9999999999999996
+            # seconds, which MoviePy would write as 89 frames instead of 90.
+            if clip.duration != max_clip_duration and clip.duration > max_clip_duration - 1e-9:
                 clip = clip.subclipped(0, max_clip_duration)
 
             # MoviePy writes int(duration * fps) frames, so the file can be up to
-            # one frame shorter than clip.duration: at 1.1x, the 2 second clip
-            # cut from 8.8 to 11.0 seconds of the footage is (11.0 - 8.8) / 1.1 =
-            # 1.9999999999999991 seconds, written as 59 frames. Count the frames
-            # that are written. Over many clips the difference exceeds the
-            # safety margin, and the video ends before the narration.
+            # one frame shorter than clip.duration. Count the frames that are
+            # written. Over many clips the difference exceeds the safety margin,
+            # and the video ends before the narration.
             frame_count = int(clip.duration * fps)
             if not frame_count:
                 # The slice would be an MP4 without frames, and covers nothing.
@@ -2544,6 +2544,21 @@ def _image_clip_at_size(clip, size: tuple[int, int], zoom_amount: float):
     return sized.with_position("center")
 
 
+def image_source_duration(clip_duration: float, clip_speed: float) -> float:
+    """
+    Return how many seconds of footage to render from a still image.
+
+    combine_videos() cuts ``clip_duration * clip_speed`` seconds from every source.
+    Rendering only ``clip_duration`` seconds would show an image at 2x for half of
+    the selected clip duration. Round up to a whole frame so that the encoder does
+    not drop the last one. Slower speeds already have enough footage.
+    """
+    speed = utils.normalize_clip_speed(clip_speed)
+    if speed <= 1.0:
+        return clip_duration
+    return math.ceil(round(clip_duration * speed * fps, 6)) / fps
+
+
 def render_image_zoom_video(
     image_path: str,
     clip_duration: int = 5,
@@ -2630,6 +2645,7 @@ def preprocess_video(
     image_motion: ImageMotion = ImageMotion.zoom,
     video_aspect: VideoAspect | None = None,
     video_fit_mode: VideoFitMode = VideoFitMode.cover,
+    clip_speed: float = 1.0,
 ):
     # WebUI 在某些二次生成场景下可能传入空素材列表，这里直接返回空结果，避免抛出 NoneType 异常。
     if not materials:
@@ -2701,7 +2717,7 @@ def preprocess_video(
                 close_clip(clip)
                 video_file = render_image_zoom_video(
                     material_source_path,
-                    clip_duration,
+                    image_source_duration(clip_duration, clip_speed),
                     image_motion=image_motion,
                     video_aspect=video_aspect,
                     video_fit_mode=video_fit_mode,

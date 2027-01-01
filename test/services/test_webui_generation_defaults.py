@@ -357,6 +357,50 @@ def test_saved_font_size_outside_slider_range_keeps_the_page_usable(saved, shown
     assert _widget_by_key(app.slider, "font_size_slider").value == shown
 
 
+def test_rerun_does_not_reset_the_clip_speed_slider():
+    """A rerun must not overwrite a speed that the user is picking at that moment."""
+    ui = dict(config.ui, language="en", video_clip_speed=1.25)
+    with (
+        patch.object(config, "app", dict(config.app, video_source="pexels")),
+        patch.object(config, "ui", ui),
+        patch.object(config, "try_save_config", return_value=True),
+        patch.object(azure, "get_all_azure_voices", return_value=["en-US-JennyNeural-Female"]),
+    ):
+        app = _new_app()
+
+        def assert_speed(speed):
+            slider = _widget_by_key(app.slider, "video_clip_speed_slider")
+            assert slider.value == speed
+            # The browser starts at the default, and replaces the user's value
+            # when set_value is true.
+            assert list(slider.proto.default) == [speed]
+            assert not slider.proto.set_value
+
+        assert_speed(1.25)
+        _widget_by_key(app.slider, "video_clip_speed_slider").set_value(1.5)
+        for _ in range(2):
+            app.run()
+            assert_speed(1.5)
+
+        # While a video is generated, config changes wait until it is done.
+        with patch.object(config, "update_config_nonblocking", return_value=False):
+            app.session_state["task_restore_payload"] = {
+                "task_id": "synthetic", "params": {"video_source": "pexels", "video_clip_speed": 9},
+            }
+            for _ in range(2):
+                app.run()
+                assert_speed(2.0)
+
+        # A speed picked after the restore survives the new slider that another
+        # interface language brings.
+        _widget_by_key(app.slider, "video_clip_speed_slider").set_value(1.75)
+        app.run()
+        _widget_by_key(app.selectbox, "top_language_code_selector").set_value("zh")
+        app.run()
+        assert app.session_state["ui_language"] == "zh"
+        assert_speed(1.75)
+
+
 def test_ofox_source_shows_unchecked_paid_task_confirmation():
     test_app_config = dict(
         config.app,
