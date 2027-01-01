@@ -882,6 +882,17 @@ droprouter_api_key = ""
 droprouter_base_url = ""
 droprouter_model_name = ""
 
+# LLM Hub (OpenAI-compatible Chat Completions gateway)
+# 普通账号的新密钥可直接使用全部模型，包括 qwen4-max，无需选择特殊分组或申请额外权限。
+# A new key on a regular account can access all models, including qwen4-max, without a special group or extra permissions.
+# Leave the base URL and model name blank to use https://api.llmhub.com.cn/v1 and qwen4-max.
+# API key: https://www.llmhub.com.cn/keys
+# Models and pricing: https://www.llmhub.com.cn/pricing
+# Docs: https://docs.llmhub.com.cn/395160172e0
+llmhub_api_key = ""
+llmhub_base_url = ""
+llmhub_model_name = ""
+
 # Sidehop, a pay-as-you-go OpenAI-compatible API (DeepSeek, Kimi, GLM, Qwen, MiniMax, Gemma, gpt-oss and uncensored models).
 # API key: https://sidehop.com/dashboard/keys/
 # Model list and prices: https://sidehop.com/models/

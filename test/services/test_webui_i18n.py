@@ -220,6 +220,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.hopscotch",
         "llm_provider_label.beatapi",
         "llm_provider_label.droprouter",
+        "llm_provider_label.llmhub",
         "llm_provider_label.sidehop",
         "llm_provider_label.gutsverse",
         "llm_provider_label.aigrow",
@@ -702,6 +703,24 @@ class TestWebuiI18n(unittest.TestCase):
 
         visitor.keys.update(spec.label_key for spec in MATERIAL_PROVIDER_REGISTRY if spec.label_key)
         self.assertEqual(sorted(visitor.keys - en_keys), [])
+
+    def test_llmhub_tips_explain_default_access_and_keep_the_catalog_link(self):
+        from webui.settings.llm import get_llm_provider_tips
+
+        for locale, access in (("zh", "无需选择特殊分组"), ("en", "without a special group")):
+            with self.subTest(locale=locale):
+                tips = get_llm_provider_tips(
+                    "llmhub",
+                    locales={locale: {"Translation": _load_translation(locale)}},
+                    ui_language=locale,
+                )
+                self.assertIn(access, tips)
+                self.assertIn("qwen4-max", tips)
+                self.assertIn("https://api.llmhub.com.cn/v1", tips)
+                self.assertEqual(
+                    _markdown_urls(tips),
+                    {"https://www.llmhub.com.cn/keys", "https://www.llmhub.com.cn/pricing"},
+                )
 
     def test_shengsuanyun_provider_tips_keep_registration_and_model_links(self):
         """合作入口和模型目录属于产品配置，避免后续改文案时误删追踪链接。"""
