@@ -405,6 +405,9 @@ _NAME_WITH_DIGIT = re.compile(r"[A-Za-z][A-Za-z0-9-]*[0-9]$")
 _LEADING_DECIMAL_DOT = re.compile(
     r"(?:(?<!\S)[(\[{\"'“‘«„~+\-−±]*|[$€£¥₹])\.(?=\d)"
 )
+# The dot that starts a name, as in ".NET", ".env" and "(.mp4)". A capital and a lowercase
+# letter after it are a sentence with its space on the wrong side: "It is done .Now we rest."
+_LEADING_NAME_DOT = re.compile(r"(?<!\S)[(\[{\"'“‘«„]*\.(?=[a-z]|[A-Z]{2}|Net\b)")
 # Brackets that close text before them wherever they stand.
 _CLOSING_BRACKETS = ")]}）］｝」』】》〉"
 # The mark that opens the quotation a closing quote mark closes. A straight quote mark opens
@@ -540,6 +543,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
     russian_dots = _find_russian_dots(s)
     leading_decimal_dots = {match.end() - 1 for match in _LEADING_DECIMAL_DOT.finditer(s)}
+    leading_name_dots = {match.end() - 1 for match in _LEADING_NAME_DOT.finditer(s)}
     for i in range(len(s)):
         if i < skip_until:
             continue
@@ -627,6 +631,12 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
         if i in leading_decimal_dots:
             # Edge TTS reads ".5" and "$.99" as one word each. A line break at the dot showed
             # "It weighs .5 kg" as "It weighs" and "5 kg".
+            txt += char
+            continue
+
+        if i in leading_name_dots:
+            # Edge TTS reads ".NET" as one word. A line break at the dot showed
+            # "We use C# and .NET" as "We use C# and" and "NET".
             txt += char
             continue
 
