@@ -984,6 +984,14 @@ quicksilverpro_api_key = ""
 quicksilverpro_base_url = ""
 quicksilverpro_model_name = ""
 
+# OakLM, a prepaid, OpenAI-compatible API for DeepSeek, GLM, Kimi and other models.
+# API key: https://oaklm.com/#keys
+# Model list: https://oaklm.com/models
+# Docs: https://oaklm.com/docs
+oaklm_api_key = ""
+oaklm_base_url = ""
+oaklm_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
