@@ -871,7 +871,12 @@ def _sanitize_image_file(image_path: str) -> str:
                     # 16-bit grayscale samples span0..65535; an RGB cast either
                     # clips them to white or wraps when MoviePy encodes them.
                     with upright.convert("I").point(lambda value: value / 257 + 0.5) as byte_range:
-                        cleaned_image = byte_range.convert(mode)
+                        cleaned_image = byte_range.convert("RGB")
+                    if "transparency" in upright.info:
+                        # Compare the PNG color key at full precision. Adjacent
+                        # 16-bit samples can round to the same 8-bit shade.
+                        opaque = np.asarray(upright) != upright.info["transparency"]
+                        cleaned_image.putalpha(Image.fromarray(opaque))
                 else:
                     cleaned_image = upright.convert(mode)
                 cleaned_image.info.clear()
