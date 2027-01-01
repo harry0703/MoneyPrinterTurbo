@@ -452,6 +452,31 @@ def test_cli_rejects_empty_revision(tmp_path, monkeypatch, capsys, command):
     assert marker.exists() == (command == "cancel")
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--project", "", "cancel"],
+        ["--project", ".", "revise", "manifest.json", "--preset", ""],
+    ],
+)
+def test_cli_rejects_empty_path_options(tmp_path, monkeypatch, capsys, args):
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
+    (tmp_path / "clip.mp4").write_bytes(b"local fixture")
+    request = {"project_id": "demo", "scenes": [{"id": "opening", "footage": "clip.mp4"}]}
+    (tmp_path / "manifest.json").write_text(json.dumps(request), encoding="utf-8")
+    assert main(["--project", ".", "revise", "manifest.json"]) == 0
+    project = VideoProject(tmp_path)
+    current = project.metadata()["current_revision"]
+
+    with pytest.raises(SystemExit) as error:
+        main(args)
+    assert error.value.code == 2
+    assert "path cannot be empty" in capsys.readouterr().err
+    assert project.metadata()["current_revision"] == current
+    assert not (tmp_path / "revisions" / current / "cancel.json").exists()
+
+
 @pytest.mark.parametrize("with_bom", ["manifest", "preset"])
 def test_revise_reads_utf8_bom_in_user_json(tmp_path, monkeypatch, with_bom):
     monkeypatch.setattr(video_project, "_tool_version", lambda name: "test")
