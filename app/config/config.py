@@ -28,6 +28,12 @@ _DELETE = object()
 _UTF8_BOM = "\ufeff"
 
 
+def _has_config_value(section, key, value):
+    # Python 中 False == 0、84 == 84.0，但 TOML 和 CLI 会区分这些类型。
+    current = section.get(key, _MISSING)
+    return current is not _MISSING and type(current) is type(value) and current == value
+
+
 class _SynchronizedConfig(dict):
     """保持 dict 使用方式不变，同时让运行期配置写操作服从同一把锁。"""
 
@@ -36,8 +42,7 @@ class _SynchronizedConfig(dict):
         # runtime_config_lock 时，如果值没有变化，这次写入没有任何副作用，也
         # 不应让刷新后的页面卡在表单中途。真正改变配置的写入仍进入下方锁，
         # 因而不能在正在生成的视频中途切换 Provider、密钥或其它全局设置。
-        current = super().get(key, _MISSING)
-        if current is not _MISSING and current == value:
+        if _has_config_value(self, key, value):
             return
         with _config_save_lock:
             super().__setitem__(key, value)
@@ -75,11 +80,7 @@ class _SynchronizedConfig(dict):
 
     def update(self, *args, **kwargs):
         changes = dict(*args, **kwargs)
-        if all(
-            (current := dict.get(self, key, _MISSING)) is not _MISSING
-            and current == value
-            for key, value in changes.items()
-        ):
+        if all(_has_config_value(self, key, value) for key, value in changes.items()):
             return
         with _config_save_lock:
             super().update(changes)
@@ -128,7 +129,7 @@ def update_config_values_nonblocking(config_section, changes):
     try:
         _apply_pending_config_updates_locked()
         return all(
-            config_section.get(key, _MISSING) == value
+            _has_config_value(config_section, key, value)
             for key, value in changes.items()
         )
     finally:
