@@ -412,10 +412,13 @@ _INITIALS_BEFORE_NAME = re.compile(
     r"(?:[^\W\d_]\.){2,3}[^\S\n])(?=[^\W\d_])",
     re.MULTILINE,
 )
-# The number of a list item at the start of a line, as in "1. Drink water", "2.多喝水" and
-# "3、早点睡". "3. 2. 1. Go" counts down, and "1.5 litres" is a decimal: neither is a list.
+# A number that can be a list number: at the start of a line, as in "1. Drink water", "2.多喝水"
+# and "3、早点睡", or after a punctuation mark, as in "三个习惯：1. 早起。2. 运动。" "1.5 litres" is
+# a decimal, and a number right before another one, as in "3. 2. 1. Go", counts down.
 _LIST_ITEM_NUMBER = re.compile(
-    r"^[^\S\n]*\d{1,2}(?:\.(?!\d)|、)(?=[^\S\n]*(?!\d{1,2}[.、]\D)\S)", re.MULTILINE
+    r"(?:^|(?P<mark_before>[?,.;:!…？，。；：！،؛؟।॥۔][\"'”’»)\]）】」』》]*))[^\S\n]*"
+    r"(?P<number>\d{1,2})(?:\.(?!\d)|、)(?=[^\S\n]*(?!\d{1,2}[.、]\D)\S)",
+    re.MULTILINE,
 )
 # A name that ends in a digit, as in "Web3.js" and "mp3.com". A plain number, as in "42.", can
 # end a sentence.
@@ -482,6 +485,29 @@ def _find_russian_dots(s):
         for index in range(*match.span())
         if s[index] == "."
     }
+
+
+def _find_list_number_marks(s):
+    """
+    Return the indexes of the marks after list numbers, as in "1. Drink water".
+
+    Inside a line a number counts only in a list that starts at 1, or at the start of a line, and
+    goes on by one, as in "Two tips: 1. Drink water. 2. Sleep early." Elsewhere it can end a
+    sentence, as in "The score is: 1. Well done."
+    """
+    marks = set()
+    previous_number = previous_mark = None
+    for match in _LIST_ITEM_NUMBER.finditer(s):
+        number, mark = int(match["number"]), match.end() - 1
+        if number - 1 == previous_number:
+            marks.update((previous_mark, mark))
+        elif not match["mark_before"]:
+            marks.add(mark)
+        elif number != 1:
+            # Another number inside an item does not end the list.
+            continue
+        previous_number, previous_mark = number, mark
+    return marks
 
 
 def _is_word_character(char):
@@ -557,7 +583,7 @@ def split_string_by_punctuations(s, *, split_thai_and_lao_sentences=True):
     # The quotations still open, so that a quote mark closes the quotation that a comma or a
     # stop split into several lines. A line break ends them.
     open_quotes = {}
-    list_number_marks = {match.end() - 1 for match in _LIST_ITEM_NUMBER.finditer(s)}
+    list_number_marks = _find_list_number_marks(s)
     indic_dots = _find_indic_dots(s)
     initial_dots = _find_initial_dots(s)
     portuguese_or_spanish_dots = _find_portuguese_or_spanish_dots(s)
