@@ -952,6 +952,14 @@ scrokroad_api_key = ""
 scrokroad_base_url = ""
 scrokroad_model_name = ""
 
+# Wafer, an OpenAI-compatible API for open-weight models (GLM, Kimi, DeepSeek, Qwen and more).
+# API key: https://app.wafer.ai
+# Model list: https://docs.wafer.ai/serverless#available-models
+# Docs: https://docs.wafer.ai/serverless
+wafer_api_key = ""
+wafer_base_url = ""
+wafer_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""

@@ -974,6 +974,16 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertTrue(scrokroad.requires_api_key)
         self.assertEqual(scrokroad.api_key_url, "https://scrokroad.com/dashboard/keys")
         self.assertEqual(scrokroad.model_docs_url, "https://scrokroad.com/models")
+        wafer = get_llm_provider("wafer")
+        self.assertEqual(wafer.default_model, "DeepSeek-V4.1-Flash")
+        self.assertEqual(wafer.default_base_url, "https://pass.wafer.ai/v1")
+        self.assertEqual(wafer.adapter, "openai_compatible")
+        self.assertTrue(wafer.requires_api_key)
+        self.assertEqual(wafer.api_key_url, "https://app.wafer.ai")
+        self.assertEqual(
+            wafer.model_docs_url,
+            "https://docs.wafer.ai/serverless#available-models",
+        )
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1085,6 +1095,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "voight",
                 "flatkey",
                 "scrokroad",
+                "wafer",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
@@ -1935,6 +1946,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nslug")
+
+    def test_wafer_requires_its_own_api_key(self):
+        """Wafer 缺少 Key 时直接报错，不得回退到 OpenAI 配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "wafer",
+                "wafer_api_key": "",
+                "wafer_base_url": "",
+                "wafer_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_wafer_uses_default_base_url_and_model_id(self):
+        """Wafer 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "wafer",
+                "wafer_api_key": "wafer-test-key",
+                "wafer_base_url": "",
+                "wafer_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nwafer")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="wafer-test-key",
+            base_url="https://pass.wafer.ai/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "DeepSeek-V4.1-Flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nwafer")
 
     def test_haryai_requires_its_own_api_key(self):
         """HaryAI 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
