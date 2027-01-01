@@ -141,3 +141,9 @@ package = true
 # MoviePy 2.2.1 caps Pillow below 12; patched Pillow is required for image decoding.
 # Keep this in sync with requirements-security.txt for container/legacy installs.
 override-dependencies = ["pillow>=13.0.0,<14"]
+# onnxruntime>=1.24 and cryptography>=49 publish no macOS x86_64 wheels;
+# pin the last Intel-compatible lines on Intel Macs only.
+constraint-dependencies = [
+    "onnxruntime<1.24; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+]
