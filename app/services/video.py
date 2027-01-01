@@ -2199,8 +2199,11 @@ def generate_video(
                 size=size,
             )
         else:
+            # The outline and the swashes of some fonts reach past the measured line,
+            # so a line as wide as max_width needs the side margins too. The canvas is
+            # transparent and centered: its width does not move the text.
             size = (
-                int(max_width),
+                video_width,
                 clip_h,
             )
             if shaped:

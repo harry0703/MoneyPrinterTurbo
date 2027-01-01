@@ -6,17 +6,20 @@ from unittest.mock import MagicMock, patch
 
 from moviepy import ColorClip
 import numpy as np
+from PIL import ImageFont
 
 from app.models.schema import SubtitleRequest, VideoParams
 from app.services import video
+from app.utils import utils
 
 
-def _caption_ink_height(text, **style):
-    """Height in pixels of the red letters that generate_video draws for one caption."""
-    params = VideoParams(
-        video_subject="caption", font_name="MicrosoftYaHeiBold.ttc", font_size=60,
-        stroke_width=0, text_fore_color="#FF0000", bgm_type="", **style,
-    )
+def _caption_ink(text, **style):
+    """Mask of the red pixels that generate_video draws for one caption."""
+    params = VideoParams(**{
+        "video_subject": "caption", "font_name": "MicrosoftYaHeiBold.ttc", "font_size": 60,
+        "stroke_width": 0, "stroke_color": "#FF0000", "text_fore_color": "#FF0000",
+        "bgm_type": "", **style,
+    })
     frames = []
     audio = MagicMock(duration=1)
     audio.__enter__.return_value = audio.with_effects.return_value = audio
@@ -41,7 +44,12 @@ def _caption_ink_height(text, **style):
                 str(Path(directory) / "final.mp4"), params,
             )
     red, green = frames[0][..., 0], frames[0][..., 1]
-    rows = np.where((red > 128) & (green < 60))[0]
+    return (red > 128) & (green < 60)
+
+
+def _caption_ink_height(text, **style):
+    """Height in pixels of the red letters that generate_video draws for one caption."""
+    rows = np.where(_caption_ink(text, **style))[0]
     return int(rows.max() - rows.min() + 1)
 
 
@@ -110,6 +118,27 @@ class TestSubtitleBackgroundSettings(unittest.TestCase):
                         ),
                         plain,
                     )
+
+    def test_full_caption_line_keeps_its_sides(self):
+        """The outline and the swashes at the ends of a full line are drawn whole."""
+        for text, font_name, stroke_width in (
+            ("W" * 15, "MicrosoftYaHeiBold.ttc", 10),
+            ("just beyond the far river", "Charm-Regular.ttf", 0),
+        ):
+            with self.subTest(text=text):
+                font_path = str(Path(utils.font_dir()) / font_name)
+                # Text widths depend on the layout engine that Pillow finds, so take
+                # the largest size that still fits one line (90% of 1080) here.
+                for font_size in range(120, 0, -1):
+                    font = ImageFont.truetype(font_path, font_size)
+                    left, _, right, _ = font.getbbox(text)
+                    if right - left <= 972:
+                        break
+                left, _, right, _ = font.getbbox(text, stroke_width=stroke_width)
+                columns = np.where(_caption_ink(
+                    text, font_name=font_name, font_size=font_size, stroke_width=stroke_width,
+                ))[1]
+                self.assertGreaterEqual(columns.max() - columns.min() + 1, right - left - 2)
 
     def test_visible_text_position_centers_actual_mask_bounds(self):
         """
