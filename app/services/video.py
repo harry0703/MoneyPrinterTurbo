@@ -1159,6 +1159,61 @@ def _open_video_clip_quietly(video_path: str, audio: bool = False) -> VideoFileC
     return clip
 
 
+_VIDEO_COPY_SUFFIX = "copy.mkv"
+
+
+def _copy_video_with_duration(video_path: str) -> str:
+    """
+    Copy the picture of a recording into a file that states its duration.
+
+    MoviePy cannot open a video that does not. Browsers that record a WebM file in
+    parts leave the duration out, and so does an MKV recorder that is interrupted.
+    The picture is not encoded again.
+    """
+    source_path = os.path.abspath(video_path)
+    source = os.stat(source_path)
+    source_identity = f"{source_path}|{source.st_size}|{source.st_mtime_ns}"
+    source_digest = hashlib.sha256(os.fsencode(source_identity)).hexdigest()
+    copied_path = os.path.join(
+        os.path.dirname(source_path), f"{source_digest}.{_VIDEO_COPY_SUFFIX}"
+    )
+    if os.path.isfile(copied_path):
+        return copied_path
+
+    descriptor, temp_path = tempfile.mkstemp(
+        prefix=".video-copy-", suffix=".mkv", dir=os.path.dirname(copied_path)
+    )
+    os.close(descriptor)
+    try:
+        subprocess.run(
+            [
+                utils.get_ffmpeg_binary(), "-nostdin", "-v", "error", "-y",
+                # Same limits as for uploads. They also keep images out.
+                "-protocol_whitelist", "file,pipe",
+                "-format_whitelist", "mov,avi,flv,matroska",
+                "-i", source_path, "-map", "0:V:0", "-c", "copy", temp_path,
+            ],
+            capture_output=True,
+            check=True,
+            timeout=_DEFAULT_FFMPEG_CONCAT_TIMEOUT_SECONDS,
+        )  # fmt: skip
+        os.replace(temp_path, copied_path)
+        temp_path = ""
+    finally:
+        if temp_path:
+            delete_files(temp_path)
+    return copied_path
+
+
+def _open_video_clip_with_fallback(video_path: str):
+    try:
+        return _open_video_clip_quietly(video_path), video_path
+    except OSError:
+        copied_path = _copy_video_with_duration(video_path)
+        logger.info(f"opening a copy of {video_path} that states its duration")
+        return _open_video_clip_quietly(copied_path), copied_path
+
+
 def close_clip(clip):
     if clip is None:
         return
@@ -2543,11 +2598,11 @@ _ZOOM_CACHE_TAG = "-smooth"
 
 
 def is_image_render_intermediate(filename: str) -> bool:
-    """Recognize the upright copies and clips written beside local source images."""
+    """Recognize the copies and clips written beside local source files."""
     digest, _, suffix = filename.partition(".")
     if not re.fullmatch(r"[0-9a-f]{64}", digest):
         return False
-    if suffix == "sanitized.png":
+    if suffix in ("sanitized.png", _VIDEO_COPY_SUFFIX):
         return True
 
     motion_and_size, _, duration = suffix.rpartition("-")
@@ -2799,7 +2854,9 @@ def preprocess_video(
                     material_source_path
                 )
             else:
-                clip = _open_video_clip_quietly(material_source_path)
+                clip, material_source_path = _open_video_clip_with_fallback(
+                    material_source_path
+                )
         except Exception:
             # 非标准扩展名或探测失败时再回退到图片模式，兼容历史上直接传本地图片路径的情况。
             try:
