@@ -794,6 +794,23 @@ def test_equivalent_silent_durations_reuse_rendered_stages(native):
     assert all(stage["reused"] for stage in result["stages"].values())
 
 
+@pytest.mark.parametrize("field", ["narration_volume", "bgm_volume"])
+def test_equivalent_volume_settings_reuse_rendered_stages(native, field):
+    project, request, _, root = native
+    request["settings"][field] = 1
+    first = project.create_revision(request, relative_to=root)
+    first_export = project.render()["export"]
+
+    request["settings"][field] = 1.0
+    second = project.create_revision(request, relative_to=root)
+    comparison = project.compare(first["revision_id"], second["revision_id"])
+    assert all(row["change"] == "unchanged" for row in comparison)
+    assert not _builds(project)
+    result = project.render()
+    assert result["export"]["path"] == first_export["path"]
+    assert all(stage["reused"] for stage in result["stages"].values())
+
+
 def test_different_silent_durations_do_not_collide(native):
     project, request, original, root = native
     request["scenes"][0] = {"id": "short", "footage": "red.mp4", "duration": 0.3}
