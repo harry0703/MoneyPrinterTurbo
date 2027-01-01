@@ -59,6 +59,10 @@ class MartLLMVideoError(RuntimeError):
         self.task_id = task_id
 
 
+class ResponseUnavailable(RuntimeError):
+    """A temporary error. A status check may be repeated after it, the paid POST never."""
+
+
 @dataclass(frozen=True)
 class VideoSettings:
     key: str = field(repr=False)
@@ -142,7 +146,8 @@ def request(key, path, payload=None, token=None):
             with response:
                 if not 200 <= response.status_code < 300:
                     code = _error_code(response)
-                    raise RuntimeError(
+                    temporary = response.status_code in {408, 429} or response.status_code >= 500
+                    raise (ResponseUnavailable if temporary else RuntimeError)(
                         f"MartLLM HTTP {response.status_code}{' ' + code if code else ''}. "
                         "Check settings, balance and Activity."
                     )
@@ -153,7 +158,7 @@ def request(key, path, payload=None, token=None):
             raise ValueError
         return data
     except (ValueError, requests.RequestException):
-        raise RuntimeError("MartLLM response unavailable. Check Activity before retrying.") from None
+        raise ResponseUnavailable("MartLLM response unavailable. Check Activity before retrying.") from None
 
 
 def amount(value):
@@ -208,6 +213,7 @@ def generate(prompt, ratio, model, *, key, limit, seconds, resolution, pause=Non
     if on_receipt:
         on_receipt(receipt)
     deadline = time.monotonic() + RUN_TIMEOUT
+    failures = 0
     while True:
         if job.get("id") != receipt:
             raise ValueError("MartLLM job id changed")
@@ -219,7 +225,14 @@ def generate(prompt, ratio, model, *, key, limit, seconds, resolution, pause=Non
         if status not in _ACTIVE_STATUSES or time.monotonic() >= deadline:
             raise RuntimeError(f"Check MartLLM Activity for {receipt} before retrying")
         pause(POLL_SECONDS)
-        job = request(key, "video/generations/" + receipt)
+        try:
+            job = request(key, "video/generations/" + receipt)
+            failures = 0
+        except ResponseUnavailable:
+            # The clip is still rendering, and paid for, while its status cannot be read.
+            failures += 1
+            if failures > 5:
+                raise
     results = job.get("results")
     if not isinstance(results, list) or not results:
         raise ValueError("MartLLM job finished without a video")
