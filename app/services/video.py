@@ -851,6 +851,30 @@ def concat_video_clips_with_ffmpeg(
         delete_files([concat_list_file, staged_output])
 
 
+def _restore_truecolor_png_alpha(image, source) -> None:
+    if image.format != "PNG" or image.mode != "RGB" or "transparency" not in image.info:
+        return
+    # Pillow exposes both 8- and 16-bit truecolor PNGs as 8-bit RGB. The
+    # original bit depth is in IHDR, byte 24. Keep the ordinary 8-bit path.
+    image.load()
+    source.seek(24)
+    if source.read(1) != b"\x10" or image.is_animated:
+        return
+
+    # The PNG decoder compares the color key before reducing the samples.
+    # Use the same open file for the mask and apply EXIF orientation to both.
+    try:
+        import av
+
+        source.seek(0)
+        with av.open(source, format="png_pipe") as png:
+            alpha = next(png.decode(video=0)).to_ndarray(format="rgba")[:, :, 3]
+    except (ImportError, OSError, ValueError, StopIteration) as exc:
+        logger.warning(f"could not recover 16-bit PNG transparency; keeping Pillow pixels: {type(exc).__name__}")
+        return
+    image.putalpha(Image.fromarray(alpha))
+
+
 def _sanitize_image_file(image_path: str) -> str:
     # 某些本地图片虽然能被 Pillow 打开，但会因为损坏的 EXIF/eXIf 元数据导致
     # ImageClip 在解析阶段直接抛异常。这里重新导出一份“干净图片”，把坏元数据剥离掉。
@@ -861,7 +885,8 @@ def _sanitize_image_file(image_path: str) -> str:
 
     temp_path = ""
     try:
-        with Image.open(image_path) as image:
+        with open(image_path, "rb") as source, Image.open(source) as image:
+            _restore_truecolor_png_alpha(image, source)
             with ImageOps.exif_transpose(image) as upright:
                 upright.load()
                 # Strip metadata after applying the camera's orientation.
