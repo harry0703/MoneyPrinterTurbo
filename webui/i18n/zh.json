@@ -476,6 +476,8 @@
     "llm_provider_tips.aiapi_network": "##### AI API (aiapi.network) 配置说明\n- **API Key**: 登录后在 [API Key 页面]({api_key_url}) 创建 API Key；调用 API 需要预付费额度\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；其它文本模型 ID 见 [模型列表]({model_docs_url})，例如 `glm-5.3-flash`、`qwen3.8-flash`、`gpt-6-luna`\n\nAI API (aiapi.network) 是兼容 OpenAI 接口的 API，提供多家实验室的模型，并可为每个 Key 设置可选的月度限额。接口说明见 [AI API 文档](https://docs.aiapi.network/quickstart)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "llm_provider_label.quicksilverpro": "QuickSilver Pro",
     "llm_provider_tips.quicksilverpro": "##### QuickSilver Pro 配置说明\n- **API Key**: 登录后在 [QuickSilver Pro 控制台]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 或通过 `GET /v1/models` 查看其它聊天模型 ID，例如 `glm-5.3-flash`、`qwen4-35b-a3b`、`kimi-k3.1-pro`\n\nQuickSilver Pro 是预付费、兼容 OpenAI 接口的 API，提供开源和商业模型。接口说明见 [QuickSilver Pro 文档](https://quicksilverpro.io/docs/quickstart/)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
+    "llm_provider_label.hips": "HIPS",
+    "llm_provider_tips.hips": "##### HIPS 配置说明\n- **API Key**: 登录后在 [API Key 页面]({api_key_url}) 创建 API Key\n- **Base Url**: 默认 `{default_base_url}`\n- **Model Name**: 默认 `{default_model}`；可在 [模型列表]({model_docs_url}) 或通过 `GET /v1/models` 查看其它聊天模型 ID，例如 `gpt-oss-120b`、`qwen3.8-27b`、`glm-5.3`\n\nHIPS 是基于分布式 GPU 网络的推理市场，提供兼容 OpenAI 接口的 API。接口说明见 [HIPS 文档](https://hips.com/docs)。\n\n测试连接、生成视频文案和生成素材搜索词都可能产生 API 费用。",
     "API Key": "API Key",
     "Base Url": "Base URL",
     "Account ID": "Account ID",
