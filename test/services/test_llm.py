@@ -1011,6 +1011,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             quicksilverpro.model_docs_url, "https://quicksilverpro.io/models/"
         )
+        saetta_ai = get_llm_provider("saetta_ai")
+        self.assertEqual(saetta_ai.default_model, "saetta-ai")
+        self.assertEqual(saetta_ai.default_base_url, "https://saettaai.com/api/v1")
+        self.assertEqual(saetta_ai.adapter, "openai_compatible")
+        self.assertTrue(saetta_ai.requires_api_key)
+        self.assertEqual(saetta_ai.api_key_url, "https://saettaai.com/account?tab=keys")
+        self.assertEqual(saetta_ai.model_docs_url, "https://saettaai.com/ai-docs.html")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1126,6 +1133,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "wafer",
                 "aiapi_network",
                 "quicksilverpro",
+                "saetta_ai",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
@@ -2301,6 +2309,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nquicksilverpro")
+
+    def test_saetta_ai_requires_its_own_api_key(self):
+        """Saetta AI 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
+        config.app.update(
+            {
+                "llm_provider": "saetta_ai",
+                "saetta_ai_api_key": "",
+                "saetta_ai_base_url": "",
+                "saetta_ai_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_saetta_ai_uses_default_base_url_and_model_id(self):
+        """Saetta AI 使用默认地址与默认模型 ID，原样发送 OpenAI Chat Completions 请求。"""
+        config.app.update(
+            {
+                "llm_provider": "saetta_ai",
+                "saetta_ai_api_key": "saetta-ai-test-key",
+                "saetta_ai_base_url": "",
+                "saetta_ai_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nsaetta_ai")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="saetta-ai-test-key",
+            base_url="https://saettaai.com/api/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "saetta-ai",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nsaetta_ai")
 
     def test_builditomi_requires_its_own_api_key(self):
         """BuildItOmi 缺少 Key 时直接报错，不得改用 OpenAI 的配置或环境变量中的 Key。"""
