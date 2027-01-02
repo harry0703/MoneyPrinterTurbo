@@ -338,12 +338,14 @@ _ABBREVIATION_SPACE = re.compile(r"[ \t\u00a0\u202f]+")
 # The second row has ranks and offices, as in "Gen. Patton" and "Sen. Warren".
 # The third row is Portuguese and Spanish, as in "a Dra. Ana", "la Srta. López" and "Sto. Antônio".
 # The fourth row is Italian, as in "il Sig. Rossi", "il Dott. Bianchi" and "l'Avv. Greco".
+# The fifth row is Indonesian, as in "Ir. Soekarno", "Bpk. Ahmad", "Hj. Siti" and "Jl. Sudirman".
 # The last row is Russian, as in "проф. Иванов" and "акад. Павлов".
 _TITLE_BEFORE_NAME = re.compile(
     r"(?<!\w)(?:Mr|Mrs|Ms|Dr|Prof|Mt"
     r"|Gen|Lt|Col|Maj|Capt|Sgt|Adm|Sen|Gov|Rep|Rev"
     r"|Srs|Sres|Sra|Sras|Srta|Srtas|Dra|Dras|Profa|Profas|Sta|Sto|Dña"
     r"|Doç|Uzm|Sn|Sig|Sigg|Dott|Avv|Ing"
+    r"|Ir|Drs|Bpk|Tn|Ny|Hj|Sdr|Jl|Jln"
     r"|[Пп]роф|[Аа]кад)$"
 )
 # Russian "г." and "ул." before the name of a city or a street, as in "в г. Казань" and "На ул.
@@ -394,7 +396,7 @@ _ABBREVIATION_SUFFIX = re.compile(r"[-‐‑–'’](?=\w)")
 # digit. Only "p.", "pp." and "approx." can start with a lowercase Latin letter,
 # so "He said no. 5 people had already left." still splits after "no".
 _ABBREVIATION_BEFORE_NUMBER = re.compile(
-    r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Rs|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
+    r"(?<!\w)(?:Nos?|Fig|Vol|Ch|Rs|Rp|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept|Sep|Oct|Nov|Dec|pp?|[Aa]pprox)$"
     r"|(?<!\w)(?:[Сс]тр|[Тт]абл)$"
     # Exclude Devanagari marks that \w misses, like the vowel sign before रु in बेंगलुरु.
     # नं, क्र and पृ are "No.", "Sr. No." and "p.", as in "नं. 1", "क्र. 5" and "पृ. 12".
