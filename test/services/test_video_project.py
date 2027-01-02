@@ -100,6 +100,20 @@ def native(tmp_path):
     return project, request, revision, tmp_path
 
 
+def test_failed_revision_discards_new_assets(native):
+    project, request, original, root = native
+    assets = project.directory / "assets"
+    before = set(assets.iterdir())
+    request["scenes"][0]["footage"] = "green.mp4"
+    request["scenes"][1]["footage"] = "missing.mp4"
+
+    with pytest.raises(ProjectError, match="missing local asset: missing.mp4"):
+        project.create_revision(request, relative_to=root)
+
+    assert project.revision() == original
+    assert set(assets.iterdir()) == before
+
+
 def test_source_open_failure_closes_staged_asset(tmp_path, monkeypatch):
     project = VideoProject(tmp_path / "project")
     source = tmp_path / "clip.mp4"
@@ -115,7 +129,7 @@ def test_source_open_failure_closes_staged_asset(tmp_path, monkeypatch):
     monkeypatch.setattr(Path, "open", fail_open)
     try:
         with pytest.raises(PermissionError, match="source unavailable"):
-            project._asset(source.name, tmp_path)
+            project._asset(source.name, tmp_path, assets)
         with pytest.raises(OSError):
             os.fstat(fd)
         assert not Path(name).exists()

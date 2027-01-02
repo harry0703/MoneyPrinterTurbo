@@ -288,32 +288,33 @@ class VideoProject:
             revision = self.metadata()["current_revision"]
         return self._read(self._revision_path(revision) / "spec.json")
 
-    def _asset(self, value: str, relative_to: Path) -> dict:
+    def _asset(self, value: str, relative_to: Path, staging: Path) -> dict:
         path = Path(value)
         if not path.is_absolute():
             path = relative_to / path
         if not path.is_file():
             raise ProjectError(f"missing local asset: {value}")
-        folder = self.directory / "assets"
-        folder.mkdir(exist_ok=True)
-        fd, name = tempfile.mkstemp(prefix=".asset-", dir=folder)
+        fd, name = tempfile.mkstemp(prefix=".asset-", dir=staging)
         try:
             with os.fdopen(fd, "wb") as target, path.open("rb") as source:
                 shutil.copyfileobj(source, target)
                 target.flush()
                 os.fsync(target.fileno())
             digest = _digest(Path(name))
-            destination = folder / digest
-            os.replace(name, destination)
+            os.replace(name, staging / digest)
             return {
                 "sha256": digest,
-                "path": str(destination.relative_to(self.directory)),
+                "path": str(Path("assets") / digest),
             }
         finally:
             Path(name).unlink(missing_ok=True)
 
     def create_revision(self, request: dict, *, relative_to: str | Path = ".") -> dict:
         """Snapshot caller-supplied prepared media; unknown/credential fields fail."""
+        with tempfile.TemporaryDirectory(prefix=".revise-", dir=self.directory) as folder:
+            return self._create_revision(request, Path(relative_to), Path(folder))
+
+    def _create_revision(self, request: dict, relative_to: Path, staging: Path) -> dict:
         if not isinstance(request, dict) or set(request) - {
             "project_id",
             "scenes",
@@ -362,8 +363,8 @@ class VideoProject:
                     "narration": narration,
                     # Equivalent JSON numbers must share a cache key.
                     "duration": float(duration),
-                    "footage": self._asset(raw["footage"], Path(relative_to)),
-                    "audio": self._asset(raw["audio"], Path(relative_to))
+                    "footage": self._asset(raw["footage"], relative_to, staging),
+                    "audio": self._asset(raw["audio"], relative_to, staging)
                     if raw.get("audio")
                     else None,
                 }
@@ -371,7 +372,7 @@ class VideoProject:
         if len({s["id"] for s in scenes}) != len(scenes):
             raise ProjectError("scene IDs must be unique and retained across revisions")
         bgm = (
-            self._asset(request["bgm"], Path(relative_to))
+            self._asset(request["bgm"], relative_to, staging)
             if request.get("bgm")
             else None
         )
@@ -401,6 +402,10 @@ class VideoProject:
             )
             if metadata["project_id"] != project_id:
                 raise ProjectError("directory already belongs to another project")
+            assets = self.directory / "assets"
+            assets.mkdir(exist_ok=True)
+            for staged in staging.iterdir():
+                os.replace(staged, assets / staged.name)
             spec["parent_revision"] = metadata.get("current_revision")
             _atomic_json(self._revision_path(revision_id) / "spec.json", spec)
             _atomic_json(
