@@ -1097,6 +1097,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "teamorouter",
                 "trustedrouter",
                 "llmtr",
+                "infron",
                 "worldrouter",
                 "impact_relay",
                 "brocoding",

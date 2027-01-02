@@ -757,6 +757,14 @@ llmtr_api_key = ""
 llmtr_base_url = ""
 llmtr_model_name = ""
 
+# Infron, OpenAI-compatible chat completions.
+# API key: https://infron.ai/dashboard/apiKeys
+# Keep the provider prefix in model IDs, e.g. openai/gpt-4o-mini.
+# Leave the base URL and model blank to use https://llm.onerouter.pro/v1 and openai/gpt-4o-mini.
+infron_api_key = ""
+infron_base_url = ""
+infron_model_name = ""
+
 # WorldRouter, a prepaid OpenAI-compatible API gateway (one key for GPT, Claude, Gemini, DeepSeek, GLM and more).
 # API key: https://www.worldrouter.ai/dashboard/api-keys
 # Model list: https://www.worldrouter.ai/models
