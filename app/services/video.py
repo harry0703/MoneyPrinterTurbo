@@ -2355,8 +2355,9 @@ def generate_video(
             )
         duration = subtitle_item[0][1] - subtitle_item[0][0]
         _clip = _clip.with_start(subtitle_item[0][0])
+        # Keep the SRT end itself: start + (end - start) can round past an
+        # exact frame boundary and leave this caption over the next one.
         _clip = _clip.with_end(subtitle_item[0][1])
-        _clip = _clip.with_duration(duration)
 
         # 弹跳动画只在用户显式选择时启用；默认 none 完全沿用原字幕渲染路径。
         anim_type = getattr(params, "subtitle_animation", "none")
