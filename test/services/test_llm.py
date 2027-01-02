@@ -1011,6 +1011,13 @@ class TestLiteLLMProvider(unittest.TestCase):
         self.assertEqual(
             quicksilverpro.model_docs_url, "https://quicksilverpro.io/models/"
         )
+        hips = get_llm_provider("hips")
+        self.assertEqual(hips.default_model, "deepseek-v4.1-flash")
+        self.assertEqual(hips.default_base_url, "https://ai.hips.com/v1")
+        self.assertEqual(hips.adapter, "openai_compatible")
+        self.assertTrue(hips.requires_api_key)
+        self.assertEqual(hips.api_key_url, "https://console.hips.com/keys")
+        self.assertEqual(hips.model_docs_url, "https://hips.com/inference/models")
         pollinations = get_llm_provider("pollinations")
         self.assertEqual(pollinations.default_model, "openai-fast")
         self.assertEqual(
@@ -1126,6 +1133,7 @@ class TestLiteLLMProvider(unittest.TestCase):
                 "wafer",
                 "aiapi_network",
                 "quicksilverpro",
+                "hips",
                 "ollama",
                 "rapid_mlx",
                 "dory2_metal",
@@ -2366,6 +2374,71 @@ class TestLiteLLMProvider(unittest.TestCase):
             },
         )
         self.assertEqual(result, "hello\nbuilditomi")
+
+    def test_hips_requires_its_own_api_key(self):
+        """A missing HIPS key is an error; the OpenAI key is never used instead."""
+        config.app.update(
+            {
+                "llm_provider": "hips",
+                "hips_api_key": "",
+                "hips_base_url": "",
+                "hips_model_name": "",
+                "openai_api_key": "openai-config-key",
+            }
+        )
+
+        with (
+            patch.dict(os.environ, {"OPENAI_API_KEY": "openai-env-key"}),
+            patch.object(openai_adapter, "OpenAI") as openai_client,
+        ):
+            result = llm._generate_response("test")
+
+        openai_client.assert_not_called()
+        self.assertIn("api_key is not set", result)
+
+    def test_hips_uses_default_base_url_and_model_id(self):
+        """HIPS sends a plain Chat Completions request to its default address."""
+        config.app.update(
+            {
+                "llm_provider": "hips",
+                "hips_api_key": "hips-test-key",
+                "hips_base_url": "",
+                "hips_model_name": "",
+            }
+        )
+
+        class FakeCompletions:
+            def create(self, **kwargs):
+                self.kwargs = kwargs
+                message = types.SimpleNamespace(content="hello\nhips")
+                choice = types.SimpleNamespace(message=message)
+                return types.SimpleNamespace(choices=[choice])
+
+        fake_completions = FakeCompletions()
+        fake_client = types.SimpleNamespace(
+            chat=types.SimpleNamespace(completions=fake_completions)
+        )
+
+        with (
+            patch.object(
+                openai_adapter, "OpenAI", return_value=fake_client
+            ) as openai_client,
+            patch.object(openai_adapter, "ChatCompletion", types.SimpleNamespace),
+        ):
+            result = llm._generate_response("Say hello")
+
+        openai_client.assert_called_once_with(
+            api_key="hips-test-key",
+            base_url="https://ai.hips.com/v1",
+        )
+        self.assertEqual(
+            fake_completions.kwargs,
+            {
+                "model": "deepseek-v4.1-flash",
+                "messages": [{"role": "user", "content": "Say hello"}],
+            },
+        )
+        self.assertEqual(result, "hello\nhips")
 
     def test_rapid_mlx_uses_local_default_without_api_key(self):
         """Rapid-MLX 默认连接本机服务，无需 Key，也不得改用 OpenAI 的配置或环境变量中的 Key。"""

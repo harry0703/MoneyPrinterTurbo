@@ -237,6 +237,7 @@ ENGLISH_FALLBACK_KEYS = frozenset(
         "llm_provider_label.wafer",
         "llm_provider_label.aiapi_network",
         "llm_provider_label.quicksilverpro",
+        "llm_provider_label.hips",
         "llm_provider_label.shengsuanyun",
         "llm_provider_label.infistar",
         "llm_provider_label.apinebula",

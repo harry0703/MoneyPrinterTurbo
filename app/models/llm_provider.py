@@ -80,6 +80,7 @@ from app.providers.llm.definitions import (
     wafer,
     aiapi_network,
     quicksilverpro,
+    hips,
     ollama,
     rapid_mlx,
     dory2_metal,
@@ -188,6 +189,7 @@ _PROVIDER_ENTRIES = (
     (wafer.PROVIDER, "gateway"),
     (aiapi_network.PROVIDER, "gateway"),
     (quicksilverpro.PROVIDER, "gateway"),
+    (hips.PROVIDER, "gateway"),
     # 本地部署与通用网关
     (ollama.PROVIDER, "local"),
     (rapid_mlx.PROVIDER, "local"),

@@ -984,6 +984,14 @@ quicksilverpro_api_key = ""
 quicksilverpro_base_url = ""
 quicksilverpro_model_name = ""
 
+# HIPS, an OpenAI-compatible inference marketplace on a distributed GPU network.
+# API key: https://console.hips.com/keys
+# Model list and prices: https://hips.com/inference/models
+# Docs: https://hips.com/docs
+hips_api_key = ""
+hips_base_url = ""
+hips_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
