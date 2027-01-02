@@ -984,6 +984,14 @@ quicksilverpro_api_key = ""
 quicksilverpro_base_url = ""
 quicksilverpro_model_name = ""
 
+# SpicyGate, a prepaid, OpenAI-compatible API gateway for open-weight models.
+# API key: https://spicygate.cc/console
+# Model list: https://spicygate.cc/models
+# Docs: https://spicygate.cc/docs
+spicygate_api_key = ""
+spicygate_base_url = ""
+spicygate_model_name = ""
+
 # OpenAI or another OpenAI Chat Completions-compatible provider.
 # API key: https://platform.openai.com/api-keys
 openai_api_key = ""
