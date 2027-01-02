@@ -126,8 +126,12 @@ def test_generate_bgm_submits_polls_downloads_and_fits_the_track(tmp_path, fit):
     )
     assert get.call_args_list[2].kwargs["headers"]["Authorization"] == f"Bearer {TOKEN}"
     # The track is looped or trimmed to the video length.
-    command = fit.calls[0]
-    assert command[command.index("-stream_loop") + 1] == "-1"
+    command, loop = fit.calls
+    assert "-stream_loop" not in command
+    assert loop[loop.index("-stream_loop") + 1] == "-1"
+    assert loop[loop.index("-i") + 1] == command[-1]
+    assert loop[loop.index("-format_whitelist") + 1] == "wav"
+    assert loop[loop.index("-t") + 1] == "42.500"
     assert command[command.index("-t") + 1] == "42.500"
     # FFmpeg reads only local audio containers, never a playlist's targets.
     input_index = command.index("-i")
@@ -750,7 +754,7 @@ def test_each_service_submits_polls_downloads_and_fits_the_first_track(
     for call in get.call_args_list:
         sent = "Authorization" in call.kwargs["headers"]
         assert sent == call.args[0].startswith(API + "/"), call.args[0]
-    assert len(fit.calls) == 1
+    assert len(fit.calls) == 2
     assert len(fit.validate.call_args_list) == 2
 
 

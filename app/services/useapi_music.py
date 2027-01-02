@@ -19,6 +19,7 @@ import math
 import os
 import subprocess
 import tempfile
+import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -723,31 +724,7 @@ def _generate_track(
     return job_id
 
 
-def _fit_to_duration(source_path: str, output_path: str, duration: float) -> None:
-    """Loop or trim the track to ``duration`` seconds and encode it as MP3."""
-    command = [
-        utils.get_ffmpeg_binary(),
-        "-nostdin",
-        "-v",
-        "error",
-        "-y",
-        "-protocol_whitelist",
-        useapi_audio.AUDIO_PROTOCOL_WHITELIST,
-        "-format_whitelist",
-        useapi_audio.AUDIO_FORMAT_WHITELIST,
-        "-stream_loop",
-        "-1",
-        "-i",
-        source_path,
-        "-t",
-        f"{duration:.3f}",
-        "-vn",
-        "-codec:a",
-        "libmp3lame",
-        "-q:a",
-        "2",
-        output_path,
-    ]
+def _run_fit_ffmpeg(command: list[str], deadline: float) -> None:
     try:
         result = subprocess.run(
             command,
@@ -755,7 +732,7 @@ def _fit_to_duration(source_path: str, output_path: str, duration: float) -> Non
             text=True,
             encoding="utf-8",
             errors="replace",
-            timeout=FIT_TIMEOUT_SECONDS,
+            timeout=max(0, deadline - time.monotonic()),
             check=False,
         )
     except subprocess.TimeoutExpired as exc:
@@ -765,6 +742,34 @@ def _fit_to_duration(source_path: str, output_path: str, duration: float) -> Non
     if result.returncode != 0:
         detail = (result.stderr or "").strip().replace("\n", " ")[-500:]
         raise UseAPIMusicError(f"failed to fit the music track to the video: {detail}")
+
+
+def _fit_to_duration(source_path: str, output_path: str, duration: float) -> None:
+    """Loop or trim the track to ``duration`` seconds and encode it as MP3."""
+    ffmpeg = [utils.get_ffmpeg_binary(), "-nostdin", "-v", "error", "-y"]
+    limit = ["-t", f"{duration:.3f}"]
+    deadline = time.monotonic() + FIT_TIMEOUT_SECONDS
+
+    # Reopening MP3/AAC packets to loop them replays encoder delay and padding.
+    # Spool decoded samples once instead of caching the entire track in RAM.
+    # Limit even a long source to the requested length and MP3's rates/layouts.
+    with tempfile.TemporaryDirectory(
+        prefix=".useapi-music-pcm-", dir=os.path.dirname(output_path) or "."
+    ) as tmp:
+        pcm = os.path.join(tmp, "track.wav")
+        _run_fit_ffmpeg([
+            *ffmpeg, "-protocol_whitelist", useapi_audio.AUDIO_PROTOCOL_WHITELIST,
+            "-format_whitelist", useapi_audio.AUDIO_FORMAT_WHITELIST, "-i", source_path,
+            *limit, "-vn", "-af",
+            "aformat=sample_rates=48000|44100|32000|24000|22050|16000|12000|11025|8000:"
+            "channel_layouts=stereo|mono",
+            "-codec:a", "pcm_f32le", pcm,
+        ], deadline)
+        _run_fit_ffmpeg([
+            *ffmpeg, "-protocol_whitelist", "file", "-format_whitelist", "wav",
+            "-stream_loop", "-1", "-i", pcm, *limit, "-vn", "-codec:a", "libmp3lame",
+            "-q:a", "2", output_path,
+        ], deadline)
 
 
 def _validate_track(file_path: str, message: str, job_id: str) -> None:
