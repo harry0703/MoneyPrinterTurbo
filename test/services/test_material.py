@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlsplit
 
 import requests
 from loguru import logger
@@ -1295,6 +1296,70 @@ class TestMaterialTlsVerification(unittest.TestCase):
             [source["local_file"] for source in recorded_sources],
             ["a1.mp4", "b1.mp4", "a2.mp4"],
         )
+
+    def test_coverr_video_is_used_once_with_several_api_keys(self):
+        """Coverr signs its links with the API key, so each key gets other URLs."""
+        video_ids = {
+            "coffee cup": ["cup", "beans", "barista"],
+            "morning coffee": ["cup", "beans", "sunrise"],
+        }
+
+        def fake_get(url, headers=None, **_kwargs):
+            term = parse_qs(urlsplit(url).query)["query"][0]
+            api_key = headers["Authorization"].removeprefix("Bearer ")
+            hits = [
+                {
+                    "id": video_id,
+                    "duration": 5,
+                    "max_width": 1080,
+                    "max_height": 1920,
+                    "urls": {
+                        "mp4_download": f"https://coverr.example/{video_id}?token={api_key}"
+                    },
+                }
+                for video_id in video_ids[term]
+            ]
+            return SimpleNamespace(json=lambda: {"hits": hits})
+
+        def fake_save_video(video_url, save_dir=""):
+            return f"/tmp/{material.utils.md5(video_url)}.mp4"
+
+        for match_script_order in (False, True):
+            with (
+                self.subTest(match_script_order=match_script_order),
+                patch.dict(
+                    config.app,
+                    {"material_directory": "", "coverr_api_keys": ["key-1", "key-2"]},
+                ),
+                patch.object(coverr.requests, "get", side_effect=fake_get),
+                patch.object(material, "save_video", side_effect=fake_save_video),
+                patch.object(
+                    material.material_cache,
+                    "load_material_search_cache",
+                    return_value=None,
+                ),
+                patch.object(material.material_cache, "save_material_search_cache"),
+                patch.object(
+                    material.task_artifacts, "patch_script_data", return_value=True
+                ) as patch_script,
+            ):
+                result = material.download_videos(
+                    task_id="coverr-keys",
+                    search_terms=list(video_ids),
+                    source="coverr",
+                    audio_duration=60,
+                    max_clip_duration=5,
+                    match_script_order=match_script_order,
+                )
+
+                self.assertEqual(len(result), 4)
+                self.assertCountEqual(
+                    [
+                        source["asset_id"]
+                        for source in patch_script.call_args.kwargs["material_sources"]
+                    ],
+                    ["cup", "beans", "barista", "sunrise"],
+                )
 
     def test_script_order_keeps_the_slot_of_a_repeated_term(self):
         """
