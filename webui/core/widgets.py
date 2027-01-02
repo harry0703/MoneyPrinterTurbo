@@ -14,6 +14,19 @@ def localized_widget_key(name, *parts):
     return "_".join(suffix_parts)
 
 
+def upload_widget_key(name):
+    # Clearing a file_uploader's session state does not empty it: the browser
+    # keeps the files and sends them again on the next rerun. Only a new key does.
+    restores = st.session_state.get("upload_widget_restores", 0)
+    return f"{name}_{restores}" if restores else name
+
+
+def reset_upload_widgets():
+    st.session_state["upload_widget_restores"] = (
+        st.session_state.get("upload_widget_restores", 0) + 1
+    )
+
+
 def stable_selectbox(label, options, default_value, key, format_func=None, **kwargs):
     # Streamlit 1.59 对 selectbox 的状态复用更敏感：如果控件没有固定 key，
     # 或者真实选项只是一组临时下标，页面 rerun 后容易被重新计算的 index 覆盖，

@@ -574,9 +574,9 @@ def test_local_upload_generates_downloadable_video(webui, tmp_path):
     ffprobe = shutil.which("ffprobe")
     if not ffmpeg or not ffprobe:
         pytest.skip("local upload journey requires FFmpeg and ffprobe")
-    clip = tmp_path / "fixture-clip.mp4"
-    narration = tmp_path / "fixture-narration.wav"
-    music = tmp_path / "fixture-music.wav"
+    clip = tmp_path / "clip.mp4"
+    narration = tmp_path / "voice.wav"
+    music = tmp_path / "music.wav"
     subprocess.run([
         ffmpeg, "-nostdin", "-v", "error", "-f", "lavfi", "-i",
         "color=c=blue:s=640x480:r=24:d=2", "-an", "-c:v", "libx264",
@@ -629,10 +629,12 @@ def test_local_upload_generates_downloadable_video(webui, tmp_path):
         page.get_by_role("radio", name="Upload", exact=True).click()
         upload_after_rerun("custom_audio_file_uploader", narration)
         expect(page.get_by_text("Custom audio will be used directly.", exact=False)).to_be_visible()
+        expect(page.get_by_text(narration.name, exact=True)).to_be_visible()
         music_source = page.get_by_role("combobox", name="Background Music Source", exact=True)
         expect(music_source).to_have_value("Custom Background Music")
         upload_after_rerun("custom_bgm_uploader", music)
         expect(page.get_by_text(f"Background music ready: {music.name}", exact=True)).to_be_visible(timeout=20000)
+        expect(page.get_by_text(music.name, exact=True)).to_be_visible()
         page.get_by_role("checkbox", name="Enable Subtitles").press("Space")
         expect(page.get_by_role("checkbox", name="Enable Subtitles")).not_to_be_checked()
         script = page.get_by_role("textbox", name="Video Script (Optional)", exact=True)
@@ -671,6 +673,21 @@ def test_local_upload_generates_downloadable_video(webui, tmp_path):
         expect(page.get_by_role("textbox", name="Video Script (Optional)", exact=True)).to_have_value(
             "This is a local rendering test."
         )
+        # The files still on the page may belong to a newer task. The browser
+        # sends them again on the next rerun unless the uploaders are replaced.
+        settled = expect(page.get_by_test_id("stApp"))
+        settled.to_have_attribute("data-test-script-state", "notRunning")
+        subject = page.get_by_role("textbox", name="Video Subject", exact=True)
+        subject.fill("Another subject")
+        subject.press("Tab")
+        expect(page.get_by_text(
+            "The historical task configuration has been loaded.", exact=False,
+        )).to_have_count(0)
+        settled.to_have_attribute("data-test-script-state", "notRunning")
+        for uploaded_file in (clip, narration, music):
+            expect(page.get_by_text(uploaded_file.name, exact=True)).to_have_count(0)
+        for name in ("Local materials", "Custom audio"):
+            expect(page.get_by_text(f"{name} cannot be restored automatically.", exact=False)).to_be_visible()
         browser.close()
 
     probe = subprocess.run([

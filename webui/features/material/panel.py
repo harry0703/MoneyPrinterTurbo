@@ -10,7 +10,7 @@ from app.services import material_upload as material_upload_service
 from app.utils import utils
 from webui.components.grouped_select import grouped_selectbox
 from webui.core.settings import _delete_runtime_config, _saved_ui_choice, _saved_ui_number, _set_runtime_config
-from webui.core.widgets import localized_widget_key, stable_selectbox
+from webui.core.widgets import localized_widget_key, stable_selectbox, upload_widget_key
 from webui.features.generation.loomloom_video import load_loomloom_video_capability, render_loomloom_video_settings
 from webui.features.loomloom import effective_loomloom_api_token
 from webui.features.material.video_providers import (
@@ -78,7 +78,7 @@ def render_local_material_upload(*, tr):
         type=local_file_types
         + [file_type.upper() for file_type in local_file_types],
         accept_multiple_files=True,
-        key="local_video_materials_uploader",
+        key=upload_widget_key("local_video_materials_uploader"),
     )
 
 
