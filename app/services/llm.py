@@ -746,8 +746,16 @@ def _social_language_instruction(language: str | None) -> str:
     return f'Write "title" and "caption" in this language: {language}.'
 
 
+def _social_text(value: object) -> str:
+    # Keep numeric titles and tags (e.g. 2027), but never publish JSON
+    # containers, nulls or booleans as Python text.
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        return ""
+    return str(value)
+
+
 def _clamp_text(text, max_length: int) -> str:
-    value = ("" if text is None else str(text)).strip()
+    value = _social_text(text).strip()
     # The text is published as it is, so it must not end inside a word.
     return utils.cut_at_word(value, max_length) if max_length else value
 
@@ -766,7 +774,7 @@ def _normalize_hashtags(raw, count: int) -> List[str]:
     elif isinstance(raw, (list, tuple)):
         # 数组里的每一项视为一个完整标签，因此 "du lich" 会变成
         # "#dulich"，而不是拆成两个标签。
-        candidates = [str(entry) for entry in raw]
+        candidates = [_social_text(entry) for entry in raw]
     else:
         candidates = []
 
