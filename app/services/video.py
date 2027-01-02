@@ -149,7 +149,8 @@ def _get_subtitle_spring_scale(time_seconds: float, duration_seconds: float) -> 
 
 def _scale_subtitle_frame_on_canvas(frame: np.ndarray, scale: float) -> np.ndarray:
     """
-    在保持画布尺寸不变的前提下，围绕中心缩放字幕画面或透明蒙版。
+    Resize the subtitle frame or mask about its center. Grow the canvas
+    when the spring overshoots instead of cropping the expanded glyphs or box.
 
     MoviePy 将字幕颜色帧和透明蒙版分开保存。弹跳动画必须对二者使用完全
     相同的缩放与裁剪，否则动画首帧会把透明区域当成黑色文字轮廓合成到视频
@@ -173,6 +174,8 @@ def _scale_subtitle_frame_on_canvas(frame: np.ndarray, scale: float) -> np.ndarr
             (scaled_width, scaled_height),
             Image.Resampling.BILINEAR,
         )
+        if scale > 1:
+            return (np.asarray(resized_mask) / 255.0).astype(frame.dtype, copy=False)
         mask_canvas = Image.new("L", (width, height), 0)
         mask_canvas.paste(resized_mask, offset)
         return (np.asarray(mask_canvas) / 255.0).astype(frame.dtype, copy=False)
@@ -184,6 +187,8 @@ def _scale_subtitle_frame_on_canvas(frame: np.ndarray, scale: float) -> np.ndarr
         (scaled_width, scaled_height),
         Image.Resampling.BILINEAR,
     )
+    if scale > 1:
+        return np.asarray(resized_color).astype(frame.dtype, copy=False)
     background = (0, 0, 0, 0) if frame.shape[2] == 4 else (0, 0, 0)
     color_canvas = Image.new(color_image.mode, (width, height), background)
     color_canvas.paste(resized_color, offset)
@@ -208,7 +213,21 @@ def _apply_subtitle_spring_animation(clip, subtitle_duration: float):
 
     # apply_to=["mask"] 是修复的关键：MoviePy 默认只处理颜色帧，旧实现因此
     # 在每条字幕出现时短暂保留原尺寸蒙版，并显示黑色文字轮廓。
-    return clip.transform(transform_frame, apply_to=["mask"])
+    animated = clip.transform(transform_frame, apply_to=["mask"])
+
+    def position(time_seconds):
+        x, y = clip.pos(time_seconds)
+        scale = max(1.0, _get_subtitle_spring_scale(time_seconds, animation_duration))
+        # "center" coordinates are centered by the compositor using the actual
+        # frame size. Numeric positions must account for the extra canvas so
+        # that the spring expands in both directions around the same center.
+        if not isinstance(x, str):
+            x -= (round(clip.w * scale) - clip.w) // 2
+        if not isinstance(y, str):
+            y -= (round(clip.h * scale) - clip.h) // 2
+        return x, y
+
+    return animated.with_position(position)
 
 
 def _get_required_video_duration(audio_duration: float) -> float:
@@ -2358,11 +2377,6 @@ def generate_video(
         _clip = _clip.with_end(subtitle_item[0][1])
         _clip = _clip.with_duration(duration)
 
-        # 弹跳动画只在用户显式选择时启用；默认 none 完全沿用原字幕渲染路径。
-        anim_type = getattr(params, "subtitle_animation", "none")
-        if anim_type in ("pop_spring", "spring", "pop"):
-            _clip = _apply_subtitle_spring_animation(_clip, duration)
-
         if params.subtitle_position == "bottom":
             _clip = _clip.with_position(("center", video_height * 0.95 - _clip.h))
         elif params.subtitle_position == "top":
@@ -2383,6 +2397,12 @@ def generate_video(
             _clip = _clip.with_position(("center", custom_y))
         else:  # center
             _clip = _clip.with_position(("center", "center"))
+
+        # Set the settled position before applying the optional spring, which
+        # preserves its center even when the canvas grows during overshoot.
+        anim_type = getattr(params, "subtitle_animation", "none")
+        if anim_type in ("pop_spring", "spring", "pop"):
+            _clip = _apply_subtitle_spring_animation(_clip, duration)
         return _clip
 
     # MoviePy 的 CompositeAudioClip.close() 不会关闭子 AudioFileClip。这里用
