@@ -770,7 +770,7 @@ def has_only_latin_letters(text: str) -> bool:
 
 PAUSE_TAG_KEYWORDS = (
     r"pause|pausa|silence|silencio|silêncio|silenzio|stille|"
-    r"пауза|тишина|停顿|暂停|静音|ポーズ|一時停止|無音|일시중지|정지"
+    r"пауза|тишина|停顿|暂停|静音|停頓|暫停|靜音|ポーズ|一時停止|無音|일시중지|정지"
 )
 # 匹配所有包含停顿关键词的标签（方括号或圆括号），无论其参数合法与否均匹配，
 # 以确保非法标签（如 [pause: -2s]、[pause: nope]、[pause: 0s]）在合成前被彻底清除而不会泄漏给 TTS。
@@ -877,7 +877,7 @@ def parse_script_with_pauses(text: str) -> list[tuple[str, Any]]:
             num_match = re.match(
                 # A decimal comma, as in "0,5s", has one or two digits after it: "1,000 ms" is no decimal.
                 r"^([+-]?(?:\d+(?:\.\d+|,\d{1,2})?|\.\d+))"
-                rf"\s*(?:s|sec|secs|second|seconds|秒|{_LOCAL_SECOND_UNITS}|"
+                rf"\s*(?:s|sec|secs|second|seconds|秒[钟鐘]?|{_LOCAL_SECOND_UNITS}|"
                 r"(?P<milliseconds>ms|msecs?|millis|milliseconds?|毫秒|ミリ秒|밀리초))?$",
                 raw_arg_str.translate(_PAUSE_ARGUMENT_WIDTH),
                 re.IGNORECASE,

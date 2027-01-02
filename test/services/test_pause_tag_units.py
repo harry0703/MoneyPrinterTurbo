@@ -12,6 +12,27 @@ class TestPauseTagUnits(unittest.TestCase):
                     [("speech", "A"), ("pause", 0.5), ("speech", "B")],
                 )
 
+    def test_traditional_chinese_keywords(self):
+        for tag in ("[停頓: 2秒]", "（暫停：２秒）", "【靜音 2s】", "[停頓2秒]"):
+            with self.subTest(tag=tag):
+                self.assertEqual(
+                    utils.parse_script_with_pauses(f"大家好{tag}再見"),
+                    [("speech", "大家好"), ("pause", 2.0), ("speech", "再見")],
+                )
+                self.assertEqual(utils.remove_pause_tags(f"大家好{tag}再見"), "大家好 再見")
+
+    def test_traditional_chinese_keyword_inside_other_text_is_no_tag(self):
+        text = "請[暫停一下]再說"
+        self.assertEqual(utils.parse_script_with_pauses(text), [("speech", text)])
+
+    def test_spelled_out_chinese_seconds(self):
+        for tag in ("[停顿: 2秒钟]", "[暂停2秒钟]", "（停頓：2秒鐘）"):
+            with self.subTest(tag=tag):
+                self.assertEqual(
+                    utils.parse_script_with_pauses(f"A{tag}B"),
+                    [("speech", "A"), ("pause", 2.0), ("speech", "B")],
+                )
+
     def test_local_milliseconds_use_the_existing_pause_limits(self):
         self.assertEqual(utils.parse_script_with_pauses("[ポーズ: 1ミリ秒]"), [("pause", 0.1)])
         self.assertEqual(utils.parse_script_with_pauses("[정지: 0밀리초]"), [])
