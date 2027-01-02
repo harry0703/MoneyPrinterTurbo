@@ -8,6 +8,7 @@ from loguru import logger
 
 from app.providers.tts import voxcpm
 from app.services import subtitle, voice
+from webui.core.widgets import upload_widget_key
 
 VOXCPM_REFERENCE_AUDIO_SESSION_KEY = "voxcpm_reference_audio"
 VOXCPM_REFERENCE_AUDIO_ERROR_SESSION_KEY = "voxcpm_reference_audio_error"
@@ -245,7 +246,7 @@ def render_voxcpm_inputs(*, tr):
     uploaded_reference_audio = st.file_uploader(
         tr("VoxCPM Reference Audio"),
         type=list(voxcpm.VOXCPM_REFERENCE_AUDIO_FILE_TYPES),
-        key="voxcpm_reference_audio_uploader",
+        key=upload_widget_key("voxcpm_reference_audio_uploader"),
         help=tr("VoxCPM Reference Audio Help"),
     )
     reference_audio = sync_voxcpm_reference_audio(uploaded_reference_audio, tr=tr)
@@ -329,7 +330,7 @@ def render_voxcpm_inputs(*, tr):
 
 def reset_voxcpm_inputs():
     """Discard uploaded examples before applying historical task inputs."""
-    st.session_state.pop("voxcpm_reference_audio_uploader", None)
+    st.session_state.pop(upload_widget_key("voxcpm_reference_audio_uploader"), None)
     st.session_state.pop(VOXCPM_REFERENCE_AUDIO_SESSION_KEY, None)
     st.session_state.pop(VOXCPM_REFERENCE_AUDIO_ERROR_SESSION_KEY, None)
     st.session_state.pop("voxcpm_prompt_audio_uploader", None)

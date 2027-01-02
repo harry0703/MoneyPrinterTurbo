@@ -13,7 +13,7 @@ from app.services import elevenlabs_music as elevenlabs_music_service
 from app.services import sonilo as sonilo_service
 from app.services import useapi_music as useapi_music_service
 from webui.core.settings import _saved_ui_choice, _saved_ui_text, _set_runtime_config
-from webui.core.widgets import localized_widget_key, stable_selectbox
+from webui.core.widgets import localized_widget_key, stable_selectbox, upload_widget_key
 from webui.features.audio.media_preview import read_audio_preview
 from webui.features.audio.useapi_charge import render_music_charge_confirmation
 
@@ -178,7 +178,7 @@ def render_background_music_settings(params, *, tr, open_tts_settings):
                 for extension in bgm_service.SUPPORTED_BGM_EXTENSIONS
             ],
             accept_multiple_files=False,
-            key="custom_bgm_uploader",
+            key=upload_widget_key("custom_bgm_uploader"),
             help=tr("Upload Background Music Help"),
             # Streamlit 默认会在控件上展示全局 200MB 上限。这里必须与服务层
             # 30MB 硬限制保持一致，避免界面允许选择、提交时才被服务端拒绝。

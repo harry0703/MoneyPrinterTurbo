@@ -4,7 +4,7 @@ import streamlit as st
 
 from app.services import voice
 from webui.core.settings import _saved_ui_choice, _set_runtime_config
-from webui.core.widgets import stable_segmented_control, stable_selectbox
+from webui.core.widgets import stable_segmented_control, stable_selectbox, upload_widget_key
 from webui.features.audio import (
     CUSTOM_AUDIO_EXTENSIONS,
     VOICE_MODE_NONE,
@@ -52,7 +52,7 @@ def render_uploaded_voiceover(params, voice_volume_options, *, tr):
         type=custom_audio_file_types
         + [file_type.upper() for file_type in custom_audio_file_types],
         accept_multiple_files=False,
-        key="custom_audio_file_uploader",
+        key=upload_widget_key("custom_audio_file_uploader"),
         help=tr("Upload Voiceover File Help"),
     )
     params.voice_volume = stable_selectbox(

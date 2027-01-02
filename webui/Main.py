@@ -748,8 +748,11 @@ def _render_application():
     if restore_candidate_id:
         _render_task_restore_dialog(restore_candidate_id)
     restore_succeeded = st.session_state.pop("task_restore_succeeded", False)
+    # The notice keeps its place after it is gone. If the form moved up instead,
+    # the browser would rebuild it and drop files that are still uploading.
+    restore_notice = st.empty()
     if restore_applied or restore_succeeded:
-        st.success(tr("Task Configuration Loaded"))
+        restore_notice.success(tr("Task Configuration Loaded"))
 
     with st.container(key="main_settings_grid"):
         panel = st.columns(4)

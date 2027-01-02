@@ -9,7 +9,7 @@ from app.models.schema import ImageMotion, VideoAspect, VideoFitMode, VideoTrans
 from app.providers.tts.registry import TTS_PROVIDERS
 from app.services import llm, voice
 from app.utils import utils
-from webui.core.widgets import _set_stable_widget_value
+from webui.core.widgets import _set_stable_widget_value, reset_upload_widgets, upload_widget_key
 from webui.features.audio import VOICE_MODE_NONE, VOICE_MODE_TTS, VOICE_MODE_UPLOAD
 from webui.features.audio.tts_providers import remember_tts_voice, unavailable_restored_provider
 from webui.features.audio.voxcpm_panel import reset_voxcpm_inputs
@@ -24,6 +24,9 @@ def apply_pending_task_restore(*, tr):
 
     if not _apply_restored_params(payload["params"], tr=tr):
         return False
+    # The files on the page belong to whatever was edited last. A preset has no
+    # task of its own, so importing one leaves them in place.
+    reset_upload_widgets()
     st.session_state["task_restore_succeeded"] = True
     logger.info(f"restored task configuration: {payload['task_id']}")
     return True
@@ -172,13 +175,13 @@ def _apply_restored_params(params, *, tr):
         params.get("rounded_subtitle_background", False) and background_enabled
     )
 
-    st.session_state.pop("local_video_materials_uploader", None)
+    st.session_state.pop(upload_widget_key("local_video_materials_uploader"), None)
     # 历史任务只保存素材路径，不能保证这些文件在当前环境仍然存在。
     # 同时清空当前页面已缓存的上传素材，避免恢复后误用另一个任务的文件。
     st.session_state["local_video_materials"] = []
-    st.session_state.pop("custom_audio_file_uploader", None)
+    st.session_state.pop(upload_widget_key("custom_audio_file_uploader"), None)
     reset_voxcpm_inputs()
-    st.session_state.pop("custom_bgm_uploader", None)
+    st.session_state.pop(upload_widget_key("custom_bgm_uploader"), None)
     st.session_state.pop("custom_bgm_validation", None)
     st.session_state["task_restore_upload_requirements"] = (
         _build_restore_upload_requirements(params)

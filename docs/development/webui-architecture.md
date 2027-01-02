@@ -17,7 +17,7 @@ webui/
   core/
     settings.py           # nonblocking configuration access and validated reads
     session.py            # initial creation state and locale selection
-    widgets.py            # stable localized keys and choice controls
+    widgets.py            # stable localized keys, upload keys and choice controls
   accounts/               # ChatGPT/Codex/Kimi login and model controls
   settings/
     dialog.py             # tab order, open-panel composition, save ordering
