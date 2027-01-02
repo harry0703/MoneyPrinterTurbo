@@ -374,7 +374,11 @@ _RUSSIAN_ABBREVIATION = re.compile(
 # Abbreviations that always have more of their sentence after them, as in "Python vs. Go",
 # "a fast language, e.g. Rust" and "a cool room, i.e. below 20 degrees". "etc.", "a.m." and
 # "U.S." are left out: they can end a sentence.
-_ABBREVIATION_INSIDE_SENTENCE = re.compile(r"(?<![\w.])(?:vs|e\.g|i\.e)$", re.IGNORECASE)
+# Polish "np." (for example) and "m.in." (among others) also introduce what follows.
+# Only their first letter can be capitalized: "NP" can end a sentence.
+_ABBREVIATION_INSIDE_SENTENCE = re.compile(
+    r"(?<![\w.])(?:(?i:vs|e\.g|i\.e)|[Nn]p|[Mm]\.in)$"
+)
 # Abbreviations that can end a sentence, as in "She moved to the U.S. He stayed." and
 # "We open at 9 a.m. Come early." Before a lowercase word they cannot end one:
 # "The U.S. economy grew", "9 a.m. sharp" and "pens, etc. and notebooks" are one sentence.
