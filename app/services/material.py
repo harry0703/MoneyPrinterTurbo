@@ -125,6 +125,17 @@ def _material_source_record(item: MaterialInfo, local_path: str) -> dict[str, An
     return record
 
 
+def _stock_video_key(item: MaterialInfo) -> tuple[str, str]:
+    """
+    Return a key that is the same for every search result of one stock video.
+
+    Coverr signs its download links with the API key. With more than one key
+    configured, two searches return the same video under two different URLs.
+    """
+    source = item.source_info if isinstance(item.source_info, dict) else {}
+    return item.provider, str(source.get("asset_id") or item.url)
+
+
 def _persist_material_sources(
     task_id: str,
     material_sources: list[dict[str, Any]],
@@ -1337,7 +1348,7 @@ def download_videos(
         )
 
     valid_video_items = []
-    valid_video_urls = []
+    found_video_keys = set()
     found_duration = 0.0
     for search_term, video_items in _search_terms_in_parallel(
         search_terms=search_terms,
@@ -1346,9 +1357,10 @@ def download_videos(
         video_aspect=video_aspect,
     ):
         for item in video_items:
-            if item.url not in valid_video_urls:
+            video_key = _stock_video_key(item)
+            if video_key not in found_video_keys:
                 valid_video_items.append(item)
-                valid_video_urls.append(item.url)
+                found_video_keys.add(video_key)
                 found_duration += item.duration
 
     logger.info(
@@ -2175,7 +2187,7 @@ def _download_videos_by_script_order(
     """
     logger.info("downloading videos with script-order material matching")
     candidate_groups = []
-    valid_video_urls = set()
+    found_video_keys = set()
     found_duration = 0.0
 
     for search_term, video_items in _search_terms_in_parallel(
@@ -2188,14 +2200,15 @@ def _download_videos_by_script_order(
         # only within one term, so the repeated term keeps its slot on the timeline;
         # candidates another term already took are skipped when a round is built.
         term_items = []
-        term_urls = set()
+        term_video_keys = set()
         for item in video_items:
-            if item.url in term_urls:
+            video_key = _stock_video_key(item)
+            if video_key in term_video_keys:
                 continue
             term_items.append(item)
-            term_urls.add(item.url)
-            if item.url not in valid_video_urls:
-                valid_video_urls.add(item.url)
+            term_video_keys.add(video_key)
+            if video_key not in found_video_keys:
+                found_video_keys.add(video_key)
                 found_duration += item.duration
 
         if term_items:
@@ -2224,27 +2237,27 @@ def _download_videos_by_script_order(
     # 每个关键词独立推进候选下标：只有本轮真正被选中下载的候选才推进，
     # 未被选中的候选保留到下一轮，避免被整轮统一的下标跳过。
     next_candidate_indices = [0] * len(candidate_groups)
-    picked_urls = set()
+    picked_video_keys = set()
     duration_reached = _aigei_duration_reached if save_paid_material else operator.gt
 
     def next_candidates(
         group_positions: Iterable[int],
     ) -> list[tuple[int, str, MaterialInfo]]:
         candidates = []
-        round_urls = set()
+        round_video_keys = set()
         for group_position in group_positions:
             search_term, term_items = candidate_groups[group_position]
             # Skip candidates an earlier round or an earlier group of this round took.
             index = next_candidate_indices[group_position]
             while index < len(term_items) and (
-                term_items[index].url in picked_urls
-                or term_items[index].url in round_urls
+                _stock_video_key(term_items[index])
+                in picked_video_keys | round_video_keys
             ):
                 index += 1
             next_candidate_indices[group_position] = index
             if index < len(term_items):
                 candidates.append((group_position, search_term, term_items[index]))
-                round_urls.add(term_items[index].url)
+                round_video_keys.add(_stock_video_key(term_items[index]))
         return candidates
 
     untried_positions: list[int] = []
@@ -2272,15 +2285,15 @@ def _download_videos_by_script_order(
             # 只推进这些候选所在分组的下标。
             if replacements_left == _SCRIPT_ORDER_MAX_REPLACEMENTS:
                 # If a download and its replacements fail, finish this round
-                # before taking a second clip from an earlier keyword. Recheck
-                # URLs because a replacement may use a later keyword's result.
+                # before taking a second clip from an earlier keyword. Recheck the
+                # videos because a replacement may use a later keyword's result.
                 untried_positions = [
                     position for position, _, _ in attempts[len(selected_materials):]
                 ]
             attempts = attempts[: len(selected_materials)]
             for group_position, _, item in attempts:
                 next_candidate_indices[group_position] += 1
-                picked_urls.add(item.url)
+                picked_video_keys.add(_stock_video_key(item))
 
             downloaded_by_url = {
                 downloaded[1].url: downloaded
